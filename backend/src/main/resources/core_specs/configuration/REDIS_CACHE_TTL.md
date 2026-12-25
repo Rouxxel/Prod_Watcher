@@ -16,11 +16,11 @@ TTLs are set in [`config_file.json`](config_file.json) under `redis_cache.ttl_se
 | `settings` | 1800 (30m) | `settings:{ecosystemId}` | Workspace settings row | Checkout tax, Settings page, receipts | `PATCH /settings` |
 | `warehouses_list` | 3600 (60m) | `warehouses:{ecosystemId}` | Full warehouse list | Product/cashier warehouse filters | Warehouse create/update/delete |
 | `warehouse` | 3600 (60m) | `warehouse:{ecosystemId}:{id}` | Single warehouse | Warehouse detail | Warehouse update/delete |
-| `product_meta` | 1800 (30m) | `product:meta:{ecosystemId}:{id}` | Product fields **without** stock | `GET /products/{id}` metadata portion | Product create/update/delete |
+| `product_meta` | 1800 (30m) | `product:meta:v2:{ecosystemId}:{id}` | Product fields **without** stock | `GET /products/{id}` metadata portion | Product create/update/delete |
 | `ecosystem` | 21600 (6h) | `ecosystem:{ecosystemId}` | Ecosystem display name | Login, `/users/me` | Ecosystem rename (future) |
 | `movement` | 86400 (24h) | `movement:{id}` | Immutable stock movement | Movement detail | Never |
 | `audit` | 86400 (24h) | `audit:{id}` | Immutable audit entry | Audit detail | Never |
-| `transaction` | 86400 (24h) | `txn:{id}` | Transaction / receipt body | Receipt reprint, txn detail | Refund / void |
+| `transaction` | 86400 (24h) | `txn:{ecosystemId}:{id}` | Transaction / receipt body | Receipt reprint, txn detail | Refund / void |
 | `stock_display` | 15 (15s) | `stock:{ecosystemId}:{productId}:{warehouseId}` | Display-only stock qty | Dashboard badges (optional) | Movement/checkout/refund touching product+warehouse |
 
 ---

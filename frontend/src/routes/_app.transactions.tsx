@@ -15,7 +15,8 @@ import {
 import { TableSkeleton } from "@/components/common/TableSkeleton";
 import { EmptyState } from "@/components/common/EmptyState";
 import { useTransactions } from "@/hooks/queries";
-import { currency, dateTime } from "@/lib/format";
+import { useCurrencies, useSettingsContext } from "@/hooks/use-settings";
+import { historicalAmount, dateTime } from "@/lib/format";
 import type { TransactionStatus } from "@/types";
 
 export const Route = createFileRoute("/_app/transactions")({
@@ -35,6 +36,8 @@ function shortId(id: string) {
 function TransactionsPage() {
   const { t, language } = useI18n();
   const tx = useTransactions();
+  const registry = useCurrencies();
+  const { businessTimeZone } = useSettingsContext();
 
   return (
     <div>
@@ -74,7 +77,13 @@ function TransactionsPage() {
                       {transaction.items.reduce((s, i) => s + i.qty, 0)}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
-                      {currency(transaction.total, language)}
+                      {historicalAmount(
+                        transaction.total,
+                        language,
+                        transaction.currency,
+                        registry.data?.find((entry) => entry.code === transaction.currency)
+                          ?.minorUnits,
+                      )}
                     </TableCell>
                     <TableCell>
                       <Badge variant="outline" className={statusStyle[transaction.status]}>
@@ -82,7 +91,7 @@ function TransactionsPage() {
                       </Badge>
                     </TableCell>
                     <TableCell className="text-muted-foreground">
-                      {dateTime(transaction.timestamp, language)}
+                      {dateTime(transaction.timestamp, language, businessTimeZone)}
                     </TableCell>
                   </TableRow>
                 ))}

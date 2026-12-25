@@ -7,6 +7,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import com.prodwatch.api.dto.settings.CurrencyUnit;
+import com.prodwatch.api.dto.settings.SettingsResponse;
 import com.prodwatch.api.dto.transaction.CartItemDto;
 import com.prodwatch.api.dto.transaction.TransactionCreate;
 import com.prodwatch.api.dto.transaction.TransactionResponse;
@@ -36,8 +38,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class TransactionService {
-
-    private static final int MONEY_SCALE = 2;
 
     private final TransactionRepository transactionRepository;
     private final ProductRepository productRepository;
@@ -89,7 +89,7 @@ public class TransactionService {
 
     @Transactional(readOnly = true)
     public TransactionResponse get(UUID id, CurrentUser user) {
-        String cacheKey = RedisCacheKeys.transaction(id);
+        String cacheKey = RedisCacheKeys.transaction(TenantContext.requireEcosystemId(user), id);
         return cacheService
                 .cacheGet(cacheKey, TransactionResponse.class)
                 .orElseGet(() -> {
@@ -102,6 +102,10 @@ public class TransactionService {
     @Transactional
     public TransactionResponse checkout(TransactionCreate dto, CurrentUser cashier) {
         UUID ecosystemId = TenantContext.requireEcosystemId(cashier);
+        SettingsResponse settings = settingsService.forPricing(ecosystemId);
+        if (!settings.salesEnabled()) {
+            throw new BusinessRuleException("Sales are disabled for this workspace", "SALES_DISABLED");
+        }
         Profile cashierProfile = profileRepository
                 .findByIdAndEcosystem_Id(cashier.getUserId(), ecosystemId)
                 .orElseThrow(() -> new ResourceNotFoundException("Profile not found"));
@@ -109,15 +113,26 @@ public class TransactionService {
 
         List<ValidatedLine> lines = validateAndResolveLines(dto.items(), posWarehouse, ecosystemId);
 
+        String currency = lines.get(0).product().getPriceCurrency();
+        if (lines.stream().anyMatch(line -> !currency.equals(line.product().getPriceCurrency()))) {
+            throw new BusinessRuleException("All cart items must use the same currency", "CART_PRICE_CHANGED");
+        }
+        if (dto.currency() != null && !currency.equals(dto.currency())) {
+            throw new BusinessRuleException("Cart currency no longer matches the catalog", "CART_PRICE_CHANGED");
+        }
+        int scale = CurrencyUnit.find(currency).minorUnits();
         BigDecimal subtotal = lines.stream()
                 .map(ValidatedLine::lineTotal)
                 .reduce(BigDecimal.ZERO, BigDecimal::add)
-                .setScale(MONEY_SCALE, RoundingMode.HALF_UP);
+                .setScale(scale, RoundingMode.HALF_UP);
         BigDecimal tax = subtotal
-                .multiply(settingsService.getTaxRate(ecosystemId))
-                .setScale(MONEY_SCALE, RoundingMode.HALF_UP);
-        BigDecimal total = subtotal.add(tax).setScale(MONEY_SCALE, RoundingMode.HALF_UP);
+                .multiply(settings.taxRate())
+                .setScale(scale, RoundingMode.HALF_UP);
+        BigDecimal total = subtotal.add(tax).setScale(scale, RoundingMode.HALF_UP);
 
+        if (total.compareTo(BigDecimal.TEN.pow(10)) >= 0) {
+            throw new BusinessRuleException("Transaction total exceeds supported precision");
+        }
         assertAmountMatches("subtotal", dto.subtotal(), subtotal);
         assertAmountMatches("tax", dto.tax(), tax);
         assertAmountMatches("total", dto.total(), total);
@@ -127,7 +142,7 @@ public class TransactionService {
                 .toList();
 
         Transaction transaction =
-                transactionRepository.save(Transaction.create(lineItems, subtotal, tax, total, cashierProfile));
+                transactionRepository.save(Transaction.create(lineItems, subtotal, tax, total, cashierProfile, currency));
 
         for (ValidatedLine line : lines) {
             stockMovementRepository.save(com.prodwatch.api.entity.StockMovement.create(
@@ -153,7 +168,7 @@ public class TransactionService {
                     ecosystemId, line.product().getId(), line.warehouse().getId());
         }
         TransactionResponse response = toResponse(transaction);
-        cacheService.cacheSet(RedisCacheKeys.transaction(transaction.getId()), response, cacheTtls.transaction());
+        cacheService.cacheSet(RedisCacheKeys.transaction(ecosystemId, transaction.getId()), response, cacheTtls.transaction());
         return response;
     }
 
@@ -205,9 +220,9 @@ public class TransactionService {
 
         transaction.setStatus(newStatus);
         auditService.log(user.getUserId(), auditAction, "transaction", transaction.getId(), null);
-        cacheService.cacheDelete(RedisCacheKeys.transaction(transaction.getId()));
+        cacheService.cacheDelete(RedisCacheKeys.transaction(ecosystemId, transaction.getId()));
         TransactionResponse response = toResponse(transaction);
-        cacheService.cacheSet(RedisCacheKeys.transaction(transaction.getId()), response, cacheTtls.transaction());
+        cacheService.cacheSet(RedisCacheKeys.transaction(ecosystemId, transaction.getId()), response, cacheTtls.transaction());
         return response;
     }
 
@@ -219,18 +234,17 @@ public class TransactionService {
                     .findByIdAndEcosystem_Id(item.productId(), ecosystemId)
                     .orElseThrow(() -> new ResourceNotFoundException("Product not found: " + item.productId()));
             if (!product.getSku().equals(item.sku())) {
-                throw new BusinessRuleException("SKU mismatch for product " + item.productId());
+                throw new BusinessRuleException("SKU mismatch for product " + item.productId(), "CART_PRICE_CHANGED");
             }
             if (product.getPrice().compareTo(item.unitPrice()) != 0) {
-                throw new BusinessRuleException("Price mismatch for product " + product.getSku());
+                throw new BusinessRuleException("Price mismatch for product " + product.getSku(), "CART_PRICE_CHANGED");
             }
 
             Warehouse warehouse = resolveWarehouse(item, product, posWarehouse, ecosystemId);
             inventoryBalanceService.assertSufficientStock(product.getId(), warehouse.getId(), item.qty());
 
             BigDecimal lineTotal = item.unitPrice()
-                    .multiply(BigDecimal.valueOf(item.qty()))
-                    .setScale(MONEY_SCALE, RoundingMode.HALF_UP);
+                    .multiply(BigDecimal.valueOf(item.qty()));
             lines.add(new ValidatedLine(item, product, warehouse, lineTotal));
         }
         return lines;
@@ -263,8 +277,7 @@ public class TransactionService {
     }
 
     private void assertAmountMatches(String field, BigDecimal actual, BigDecimal expected) {
-        if (actual.setScale(MONEY_SCALE, RoundingMode.HALF_UP)
-                .compareTo(expected) != 0) {
+        if (actual.setScale(expected.scale(), RoundingMode.HALF_UP).compareTo(expected) != 0) {
             throw new BusinessRuleException("Invalid " + field + ": expected " + expected + ", got " + actual);
         }
     }
@@ -287,6 +300,7 @@ public class TransactionService {
                 transaction.getSubtotal(),
                 transaction.getTax(),
                 transaction.getTotal(),
+                transaction.getCurrency(),
                 transaction.getCashier().getId(),
                 transaction.getCashier().getName(),
                 transaction.getStatus(),

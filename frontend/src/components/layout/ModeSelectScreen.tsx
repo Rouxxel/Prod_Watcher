@@ -1,3 +1,4 @@
+import { useSettingsContext } from "@/hooks/use-settings";
 import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { useI18n } from "@/hooks/use-i18n";
 import { Boxes, ScanBarcode, ArrowRight } from "lucide-react";
@@ -42,7 +43,13 @@ export function ModeSelectScreen() {
   const { t } = useI18n();
   const { setMode } = useAppMode();
   const { user } = useCurrentUser();
-  const visibleCards = cards.filter((c) => user && allowedModesForRole(user.role).includes(c.mode));
+  const { salesEnabled } = useSettingsContext();
+  const visibleCards = cards.filter(
+    (c) =>
+      user &&
+      allowedModesForRole(user.role).includes(c.mode) &&
+      (salesEnabled || c.mode !== "selling"),
+  );
 
   return (
     <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background px-4 py-10">

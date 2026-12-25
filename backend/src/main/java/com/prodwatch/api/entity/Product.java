@@ -39,8 +39,11 @@ public class Product {
     @Column(name = "category", nullable = false)
     private String category;
 
-    @Column(name = "price", nullable = false, precision = 12, scale = 2)
+    @Column(name = "price", nullable = false, precision = 14, scale = 4)
     private BigDecimal price;
+
+    @Column(name = "price_currency", nullable = false, length = 3)
+    private String priceCurrency = "USD";
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "default_warehouse_id", nullable = false)
@@ -132,6 +135,14 @@ public class Product {
 
     public BigDecimal getPrice() {
         return price;
+    }
+
+    public String getPriceCurrency() {
+        return priceCurrency;
+    }
+
+    public void setPriceCurrency(String priceCurrency) {
+        this.priceCurrency = priceCurrency;
     }
 
     public void setPrice(BigDecimal price) {

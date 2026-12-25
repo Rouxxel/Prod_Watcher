@@ -1,8 +1,12 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useSettingsContext } from "@/hooks/use-settings";
+import { useCurrentUser } from "@/hooks/use-current-user";
+import { canUsePosCheckout } from "@/lib/role-access";
+import { isApiError } from "@/services/api";
+import { cartTotals } from "./cart-totals";
+import { useCurrencies, useSettingsContext } from "@/hooks/use-settings";
 import { toastApiError } from "@/lib/api-error";
-import { validation } from "@/lib/notify";
+import { notify, validation } from "@/lib/notify";
 import { useI18n } from "@/hooks/use-i18n";
 import { transactionsService } from "@/services/transactions.service";
 import { cartLineKey, type CartItem, type Product, type Transaction } from "@/types";
@@ -23,153 +27,165 @@ interface CartCtx {
   remove: (productId: string, warehouseId: string) => void;
   clear: () => void;
   checkout: () => Promise<CheckoutResult>;
-  subtotal: number;
-  tax: number;
-  total: number;
-  taxRate: number;
+  currencyCode: string;
+  minorUnits: number | undefined;
+  preview: ReturnType<typeof cartTotals> | null;
+  canCheckout: boolean;
   taxLineLabel: string;
 }
 
 const Ctx = createContext<CartCtx | null>(null);
 
-function roundMoney(amount: number) {
-  return Math.round(amount * 100) / 100;
+export function CartProvider({ children }: { children: ReactNode }) {
+  const { user } = useCurrentUser();
+  return (
+    <SaleCart key={user?.id} canSell={!!user && canUsePosCheckout(user.role)}>
+      {children}
+    </SaleCart>
+  );
 }
 
-export function CartProvider({ children }: { children: ReactNode }) {
-  const { t } = useI18n();
-  const { taxRate, taxLabel } = useSettingsContext();
+function SaleCart({ children, canSell }: { children: ReactNode; canSell: boolean }) {
+  const { t, language } = useI18n();
+  const { settings, taxRate, taxLabel, baseCurrency, salesEnabled } = useSettingsContext();
   const [items, setItems] = useState<CartItem[]>([]);
   const [isCheckingOut, setIsCheckingOut] = useState(false);
+  const posting = useRef(false);
   const qc = useQueryClient();
+  const currencyCode = items[0]?.priceCurrency ?? baseCurrency;
+  const registry = useCurrencies(canSell && !!settings && salesEnabled);
+  const minorUnits = registry.data?.find((entry) => entry.code === currencyCode)?.minorUnits;
+  const preview = minorUnits === undefined ? null : cartTotals(items, minorUnits, taxRate);
+  const percent = new Intl.NumberFormat(language, {
+    style: "percent",
+    maximumFractionDigits: 2,
+  }).format(taxRate);
+  const taxLineLabel = `${taxLabel} (${percent})`;
+  const canSellHere = canSell && !!settings && salesEnabled;
+  const canCheckout = canSellHere && !!preview && items.length > 0 && !isCheckingOut;
 
-  const subtotal = roundMoney(items.reduce((s, i) => s + i.qty * i.unitPrice, 0));
-  const tax = roundMoney(subtotal * taxRate);
-  const total = roundMoney(subtotal + tax);
-  const taxLineLabel = `${taxLabel} (${Math.round(taxRate * 100)}%)`;
-
-  const add = useCallback((p: Product, context: CartAddContext): boolean => {
-    if (context.maxStock <= 0) return false;
-
-    let allowed = true;
-    setItems((prev) => {
-      const existing = prev.find(
-        (i) => i.productId === p.id && i.warehouseId === context.warehouseId,
-      );
-      const nextQty = (existing?.qty ?? 0) + 1;
-      if (nextQty > context.maxStock) {
-        allowed = false;
-        return prev;
-      }
-      if (existing) {
-        return prev.map((i) =>
-          i.productId === p.id && i.warehouseId === context.warehouseId
-            ? { ...i, qty: i.qty + 1, maxStock: context.maxStock }
-            : i,
-        );
-      }
-      return [
-        ...prev,
-        {
-          productId: p.id,
-          name: p.name,
-          sku: p.sku,
-          qty: 1,
-          unitPrice: p.price,
-          warehouseId: context.warehouseId,
-          warehouseName: context.warehouseName,
-          maxStock: context.maxStock,
-        },
-      ];
-    });
-    return allowed;
-  }, []);
-
-  const setQty = useCallback(
-    (productId: string, warehouseId: string, qty: number, maxStock?: number) => {
-      setItems((prev) => {
-        let nextQty = Math.max(0, qty);
-        if (maxStock !== undefined) {
-          nextQty = Math.min(nextQty, maxStock);
-        }
-        return prev
-          .map((i) =>
-            i.productId === productId && i.warehouseId === warehouseId
-              ? { ...i, qty: nextQty, maxStock: maxStock ?? i.maxStock }
-              : i,
-          )
-          .filter((i) => i.qty > 0);
-      });
-    },
-    [],
-  );
-
-  const remove = useCallback((productId: string, warehouseId: string) => {
-    setItems((prev) =>
-      prev.filter((i) => !(i.productId === productId && i.warehouseId === warehouseId)),
+  function add(p: Product, context: CartAddContext) {
+    if (!canSellHere || posting.current) return false;
+    const priceCurrency = p.priceCurrency ?? "USD";
+    const existing = items.find(
+      (i) => i.productId === p.id && i.warehouseId === context.warehouseId,
     );
-  }, []);
+    if (
+      existing &&
+      (existing.priceCurrency !== priceCurrency ||
+        existing.unitPrice !== p.price ||
+        existing.sku !== p.sku)
+    ) {
+      notify.warning(t("money.priceChanged"));
+      return false;
+    }
+    if (items.length && priceCurrency !== currencyCode) {
+      notify.warning(t("money.mixedCart", { code: currencyCode }));
+      return false;
+    }
+    if ((existing?.qty ?? 0) + 1 > context.maxStock) {
+      validation.quantityExceedsStock(context.maxStock);
+      return false;
+    }
+    setItems(
+      existing
+        ? items.map((line) =>
+            line === existing ? { ...line, qty: line.qty + 1, maxStock: context.maxStock } : line,
+          )
+        : [
+            ...items,
+            {
+              productId: p.id,
+              name: p.name,
+              sku: p.sku,
+              qty: 1,
+              unitPrice: p.price,
+              priceCurrency,
+              warehouseId: context.warehouseId,
+              warehouseName: context.warehouseName,
+              maxStock: context.maxStock,
+            },
+          ],
+    );
+    return true;
+  }
 
-  const clear = useCallback(() => setItems([]), []);
+  function setQty(productId: string, warehouseId: string, qty: number, maxStock?: number) {
+    if (!canSellHere || posting.current) return;
+    const nextQty = Math.max(0, Math.min(qty, maxStock ?? qty));
+    setItems((prev) =>
+      prev
+        .map((line) =>
+          line.productId === productId && line.warehouseId === warehouseId
+            ? { ...line, qty: nextQty, maxStock: maxStock ?? line.maxStock }
+            : line,
+        )
+        .filter((line) => line.qty > 0),
+    );
+  }
 
-  const checkout = useCallback(async (): Promise<CheckoutResult> => {
-    if (items.length === 0) return { ok: false };
+  function remove(productId: string, warehouseId: string) {
+    setQty(productId, warehouseId, 0);
+  }
 
+  function clear() {
+    if (canSellHere && !posting.current) setItems([]);
+  }
+
+  async function checkout(): Promise<CheckoutResult> {
+    if (!canCheckout || !preview || posting.current) return { ok: false };
+    posting.current = true;
     setIsCheckingOut(true);
     try {
       const transaction = await transactionsService.create({
         items,
-        subtotal,
-        tax,
-        total,
+        currency: currencyCode,
+        ...preview,
       });
+      setItems([]);
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["products"] }),
         qc.invalidateQueries({ queryKey: ["transactions"] }),
         qc.invalidateQueries({ queryKey: ["movements"] }),
       ]);
-      setItems([]);
       return { ok: true, transaction };
     } catch (err) {
-      toastApiError(err, t("common.checkout"));
+      if (isApiError(err) && err.code === "CART_PRICE_CHANGED") {
+        notify.warning(t("money.priceChanged"));
+        await qc.invalidateQueries({ queryKey: ["products"] });
+      } else if (isApiError(err) && err.code === "SALES_DISABLED") {
+        notify.warning(t("money.salesDisabled"));
+        await qc.invalidateQueries({ queryKey: ["settings"] });
+      } else {
+        toastApiError(err, t("common.checkout"));
+      }
       return { ok: false };
     } finally {
+      posting.current = false;
       setIsCheckingOut(false);
     }
-  }, [items, subtotal, tax, total, qc, t]);
+  }
 
-  const value = useMemo<CartCtx>(
-    () => ({
-      items,
-      isCheckingOut,
-      add,
-      setQty,
-      remove,
-      clear,
-      checkout,
-      subtotal,
-      tax,
-      total,
-      taxRate,
-      taxLineLabel,
-    }),
-    [
-      items,
-      isCheckingOut,
-      add,
-      setQty,
-      remove,
-      clear,
-      checkout,
-      subtotal,
-      tax,
-      total,
-      taxRate,
-      taxLineLabel,
-    ],
+  return (
+    <Ctx.Provider
+      value={{
+        items,
+        isCheckingOut,
+        add,
+        setQty,
+        remove,
+        clear,
+        checkout,
+        preview,
+        canCheckout,
+        currencyCode,
+        minorUnits,
+        taxLineLabel,
+      }}
+    >
+      {children}
+    </Ctx.Provider>
   );
-
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
 export function useCart() {

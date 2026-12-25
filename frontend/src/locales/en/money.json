@@ -1,0 +1,8 @@
+{
+  "money.currency": "Price currency",
+  "money.unknownAmount": "{amount} (currency unknown)",
+  "money.mixedCart": "This cart uses {code}. Start a separate sale for products in another currency.",
+  "money.priceChanged": "A catalog price or currency changed. Remove the affected item and add it again to review its new price.",
+  "money.salesDisabled": "Sales are disabled for this workspace.",
+  "money.currencyUnavailable": "Currency information is unavailable. Reload to try again."
+}

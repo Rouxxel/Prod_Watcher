@@ -11,6 +11,7 @@ public record ProductMeta(
         String sku,
         String category,
         BigDecimal price,
+        String priceCurrency,
         UUID defaultWarehouseId,
         int lowStockThreshold,
         List<String> images) {}

@@ -1,0 +1,15 @@
+{
+  "regional.settings": "Región y ventas",
+  "regional.country": "País del negocio",
+  "regional.chooseCountry": "Seleccionar país",
+  "regional.currency": "Moneda base",
+  "regional.chooseCurrency": "Seleccionar moneda",
+  "regional.searchCurrency": "Buscar monedas por nombre o código",
+  "regional.noCurrencies": "No se encontraron monedas",
+  "regional.currencyError": "No se pudieron cargar las monedas. Reintentar.",
+  "regional.suggestion": "Usar la moneda sugerida ({code})",
+  "regional.zone": "Zona horaria del negocio",
+  "regional.chooseZone": "Seleccionar zona horaria",
+  "regional.sales": "Habilitar ventas",
+  "regional.salesInfo": "Desactiva las ventas para usar este espacio solo para inventario."
+}

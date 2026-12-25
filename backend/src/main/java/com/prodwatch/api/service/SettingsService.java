@@ -58,12 +58,9 @@ public class SettingsService {
     }
 
     @Transactional
-    public BigDecimal getTaxRate(UUID ecosystemId) {
-        String cacheKey = RedisCacheKeys.settings(ecosystemId);
-        return cacheService
-                .cacheGet(cacheKey, SettingsResponse.class)
-                .map(SettingsResponse::taxRate)
-                .orElseGet(() -> getOrBootstrap(ecosystemId).getTaxRate());
+    public SettingsResponse forPricing(UUID ecosystemId) {
+        // Price writes and checkout use the committed settings, independent of the display cache.
+        return toResponse(getOrBootstrap(ecosystemId));
     }
 
     @Transactional

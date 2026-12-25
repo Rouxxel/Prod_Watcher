@@ -13,6 +13,7 @@ public record TransactionResponse(
         BigDecimal subtotal,
         BigDecimal tax,
         BigDecimal total,
+        String currency,
         UUID cashierId,
         String cashierName,
         TransactionStatus status,

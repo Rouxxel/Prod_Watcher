@@ -1,4 +1,4 @@
-import { createTranslator, type Language } from "./catalog";
+import { createTranslator, type Language } from "./catalog.ts";
 export const LANGUAGE_COOKIE = "prodwatch-language";
 export function preferredLanguage(cookie = "", accepted = ""): Language {
   const stored = cookie

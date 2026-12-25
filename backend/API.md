@@ -259,6 +259,7 @@ When **`warehouseId`** is omitted, `stock` is the on-hand quantity at the produc
   "sku": "KTL-001",
   "category": "Kitchen",
   "price": 78.00,
+  "priceCurrency": "USD",
   "stock": 42,
   "warehouseId": "11111111-1111-4111-8111-111111111101",
   "lowStockThreshold": 10,
@@ -269,6 +270,8 @@ When **`warehouseId`** is omitted, `stock` is the on-hand quantity at the produc
 `stock` is computed from the `inventory_balances` view (ledger-derived, not a stored column).
 
 ---
+
+Product prices carry a `priceCurrency`. Creation accepts an optional code and defaults to the workspace base currency or USD when unset. PATCH preserves the recorded denomination unless the request supplies both a new `priceCurrency` and a `price`. The API rejects excess fractional digits. Workspace settings changes preserve existing catalog prices.
 
 ### GET `/api/v1/products/{id}`
 
@@ -288,6 +291,7 @@ When **`warehouseId`** is omitted, `stock` is the on-hand quantity at the produc
   "sku": "WDG-001",
   "category": "General",
   "price": 19.99,
+  "priceCurrency": "USD",
   "warehouseId": "11111111-1111-4111-8111-111111111101",
   "lowStockThreshold": 5,
   "images": []
@@ -730,6 +734,10 @@ New sign-ups get a fresh settings row when they first open Settings or when POS 
 
 ---
 
+### GET `/api/v1/settings/currencies`
+
+Authenticated users receive the supported denominations sorted by code, for example `[{"code":"JPY","minorUnits":0}, ...]`. The registry uses the published [SIX ISO 4217 List One](https://www.six-group.com/dam/download/financial-information/data-center/iso-currrency/lists/list-one.xml) with defined numeric minor units and retains monetary codes supported by the Java runtime for backward compatibility. Country and language settings do not filter this list.
+
 ## Transactions (POS)
 
 Tax rate comes from **workspace settings** (`GET /api/v1/settings`). `POS_TAX_RATE` seeds the row on first bootstrap only. Server validates line prices against the product catalog and recalculates tax/total.
@@ -763,6 +771,7 @@ Checkout creates one **`OUT`** stock movement per line. Stock is deducted from *
       "warehouseId": "11111111-1111-4111-8111-111111111101"
     }
   ],
+  "currency": "USD",
   "subtotal": 109.00,
   "tax": 17.44,
   "total": 126.44,
@@ -806,11 +815,14 @@ Checkout creates one **`OUT`** stock movement per line. Stock is deducted from *
       "warehouseId": "11111111-1111-4111-8111-111111111102"
     }
   ],
+  "currency": "USD",
   "subtotal": 187.00,
   "tax": 29.92,
   "total": 216.92
 }
 ```
+
+Supply the optional top-level `currency` to confirm the denomination the cashier saw. Every product must have the same recorded currency. The server sums catalog line amounts and rounds tax once, half up, to that currency's minor units. The response snapshots the sale currency across subsequent settings changes, refunds, and voids. Legacy receipts return `currency: null`. Checkout returns HTTP 422 with `CART_PRICE_CHANGED` for stale or mixed denominations, SKU changes, or price mismatches, and `SALES_DISABLED` when the workspace disables sales.
 
 A single checkout may include lines from **multiple warehouses**. `warehouseId` per line is optional; omit only when `POS_WAREHOUSE_ID` or default-warehouse fallback is intended.
 

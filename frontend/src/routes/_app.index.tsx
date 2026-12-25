@@ -1,3 +1,4 @@
+import { useCurrencies, useSettingsContext } from "@/hooks/use-settings";
 import { useI18n } from "@/hooks/use-i18n";
 import { createFileRoute } from "@tanstack/react-router";
 import { Package, DollarSign, AlertTriangle, ShoppingBag, Activity } from "lucide-react";
@@ -6,7 +7,8 @@ import { PageHeader } from "@/components/common/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { useProducts, useMovements, useTransactions } from "@/hooks/queries";
-import { currency, dateTime } from "@/lib/format";
+import { addCurrencyTotal, formatCurrencyTotals } from "@/lib/currency-totals";
+import { businessDayKey, dateTime, historicalAmount } from "@/lib/format";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { StockMovement } from "@/types";
 
@@ -23,18 +25,25 @@ const movementColor: Record<string, string> = {
 
 function DashboardPage() {
   const { t, language } = useI18n();
+  const { baseCurrency, businessTimeZone } = useSettingsContext();
+  const { data: currencies } = useCurrencies();
+  const minorUnits = new Map(currencies?.map(({ code, minorUnits }) => [code, minorUnits]));
   const products = useProducts();
   const movements = useMovements();
   const transactions = useTransactions();
 
   const totalProducts = products.data?.length ?? 0;
-  const stockValue = products.data?.reduce((s, p) => s + p.price * p.stock, 0) ?? 0;
+  const stockValue = new Map<string | null, number>();
+  for (const p of products.data ?? [])
+    addCurrencyTotal(stockValue, p.priceCurrency ?? "USD", p.price * p.stock);
   const lowStock = products.data?.filter((p) => p.stock <= p.lowStockThreshold).length ?? 0;
-  const today = new Date().toDateString();
-  const salesToday =
-    transactions.data
-      ?.filter((t) => t.status === "completed" && new Date(t.timestamp).toDateString() === today)
-      .reduce((s, t) => s + t.total, 0) ?? 0;
+  const today = businessDayKey(new Date(), businessTimeZone);
+  const salesToday = new Map<string | null, number>();
+  for (const sale of transactions.data ?? []) {
+    if (sale.status === "completed" && businessDayKey(sale.timestamp, businessTimeZone) === today) {
+      addCurrencyTotal(salesToday, sale.currency ?? null, sale.total);
+    }
+  }
 
   const productName = (m: StockMovement) =>
     m.productName ?? products.data?.find((p) => p.id === m.productId)?.name ?? m.productId;
@@ -57,7 +66,7 @@ function DashboardPage() {
         />
         <StatCard
           label={t("stock.dashboard.value")}
-          value={currency(stockValue, language)}
+          value={formatCurrencyTotals(stockValue, language, baseCurrency, minorUnits)}
           icon={DollarSign}
           hint={t("stock.dashboard.valuation")}
         />
@@ -69,7 +78,7 @@ function DashboardPage() {
         />
         <StatCard
           label={t("stock.dashboard.sales")}
-          value={currency(salesToday, language)}
+          value={formatCurrencyTotals(salesToday, language, baseCurrency, minorUnits)}
           icon={ShoppingBag}
           hint={t("stock.dashboard.completed")}
         />
@@ -108,7 +117,7 @@ function DashboardPage() {
                         <div className="truncate text-xs text-muted-foreground">
                           {t("stock.dashboard.by", {
                             name: userName(m),
-                            date: dateTime(m.timestamp, language),
+                            date: dateTime(m.timestamp, language, businessTimeZone),
                           })}
                         </div>
                       </div>
@@ -146,12 +155,17 @@ function DashboardPage() {
                     <div>
                       <div className="text-sm font-medium">#{transaction.id.toUpperCase()}</div>
                       <div className="text-xs text-muted-foreground">
-                        {dateTime(transaction.timestamp, language)}
+                        {dateTime(transaction.timestamp, language, businessTimeZone)}
                       </div>
                     </div>
                     <div className="text-right">
                       <div className="text-sm font-semibold tabular-nums">
-                        {currency(transaction.total, language)}
+                        {historicalAmount(
+                          transaction.total,
+                          language,
+                          transaction.currency,
+                          transaction.currency ? minorUnits.get(transaction.currency) : undefined,
+                        )}
                       </div>
                       <Badge variant="outline" className="text-[10px] uppercase">
                         {t(`stock.transaction.${transaction.status}`)}

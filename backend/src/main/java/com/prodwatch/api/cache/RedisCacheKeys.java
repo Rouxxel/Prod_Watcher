@@ -24,7 +24,7 @@ public final class RedisCacheKeys {
     }
 
     public static String productMeta(UUID ecosystemId, UUID productId) {
-        return "product:meta:" + ecosystemId + ":" + productId;
+        return "product:meta:v2:" + ecosystemId + ":" + productId;
     }
 
     public static String ecosystem(UUID ecosystemId) {
@@ -39,8 +39,8 @@ public final class RedisCacheKeys {
         return "audit:" + auditId;
     }
 
-    public static String transaction(UUID transactionId) {
-        return "txn:" + transactionId;
+    public static String transaction(UUID ecosystemId, UUID transactionId) {
+        return "txn:" + ecosystemId + ":" + transactionId;
     }
 
     public static String stockDisplay(UUID ecosystemId, UUID productId, UUID warehouseId) {

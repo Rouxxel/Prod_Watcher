@@ -4,7 +4,6 @@ import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
-import java.util.Currency;
 
 import jakarta.validation.Constraint;
 import jakarta.validation.ConstraintValidator;
@@ -25,11 +24,7 @@ public @interface CurrencyCode {
             if (value == null) {
                 return true;
             }
-            try {
-                return Currency.getInstance(value).getDefaultFractionDigits() >= 0;
-            } catch (IllegalArgumentException e) {
-                return false;
-            }
+            return CurrencyUnit.find(value) != null;
         }
     }
 }
