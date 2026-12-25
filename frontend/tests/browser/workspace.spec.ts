@@ -1,5 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
-import type { StockMovement, Transaction, TransactionCreateInput } from "../../src/types";
+import type {
+  StockMovement,
+  Transaction,
+  TransactionCreateInput,
+  Warehouse,
+} from "../../src/types";
 
 const operator = {
   id: "user-1",
@@ -21,7 +26,12 @@ const settings = {
   updatedAt: timestamp,
 };
 
-async function mockWorkspace(page: Page, mode: "inventory" | "selling", role = "admin") {
+async function mockWorkspace(
+  page: Page,
+  mode: "inventory" | "selling",
+  role = "admin",
+  locations = [warehouse],
+) {
   await page.addInitScript((initialMode) => {
     sessionStorage.setItem("prodwatch:access-token", "test-session");
     localStorage.setItem("prodwatch:app-mode", initialMode);
@@ -47,6 +57,15 @@ async function mockWorkspace(page: Page, mode: "inventory" | "selling", role = "
     if (request.method() === "PATCH" && path === "/users/me/language") {
       account.language = request.postDataJSON().language;
       return route.fulfill({ json: account });
+    }
+    if (request.method() === "POST" && (path === "/warehouses/first" || path === "/warehouses")) {
+      if (path.endsWith("/first") && locations.length) return route.fulfill({ json: locations[0] });
+      const added: Warehouse = {
+        ...request.postDataJSON(),
+        id: "warehouse-" + (locations.length + 1),
+      };
+      locations.push(added);
+      return route.fulfill({ status: path.endsWith("/first") ? 200 : 201, json: added });
     }
     if (request.method() === "POST" && path === "/stock-movements") {
       const movement: StockMovement = {
@@ -78,7 +97,7 @@ async function mockWorkspace(page: Page, mode: "inventory" | "selling", role = "
       "/users/me": account,
       "/users": [operator],
       "/products": [product],
-      "/warehouses": [warehouse],
+      "/warehouses": locations,
       "/settings": settings,
       "/settings/currencies": [
         { code: "USD", minorUnits: 2 },
@@ -98,6 +117,7 @@ async function mockWorkspace(page: Page, mode: "inventory" | "selling", role = "
     }
     throw new Error(`Unexpected workspace API request: ${request.method()} ${path}`);
   });
+  return { movements, locations };
 }
 
 const routes = [
@@ -124,6 +144,80 @@ for (const [path, mode, spanish, english] of routes) {
     expect(new URL(page.url()).pathname).toBe(path);
   });
 }
+
+test("sets up a named location and keeps it when a second location is added", async ({ page }) => {
+  const { locations } = await mockWorkspace(page, "inventory", "admin", []);
+  await page.goto("/warehouses");
+  await page.getByRole("button", { name: "Agregar primera sede" }).click();
+  const setup = page.getByRole("dialog", { name: "Agregar primera sede" });
+  await setup.getByLabel("Nombre", { exact: true }).fill("Tienda principal");
+  await setup.getByLabel("Ubicación", { exact: true }).fill("Local uno");
+  await setup.getByRole("button", { name: "Crear sede" }).click();
+  await expect(setup).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Tienda principal" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Agregar primera sede" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Agregar almacén" }).click();
+  const warehouseDialog = page.getByRole("dialog", { name: "Agregar almacén" });
+  await warehouseDialog.getByLabel("Nombre", { exact: true }).fill("Anexo");
+  await warehouseDialog.getByLabel("Ubicación", { exact: true }).fill("Local dos");
+  await warehouseDialog.getByRole("button", { name: "Crear almacén" }).click();
+  await expect(warehouseDialog).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Anexo" })).toBeVisible();
+  expect(locations.map(({ id }) => id)).toEqual(["warehouse-1", "warehouse-2"]);
+
+  await page.reload();
+  const location = page.getByRole("combobox", { name: "Sede de trabajo" });
+  await expect(location).toHaveText("Tienda principal");
+  await location.click();
+  await page.getByRole("option", { name: "Anexo" }).click();
+  await page.getByRole("link", { name: "Movimientos de inventario", exact: true }).click();
+  await page.getByRole("button", { name: "Registrar movimiento", exact: true }).first().click();
+  const movement = page.getByRole("dialog");
+  await expect(movement.getByRole("combobox", { name: "Almacén de destino" })).toHaveText("Anexo");
+});
+
+test("clears a revoked working location before posting and keeps the movement draft", async ({
+  page,
+}) => {
+  const annex = { id: "warehouse-2", name: "Anexo", location: "Local dos" };
+  const { locations, movements } = await mockWorkspace(page, "inventory", "admin", [
+    warehouse,
+    annex,
+  ]);
+  await page.goto("/warehouses");
+  await page.getByRole("combobox", { name: "Sede de trabajo" }).click();
+  await page.getByRole("option", { name: "Anexo" }).click();
+  await page.goto("/stock-movements");
+  await page.getByRole("button", { name: "Registrar movimiento", exact: true }).first().click();
+  const form = page.getByRole("dialog");
+  const destination = form.getByRole("combobox", { name: "Almacén de destino" });
+  await expect(destination).toHaveText("Anexo");
+  await form.getByLabel("Cantidad", { exact: true }).fill("5");
+  await form.getByLabel("Proveedor", { exact: true }).fill("Proveedor de prueba");
+  locations.pop();
+  const check = page.waitForResponse(
+    (response) => new URL(response.url()).search === "?fresh=true",
+  );
+  await form.getByRole("button", { name: "Registrar movimiento", exact: true }).click();
+  await check;
+  await expect(form.getByRole("alert")).toHaveText(
+    "Esta sede ya no está disponible. Selecciona una sede disponible.",
+  );
+  expect(movements).toHaveLength(0);
+  expect(
+    await page.evaluate(() => localStorage.getItem("prodwatch:working-location::user-1")),
+  ).toBeNull();
+  await expect(form.getByLabel("Cantidad", { exact: true })).toHaveValue("5");
+  await expect(form.getByLabel("Proveedor", { exact: true })).toHaveValue("Proveedor de prueba");
+  await expect(destination).toHaveText("Selecciona un almacén");
+
+  await destination.click();
+  await page.getByRole("option", { name: warehouse.name }).click();
+  await form.getByRole("button", { name: "Registrar movimiento", exact: true }).click();
+  await expect(form).toBeHidden();
+  expect(movements).toMatchObject([{ qty: 5, toWarehouseId: warehouse.id }]);
+});
 
 test("receives inventory, switches a populated cart, and completes a sale in Spanish", async ({
   page,

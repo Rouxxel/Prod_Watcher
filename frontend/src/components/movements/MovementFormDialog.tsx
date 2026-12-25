@@ -1,5 +1,5 @@
 import { useI18n } from "@/hooks/use-i18n";
-import { useEffect, useState } from "react";
+import { useState, type FormEvent } from "react";
 import {
   Dialog,
   DialogContent,
@@ -27,6 +27,8 @@ interface Props {
   onOpenChange: (open: boolean) => void;
   products: Product[];
   warehouses: Warehouse[];
+  workingWarehouseId: string | null;
+  refreshWarehouses: () => Promise<Warehouse[]>;
   onSubmit: (input: StockMovementInput) => void;
   pending?: boolean;
 }
@@ -35,42 +37,37 @@ const TYPES: StockMovementType[] = ["IN", "OUT", "TRANSFER", "ADJUSTMENT"];
 
 type AdjustmentDirection = "add" | "remove";
 
-const empty = (): StockMovementInput => ({
-  type: "IN",
-  productId: "",
-  qty: 1,
-  fromWarehouseId: null,
-  toWarehouseId: null,
-  provider: "",
-  recipient: "",
-  note: null,
-});
-
 export function MovementFormDialog({
   open,
   onOpenChange,
   products,
   warehouses,
+  workingWarehouseId,
+  refreshWarehouses,
   onSubmit,
   pending,
 }: Props) {
   const { t } = useI18n();
-  const [form, setForm] = useState<StockMovementInput>(empty());
+  const [form, setForm] = useState<StockMovementInput>(() => ({
+    type: "IN",
+    productId: products[0]?.id ?? "",
+    qty: 1,
+    fromWarehouseId: null,
+    toWarehouseId: workingWarehouseId,
+    provider: "",
+    recipient: "",
+    note: null,
+  }));
   const [adjustmentDirection, setAdjustmentDirection] = useState<AdjustmentDirection>("add");
-  const [adjustmentWarehouseId, setAdjustmentWarehouseId] = useState<string | null>(null);
+  const [adjustmentWarehouseId, setAdjustmentWarehouseId] = useState(workingWarehouseId);
+  const [checking, setChecking] = useState(false);
+  const [locationError, setLocationError] = useState<
+    "stock.movements.locationUnavailable" | "stock.movements.locationCheckFailed" | null
+  >(null);
+  const busy = checking || pending;
 
-  useEffect(() => {
-    if (open) {
-      const defaultWarehouseId = warehouses[0]?.id ?? null;
-      setForm({
-        ...empty(),
-        productId: products[0]?.id ?? "",
-        toWarehouseId: defaultWarehouseId,
-      });
-      setAdjustmentDirection("add");
-      setAdjustmentWarehouseId(defaultWarehouseId);
-    }
-  }, [open, products, warehouses]);
+  const visibleLocation = (id: string | null | undefined) =>
+    warehouses.some((warehouse) => warehouse.id === id) ? (id ?? "") : "";
 
   const set = <K extends keyof StockMovementInput>(key: K, value: StockMovementInput[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
@@ -122,62 +119,97 @@ export function MovementFormDialog({
   const showFrom = form.type === "OUT" || form.type === "TRANSFER";
   const showTo = form.type === "IN" || form.type === "TRANSFER";
 
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || !validate()) return;
+    setChecking(true);
+    setLocationError(null);
+    const from =
+      form.type === "ADJUSTMENT"
+        ? adjustmentDirection === "remove"
+          ? adjustmentWarehouseId
+          : null
+        : form.fromWarehouseId;
+    const to =
+      form.type === "ADJUSTMENT"
+        ? adjustmentDirection === "add"
+          ? adjustmentWarehouseId
+          : null
+        : form.toWarehouseId;
+    try {
+      const available = await refreshWarehouses();
+      const remainsAvailable = (id: string | null | undefined) =>
+        id == null || available.some((warehouse) => warehouse.id === id);
+      if (!remainsAvailable(from) || !remainsAvailable(to)) {
+        setForm((previous) => ({
+          ...previous,
+          fromWarehouseId: remainsAvailable(previous.fromWarehouseId)
+            ? previous.fromWarehouseId
+            : null,
+          toWarehouseId: remainsAvailable(previous.toWarehouseId) ? previous.toWarehouseId : null,
+        }));
+        setAdjustmentWarehouseId((id) => (remainsAvailable(id) ? id : null));
+        setLocationError("stock.movements.locationUnavailable");
+        return;
+      }
+    } catch {
+      setLocationError("stock.movements.locationCheckFailed");
+      return;
+    } finally {
+      setChecking(false);
+    }
+
+    onSubmit({
+      ...form,
+      fromWarehouseId: from,
+      toWarehouseId: to,
+      provider: form.type === "IN" ? form.provider?.trim() || null : null,
+      recipient: form.type === "OUT" ? form.recipient?.trim() || null : null,
+      note: form.note?.trim() || null,
+    });
+  }
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!busy) onOpenChange(next);
+      }}
+    >
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t("stock.movements.recordTitle")}</DialogTitle>
           <DialogDescription>{t("stock.movements.immutable")}</DialogDescription>
         </DialogHeader>
-        <form
-          className="space-y-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!validate()) return;
-            onSubmit({
-              ...form,
-              fromWarehouseId:
-                form.type === "ADJUSTMENT"
-                  ? adjustmentDirection === "remove"
-                    ? adjustmentWarehouseId
-                    : null
-                  : form.fromWarehouseId,
-              toWarehouseId:
-                form.type === "ADJUSTMENT"
-                  ? adjustmentDirection === "add"
-                    ? adjustmentWarehouseId
-                    : null
-                  : form.toWarehouseId,
-              provider: form.type === "IN" ? form.provider?.trim() || null : null,
-              recipient: form.type === "OUT" ? form.recipient?.trim() || null : null,
-              note: form.note?.trim() || null,
-            });
-          }}
-        >
+        <form className="space-y-4" onSubmit={submit} inert={busy}>
           <div className="space-y-1.5">
             <Label>{t("stock.type")}</Label>
             <Select
               value={form.type}
               onValueChange={(v) => {
                 const type = v as StockMovementType;
-                const defaultWarehouseId = warehouses[0]?.id ?? null;
-                setForm((f) => ({
-                  ...f,
-                  type,
-                  fromWarehouseId:
-                    type === "IN" || type === "ADJUSTMENT"
-                      ? null
-                      : (f.fromWarehouseId ?? defaultWarehouseId),
-                  toWarehouseId:
-                    type === "OUT" || type === "ADJUSTMENT"
-                      ? null
-                      : (f.toWarehouseId ?? defaultWarehouseId),
-                  provider: type === "IN" ? (f.provider ?? "") : null,
-                  recipient: type === "OUT" ? (f.recipient ?? "") : null,
-                }));
+                setForm((f) => {
+                  const fromWarehouseId =
+                    type === "OUT" || type === "TRANSFER"
+                      ? (f.fromWarehouseId ?? workingWarehouseId)
+                      : null;
+                  const toWarehouseId =
+                    type === "IN" ? (f.toWarehouseId ?? workingWarehouseId) : null;
+                  return {
+                    ...f,
+                    type,
+                    fromWarehouseId,
+                    toWarehouseId:
+                      type === "TRANSFER" && f.toWarehouseId !== fromWarehouseId
+                        ? f.toWarehouseId
+                        : toWarehouseId,
+                    provider: type === "IN" ? (f.provider ?? "") : null,
+                    recipient: type === "OUT" ? (f.recipient ?? "") : null,
+                  };
+                });
                 if (type === "ADJUSTMENT") {
                   setAdjustmentDirection("add");
-                  setAdjustmentWarehouseId(defaultWarehouseId);
+                  setAdjustmentWarehouseId(workingWarehouseId);
                 }
               }}
             >
@@ -263,7 +295,7 @@ export function MovementFormDialog({
               <div className="space-y-1.5">
                 <Label>{t("stock.warehouse")}</Label>
                 <Select
-                  value={adjustmentWarehouseId ?? ""}
+                  value={visibleLocation(adjustmentWarehouseId)}
                   onValueChange={(v) => setAdjustmentWarehouseId(v || null)}
                 >
                   <SelectTrigger aria-label={t("stock.warehouse")}>
@@ -284,7 +316,7 @@ export function MovementFormDialog({
             <div className="space-y-1.5">
               <Label>{t("stock.movements.source")}</Label>
               <Select
-                value={form.fromWarehouseId ?? ""}
+                value={visibleLocation(form.fromWarehouseId)}
                 onValueChange={(v) => set("fromWarehouseId", v || null)}
               >
                 <SelectTrigger aria-label={t("stock.movements.source")}>
@@ -304,7 +336,7 @@ export function MovementFormDialog({
             <div className="space-y-1.5">
               <Label>{t("stock.movements.destination")}</Label>
               <Select
-                value={form.toWarehouseId ?? ""}
+                value={visibleLocation(form.toWarehouseId)}
                 onValueChange={(v) => set("toWarehouseId", v || null)}
               >
                 <SelectTrigger aria-label={t("stock.movements.destination")}>
@@ -329,11 +361,16 @@ export function MovementFormDialog({
               rows={2}
             />
           </div>
+          {locationError && (
+            <p role="alert" className="text-sm text-destructive">
+              {t(locationError)}
+            </p>
+          )}
           <DialogFooter className="pt-2">
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
               {t("stock.cancel")}
             </Button>
-            <Button type="submit" disabled={pending}>
+            <Button type="submit" disabled={busy}>
               {t("stock.movements.record")}
             </Button>
           </DialogFooter>

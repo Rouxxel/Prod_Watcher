@@ -25,6 +25,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -42,8 +43,9 @@ public class WarehousesController {
 
     @RateLimit("warehouses_endpoint")
     @GetMapping
-    public List<WarehouseResponse> list(@AuthenticationPrincipal CurrentUser user) {
-        return warehouseService.list(user);
+    public List<WarehouseResponse> list(
+            @RequestParam(defaultValue = "false") boolean fresh, @AuthenticationPrincipal CurrentUser user) {
+        return fresh ? warehouseService.listFresh(user) : warehouseService.list(user);
     }
 
     @RateLimit("warehouses_endpoint")
@@ -59,6 +61,14 @@ public class WarehousesController {
             @Valid @RequestBody WarehouseCreate body, @AuthenticationPrincipal CurrentUser user) {
         RoleChecker.requireRole(user, AppRole.admin, AppRole.warehouse_manager);
         return warehouseService.create(body, user);
+    }
+
+    @RateLimit("warehouses_endpoint")
+    @PostMapping("/first")
+    public WarehouseResponse initializeFirst(
+            @Valid @RequestBody WarehouseCreate body, @AuthenticationPrincipal CurrentUser user) {
+        RoleChecker.requireRole(user, AppRole.admin, AppRole.warehouse_manager);
+        return warehouseService.initializeFirst(body, user);
     }
 
     @RateLimit("warehouses_endpoint")
