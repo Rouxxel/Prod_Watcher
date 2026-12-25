@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import com.prodwatch.api.config.RateLimit;
 import com.prodwatch.api.dto.user.AdminStepDownRequest;
+import com.prodwatch.api.dto.user.LanguageUpdateRequest;
 import com.prodwatch.api.dto.user.UserProvisionRequest;
 import com.prodwatch.api.dto.user.UserResetPasswordRequest;
 import com.prodwatch.api.dto.user.UserResponse;
@@ -52,6 +53,13 @@ public class UsersController {
     @GetMapping("/me")
     public UserResponse me(@AuthenticationPrincipal CurrentUser user) {
         return userService.getMe(user);
+    }
+
+    @RateLimit("users_endpoint")
+    @PatchMapping("/me/language")
+    public UserResponse setLanguage(
+            @Valid @RequestBody LanguageUpdateRequest body, @AuthenticationPrincipal CurrentUser user) {
+        return userService.setOwnLanguage(body.language(), user);
     }
 
     @RateLimit("users_endpoint")

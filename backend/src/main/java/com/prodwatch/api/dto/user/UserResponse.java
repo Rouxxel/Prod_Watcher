@@ -12,4 +12,5 @@ public record UserResponse(
         boolean active,
         Boolean emailConfirmed,
         UUID ecosystemId,
-        String ecosystemName) {}
+        String ecosystemName,
+        String language) {}
