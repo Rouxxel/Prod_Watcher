@@ -22,10 +22,12 @@ The top bar lets people with access to both modes switch between **Inventory** a
 
 ## Receive stock at one location
 
-1. In **Inventory → Warehouses**, create a location, for example *Main shop*. In **Products**, add an item with its SKU, price and default warehouse. For this example, use a new item with zero opening stock.
+1. In **Inventory → Warehouses**, choose **Add first location** and enter a name and address, for example *Main shop*. If the workspace already has a location, use it or choose **Add warehouse** to add another. Existing product IDs and stock stay with their locations. In **Products**, add an item with its SKU, price and default warehouse. For this example, use a new item with zero opening stock.
 2. Open **Stock movements** and create an inbound movement. Select the product, enter **12**, choose *Main shop* as the destination and enter the supplier as the provider. Save the movement.
 3. In **Products**, filter by *Main shop*. The example item now has **12** available there. Without a warehouse filter the product list shows stock at the item's default warehouse.
 4. To move stock internally, choose **Transfer**, a source and a different destination. To record an external dispatch, use **Out** and supply the recipient. To correct a count at one location, use **Adjustment** and choose add or remove. **Stock movements** shows the postings behind the balance.
+
+**Warehouses** displays your working location. With one available location, the movement form selects it automatically. With several locations, choose your working location on **Warehouses** or record a movement to remember the location you used in this browser. Transfers remember the source. Check the location in the movement form before recording it. If a selected location becomes unavailable, the form keeps your draft and asks you to select an available location.
 
 ## Sell an item and check the result
 

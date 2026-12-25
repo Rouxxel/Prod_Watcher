@@ -326,6 +326,8 @@ Partial update — all fields optional in body (same fields as create).
 
 **Roles:** any authenticated user.
 
+Pass `fresh=true` to read current workspace locations directly from the database before posting a movement.
+
 **Response 200**
 
 ```json
@@ -353,6 +355,14 @@ Partial update — all fields optional in body (same fields as create).
 ```
 
 **Response 201** — `WarehouseResponse`.
+
+---
+
+### POST `/api/v1/warehouses/first`
+
+**Roles:** admin, warehouse_manager.
+
+Accepts the same body as warehouse creation. Returns **200** with the created `WarehouseResponse` when the workspace has no warehouses. When a warehouse already exists, returns the workspace's earliest warehouse. Concurrent setup requests for the same workspace return the same warehouse.
 
 ---
 

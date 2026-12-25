@@ -1,5 +1,6 @@
 import { useSettingsContext } from "@/hooks/use-settings";
 import { useI18n } from "@/hooks/use-i18n";
+import { useWorkingLocation } from "@/hooks/use-working-location";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { ArrowLeftRight, Plus } from "lucide-react";
@@ -26,7 +27,7 @@ import { TableSkeleton } from "@/components/common/TableSkeleton";
 import { EmptyState } from "@/components/common/EmptyState";
 import { MovementFormDialog } from "@/components/movements/MovementFormDialog";
 import { MovementDetailDialog } from "@/components/movements/MovementDetailDialog";
-import { useCreateMovement, useMovements, useProducts, useWarehouses } from "@/hooks/queries";
+import { useCreateMovement, useMovements, useProducts } from "@/hooks/queries";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { canMutateInventory } from "@/lib/role-access";
 import { dateTime } from "@/lib/format";
@@ -51,7 +52,7 @@ function MovementsPage() {
   const readOnly = user ? !canMutateInventory(user.role) : false;
   const movements = useMovements();
   const products = useProducts();
-  const warehouses = useWarehouses();
+  const { warehouses, current, remember, refresh } = useWorkingLocation();
   const createMut = useCreateMovement();
   const [filter, setFilter] = useState<string>("all");
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -77,7 +78,10 @@ function MovementsPage() {
         description={readOnly ? t("stock.movements.readOnly") : t("stock.movements.description")}
         actions={
           !readOnly ? (
-            <Button onClick={() => setDialogOpen(true)}>
+            <Button
+              disabled={!products.data || !warehouses.data}
+              onClick={() => setDialogOpen(true)}
+            >
               <Plus className="mr-2 h-4 w-4" /> {t("stock.movements.record")}
             </Button>
           ) : undefined
@@ -111,7 +115,10 @@ function MovementsPage() {
             description={t("stock.movements.noMatch")}
             action={
               !readOnly ? (
-                <Button onClick={() => setDialogOpen(true)}>
+                <Button
+                  disabled={!products.data || !warehouses.data}
+                  onClick={() => setDialogOpen(true)}
+                >
                   <Plus className="mr-2 h-4 w-4" /> {t("stock.movements.record")}
                 </Button>
               ) : undefined
@@ -161,16 +168,20 @@ function MovementsPage() {
         )}
       </Card>
 
-      {!readOnly && (
+      {!readOnly && dialogOpen && products.data && warehouses.data && (
         <MovementFormDialog
           open={dialogOpen}
           onOpenChange={setDialogOpen}
-          products={products.data ?? []}
-          warehouses={warehouses.data ?? []}
+          products={products.data}
+          warehouses={warehouses.data}
+          workingWarehouseId={current?.id ?? null}
+          refreshWarehouses={refresh}
           pending={createMut.isPending}
           onSubmit={(input) =>
             createMut.mutate(input, {
               onSuccess: () => {
+                const usedLocation = input.fromWarehouseId ?? input.toWarehouseId;
+                if (usedLocation) remember(usedLocation);
                 toast.success(t("stock.movements.recorded"));
                 setDialogOpen(false);
               },

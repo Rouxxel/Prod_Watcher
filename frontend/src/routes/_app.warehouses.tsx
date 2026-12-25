@@ -1,5 +1,6 @@
 import { useCurrencies, useSettingsContext } from "@/hooks/use-settings";
 import { useI18n } from "@/hooks/use-i18n";
+import { useWorkingLocation } from "@/hooks/use-working-location";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import {
@@ -23,11 +24,16 @@ import {
   useDeleteWarehouse,
   useProducts,
   useUpdateWarehouse,
-  useWarehouses,
 } from "@/hooks/queries";
 import { useBusinessMode } from "@/hooks/use-business-mode";
 import { useCurrentUser } from "@/hooks/use-current-user";
-import { canMutateInventory } from "@/lib/role-access";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { addCurrencyTotal, formatCurrencyTotals } from "@/lib/currency-totals";
 import { toast } from "sonner";
 import type { Warehouse, WarehouseInput } from "@/types";
@@ -52,8 +58,8 @@ function WarehousesPage() {
   const { data: currencies } = useCurrencies();
   const minorUnits = new Map(currencies?.map(({ code, minorUnits }) => [code, minorUnits]));
   const { user } = useCurrentUser();
-  const readOnly = user ? !canMutateInventory(user.role) : false;
-  const warehouses = useWarehouses();
+  const readOnly = user?.role !== "admin" && user?.role !== "warehouse_manager";
+  const { warehouses, current, remember } = useWorkingLocation();
   const products = useProducts();
   const createMut = useCreateWarehouse();
   const updateMut = useUpdateWarehouse();
@@ -61,6 +67,7 @@ function WarehousesPage() {
   const { isSingleLocation, setDetectedWarehouseCount } = useBusinessMode();
 
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [first, setFirst] = useState(false);
   const [editing, setEditing] = useState<Warehouse | null>(null);
   const [toDelete, setToDelete] = useState<Warehouse | null>(null);
 
@@ -94,12 +101,16 @@ function WarehousesPage() {
         },
       );
     } else {
-      createMut.mutate(input, {
-        onSuccess: () => {
-          toast.success(t("stock.warehouses.created"));
-          setDialogOpen(false);
+      createMut.mutate(
+        { input, first },
+        {
+          onSuccess: (warehouse) => {
+            if (first) remember(warehouse.id);
+            toast.success(t(first ? "stock.warehouses.firstReady" : "stock.warehouses.created"));
+            setDialogOpen(false);
+          },
         },
-      });
+      );
     }
   };
 
@@ -117,10 +128,11 @@ function WarehousesPage() {
               : t("stock.warehouses.multiDescription")
         }
         actions={
-          !readOnly ? (
+          !readOnly && Boolean(warehouses.data?.length) ? (
             <Button
               onClick={() => {
                 setEditing(null);
+                setFirst(false);
                 setDialogOpen(true);
               }}
             >
@@ -140,21 +152,51 @@ function WarehousesPage() {
           </CardContent>
         </Card>
       )}
+      {warehouses.data && warehouses.data.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center gap-3">
+          <span className="text-sm font-medium">{t("stock.warehouses.workingLocation")}</span>
+          {warehouses.data.length === 1 ? (
+            <span className="text-sm">{current?.name}</span>
+          ) : (
+            <Select value={current?.id ?? ""} onValueChange={remember}>
+              <SelectTrigger aria-label={t("stock.warehouses.workingLocation")} className="w-56">
+                <SelectValue placeholder={t("stock.movements.warehousePlaceholder")} />
+              </SelectTrigger>
+              <SelectContent>
+                {warehouses.data.map(({ id, name }) => (
+                  <SelectItem key={id} value={id}>
+                    {name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+        </div>
+      )}
       {warehouses.isLoading || products.isLoading ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: 3 }).map((_, i) => (
             <Skeleton key={i} className="h-44" />
           ))}
         </div>
-      ) : (warehouses.data?.length ?? 0) === 0 ? (
+      ) : !warehouses.data ? (
+        <p role="alert" className="text-sm text-muted-foreground">
+          {t("stock.warehouses.loadFailed")}
+        </p>
+      ) : warehouses.data.length === 0 ? (
         <EmptyState
           icon={WarehouseIcon}
           title={t("stock.warehouses.none")}
-          description={t("stock.warehouses.start")}
+          description={readOnly ? undefined : t("stock.warehouses.start")}
           action={
             !readOnly ? (
-              <Button onClick={() => setDialogOpen(true)}>
-                <Plus className="mr-2 h-4 w-4" /> {t("stock.warehouses.add")}
+              <Button
+                onClick={() => {
+                  setFirst(true);
+                  setDialogOpen(true);
+                }}
+              >
+                <Plus className="mr-2 h-4 w-4" /> {t("stock.warehouses.addFirst")}
               </Button>
             ) : undefined
           }
@@ -179,12 +221,6 @@ function WarehousesPage() {
                       </div>
                     </div>
                     <div className="flex shrink-0 gap-1">
-                      {s.low > 0 && (
-                        <div className="flex items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-xs text-warning">
-                          <AlertTriangle className="h-3 w-3" />{" "}
-                          {t("stock.warehouses.lowCount", { count: s.low })}
-                        </div>
-                      )}
                       {!readOnly && (
                         <>
                           <Button
@@ -243,8 +279,16 @@ function WarehousesPage() {
                       );
                     })}
                   </div>
-                  <div className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
-                    <Package className="h-3 w-3" /> {t("stock.warehouses.active")}
+                  <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                    <span className="flex items-center gap-2">
+                      <Package className="h-3 w-3" /> {t("stock.warehouses.active")}
+                    </span>
+                    {s.low > 0 && (
+                      <div className="flex items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-xs text-warning">
+                        <AlertTriangle className="h-3 w-3" />{" "}
+                        {t("stock.warehouses.lowCount", { count: s.low })}
+                      </div>
+                    )}
                   </div>
                 </CardContent>
               </Card>
@@ -262,6 +306,7 @@ function WarehousesPage() {
               if (!o) setEditing(null);
             }}
             initial={editing}
+            first={first}
             onSubmit={handleSubmit}
             pending={createMut.isPending || updateMut.isPending}
           />

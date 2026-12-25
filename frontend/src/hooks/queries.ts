@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCurrentUser } from "@/hooks/use-current-user";
 import { auditService } from "@/services/audit.service";
 import { movementsService } from "@/services/movements.service";
 import { productsService } from "@/services/products.service";
@@ -20,8 +21,14 @@ export const useProducts = (warehouseId?: string) =>
     queryFn: () => productsService.list(warehouseId),
   });
 
-export const useWarehouses = () =>
-  useQuery({ queryKey: ["warehouses"], queryFn: () => warehousesService.list() });
+export function useWarehouses(fresh = false) {
+  const { user } = useCurrentUser();
+  return useQuery({
+    queryKey: ["warehouses", user?.id, user?.ecosystemId, fresh],
+    queryFn: () => warehousesService.list(fresh),
+    enabled: Boolean(user),
+  });
+}
 
 export const useMovements = () =>
   useQuery({ queryKey: ["movements"], queryFn: () => movementsService.list() });
@@ -61,7 +68,8 @@ export const useDeleteProduct = () => {
 export const useCreateWarehouse = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: WarehouseInput) => warehousesService.create(input),
+    mutationFn: ({ input, first }: { input: WarehouseInput; first: boolean }) =>
+      first ? warehousesService.initializeFirst(input) : warehousesService.create(input),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["warehouses"] }),
   });
 };
