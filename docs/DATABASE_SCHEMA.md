@@ -89,7 +89,7 @@ erDiagram
         uuid ecosystem_id FK
         stock_movement_type type
         uuid product_id FK
-        integer qty
+        numeric qty
         uuid from_warehouse_id FK
         uuid to_warehouse_id FK
         uuid user_id FK
@@ -240,7 +240,7 @@ No `stock` column — quantity is derived from movements.
 
 ### `stock_movements`
 
-Source of truth for inventory. `qty` is always **positive**; direction is implied by `type` and warehouse columns.
+Source of truth for inventory. `qty` is a positive exact decimal in the SKU base unit. The movement type and warehouse columns determine direction.
 
 | Column | Type | Constraints |
 | --- | --- | --- |
@@ -248,7 +248,7 @@ Source of truth for inventory. `qty` is always **positive**; direction is implie
 | `ecosystem_id` | `uuid` | NOT NULL, FK → `ecosystems(id)` |
 | `type` | `stock_movement_type` | NOT NULL |
 | `product_id` | `uuid` | NOT NULL, FK → `products(id)` |
-| `qty` | `integer` | NOT NULL, CHECK `> 0` |
+| `qty` | `numeric` | NOT NULL, CHECK `0 < qty < 10000000000`. A trigger validates the SKU quantity precision before posting. |
 | `from_warehouse_id` | `uuid` | FK → `warehouses(id)`, nullable |
 | `to_warehouse_id` | `uuid` | FK → `warehouses(id)`, nullable |
 | `user_id` | `uuid` | nullable, FK → `profiles(id)` ON DELETE SET NULL |
@@ -305,7 +305,7 @@ POS sales (schema only).
 | `status` | `transaction_status` | NOT NULL, DEFAULT `'completed'` |
 | `created_at` | `timestamptz` | NOT NULL, DEFAULT `now()` |
 
-**`items` element shape (CartItem):** `{ productId, name, sku, qty, unitPrice }`
+**`items` element shape (CartItem):** `{ productId, name, sku, qty, unitPrice, warehouseId }`
 
 **Indexes:** `cashier_id`, `created_at`, `status`
 
@@ -350,7 +350,7 @@ Demo row id `00000000-0000-4000-8000-000000000001` is created in V18 and assigne
 Stock is **never stored** on `products`. Current quantity per `(product_id, warehouse_id)` comes from the `inventory_balances` view:
 
 ```
-quantity = SUM(deltas)
+quantity = SUM(deltas)  -- exact numeric in the SKU base unit
 ```
 
 | Movement type | Warehouse credited | Delta |

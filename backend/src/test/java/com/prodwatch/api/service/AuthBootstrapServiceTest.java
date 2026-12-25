@@ -176,7 +176,7 @@ class AuthBootstrapServiceTest extends AbstractIntegrationTest {
         assertThat(warehouseService.listFresh(owner)).containsExactlyInAnyOrder(first, second);
         assertThat(productRepository.findById(product.getId()).orElseThrow().getDefaultWarehouse().getId())
                 .isEqualTo(first.id());
-        assertThat(inventoryBalanceRepository.getStockForProduct(product.getId(), first.id())).isEqualTo(7);
+        assertThat(inventoryBalanceRepository.getStockForProduct(product.getId(), first.id())).isEqualByComparingTo("7");
         assertThat(inventoryBalanceRepository.getStockForProduct(product.getId(), second.id())).isZero();
     }
 

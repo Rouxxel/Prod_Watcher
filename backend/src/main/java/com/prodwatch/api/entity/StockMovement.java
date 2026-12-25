@@ -1,5 +1,6 @@
 package com.prodwatch.api.entity;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -37,7 +38,7 @@ public class StockMovement {
     private Product product;
 
     @Column(name = "qty", nullable = false)
-    private int qty;
+    private BigDecimal qty;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "from_warehouse_id")
@@ -96,11 +97,11 @@ public class StockMovement {
         this.product = product;
     }
 
-    public int getQty() {
+    public BigDecimal getQty() {
         return qty;
     }
 
-    public void setQty(int qty) {
+    public void setQty(BigDecimal qty) {
         this.qty = qty;
     }
 
@@ -161,9 +162,15 @@ public class StockMovement {
     }
 
     public static StockMovement create(
+            StockMovementType type, Product product, int qty, Warehouse fromWarehouse, Warehouse toWarehouse,
+            Profile user, String provider, String recipient, String note) {
+        return create(type, product, BigDecimal.valueOf(qty), fromWarehouse, toWarehouse, user, provider, recipient, note);
+    }
+
+    public static StockMovement create(
             StockMovementType type,
             Product product,
-            int qty,
+            BigDecimal qty,
             Warehouse fromWarehouse,
             Warehouse toWarehouse,
             Profile user,
