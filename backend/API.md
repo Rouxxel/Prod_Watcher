@@ -925,3 +925,9 @@ Inventory admins, warehouse managers and warehouse workers can start and finaliz
 - `GET /api/v1/stock-counts?page=0&size=25` returns newest-first workspace history. Both paged endpoints return `{content,page,size,total}` and support up to 100 records per page.
 
 Each count includes its SKU, name, base unit and precision, warehouse, opening employee and timestamp, original expected quantity and cutoff. A completed count also includes the finalizing employee and timestamp, reviewed cutoff, expected and counted quantities, reason, and any adjustment movement ID. Variance is counted minus expected. A match produces no stock movement. Corrections are new movements and preserve prior inventory history.
+
+### Employee warehouse assignments
+
+An active workspace administrator can read `GET /api/v1/users/{id}/warehouse-assignments`. The response contains `workspaceWide` and `warehouseIds`. An administrator has workspace-wide access independently of assigned IDs. Employees begin with an empty list, including employees present before the migration.
+
+`PATCH /api/v1/users/{id}/warehouse-assignments` replaces an employee's entire selection. Supply the previously read `expectedWarehouseIds` and the desired `warehouseIds` as arrays of UUIDs. An empty selection clears all assignments. Repeating an already-applied selection succeeds. A stale selection returns 409 with `WAREHOUSE_ASSIGNMENTS_CHANGED`; reload before submitting again. Requests for employees or warehouses outside the workspace return 404. Administrators retain workspace-wide access and cannot be restricted through this endpoint.

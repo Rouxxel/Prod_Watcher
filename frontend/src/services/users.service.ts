@@ -12,6 +12,19 @@ export const usersService = {
     return mapUsers(rows);
   },
 
+  assignments(id: string) {
+    return apiGet<{ workspaceWide: boolean; warehouseIds: string[] }>(
+      `/users/${id}/warehouse-assignments`,
+    );
+  },
+
+  replaceAssignments(id: string, expectedWarehouseIds: string[], warehouseIds: string[]) {
+    return apiPatch<{ workspaceWide: boolean; warehouseIds: string[] }>(
+      `/users/${id}/warehouse-assignments`,
+      { expectedWarehouseIds, warehouseIds },
+    );
+  },
+
   async provision(input: UserProvisionInput): Promise<User> {
     const row = await apiPost<ApiUserResponse>("/users", input);
     return mapUser(row);

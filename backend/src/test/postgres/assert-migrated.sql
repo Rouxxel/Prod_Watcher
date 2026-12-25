@@ -1,8 +1,12 @@
 DO $$
 BEGIN
     IF (SELECT count(*) FROM public.flyway_schema_history
-        WHERE version IN ('26', '27', '28', '29', '30', '31', '32', '33') AND success AND checksum IS NOT NULL) <> 8 THEN
-        RAISE EXCEPTION 'Expected successful V26 through V33 migrations';
+        WHERE version IN ('26', '27', '28', '29', '30', '31', '32', '33', '34') AND success AND checksum IS NOT NULL) <> 9 THEN
+        RAISE EXCEPTION 'Expected successful V26 through V34 migrations';
+    END IF;
+
+    IF EXISTS (SELECT FROM public.warehouse_assignments) THEN
+        RAISE EXCEPTION 'Existing employees must start without assigned sites';
     END IF;
 
     IF NOT EXISTS (SELECT FROM public.workspace_settings w JOIN public.ecosystems e ON e.id = w.ecosystem_id

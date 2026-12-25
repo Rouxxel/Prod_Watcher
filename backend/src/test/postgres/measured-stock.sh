@@ -21,9 +21,6 @@ check_measured_stock() {
     local unsigned token response status body url=http://127.0.0.1:8080/api/v1
 
     sql <<'SQL'
-INSERT INTO public.user_roles (user_id, role)
-VALUES ('00000000-0000-4000-a000-000000000003', 'admin');
-
 INSERT INTO public.products
     (id, ecosystem_id, default_warehouse_id, name, sku, category, price, base_unit, quantity_precision)
 VALUES ('00000000-0000-4000-a000-000000000007', '00000000-0000-4000-a000-000000000001',

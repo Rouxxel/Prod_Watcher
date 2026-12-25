@@ -176,5 +176,13 @@
   "management.salesEnabled": "Ventas habilitadas",
   "management.fieldRate": "Tasa de impuesto",
   "management.fieldFooter": "Pie del recibo",
-  "management.fieldLogo": "URL del logotipo del recibo"
+  "management.fieldLogo": "URL del logotipo del recibo",
+  "management.assignedLocations": "Ubicaciones asignadas",
+  "management.assignmentFor": "Elige las ubicaciones asignadas a {name}.",
+  "management.allLocations": "Los administradores tienen acceso a todas las ubicaciones.",
+  "management.noAssignmentSites": "Crea un almacén para asignar una ubicación.",
+  "management.assignmentFailed": "No se pudieron cargar o guardar las asignaciones de almacenes.",
+  "management.assignmentsChanged": "Otro administrador cambió estas asignaciones. Vuelve a cargar la selección actual.",
+  "management.reloadAssignments": "Volver a cargar las asignaciones",
+  "management.action.WAREHOUSE_ASSIGNMENTS_UPDATED": "Asignaciones de almacenes actualizadas"
 }
