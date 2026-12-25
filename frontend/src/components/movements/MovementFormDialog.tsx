@@ -1,6 +1,14 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCurrentUser } from "@/hooks/use-current-user";
+import { shipmentService, type ShipmentDetail } from "@/services/movements.service";
 import { BarcodeEntry } from "@/components/products/BarcodeEntry";
 import { QuantityEntry } from "@/components/products/QuantityEntry";
-import { baseQuantity, pieceUnits, type Pack } from "@/components/products/stock-quantity";
+import {
+  baseQuantity,
+  formatQuantity,
+  pieceUnits,
+  type Pack,
+} from "@/components/products/stock-quantity";
 import { useI18n } from "@/hooks/use-i18n";
 import { useState, type FormEvent } from "react";
 import {
@@ -33,6 +41,7 @@ interface Props {
   workingWarehouseId: string | null;
   refreshWarehouses: () => Promise<Warehouse[]>;
   onSubmit: (input: StockMovementInput) => void;
+  onDispatched?: (detail: ShipmentDetail) => void;
   pending?: boolean;
 }
 
@@ -48,9 +57,15 @@ export function MovementFormDialog({
   workingWarehouseId,
   refreshWarehouses,
   onSubmit,
+  onDispatched,
   pending,
 }: Props) {
   const { t, language } = useI18n();
+  const { user } = useCurrentUser();
+  const qc = useQueryClient();
+  const [shipped, setShipped] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [dispatchFailed, setDispatchFailed] = useState(false);
   const [form, setForm] = useState<StockMovementInput>(() => ({
     type: "IN",
     productId: products[0]?.id ?? "",
@@ -76,6 +91,18 @@ export function MovementFormDialog({
   const units = options.find((p) => p.id === form.productId)?.units ?? pieceUnits;
   const quantity = baseQuantity(quantityText, units, pack, language);
   const busy = checking || pending;
+  const destinations = useQuery({
+    queryKey: [
+      "shipmentDestinations",
+      user?.ecosystemId,
+      user?.id,
+      user?.role,
+      form.fromWarehouseId,
+    ],
+    queryFn: () => shipmentService.destinations(form.fromWarehouseId!),
+    enabled: !!user && shipped && !!form.fromWarehouseId,
+  });
+  const destinationOptions = shipped ? (destinations.data ?? []) : warehouses;
 
   const visibleLocation = (id: string | null | undefined) =>
     warehouses.some((warehouse) => warehouse.id === id) ? (id ?? "") : "";
@@ -151,19 +178,55 @@ export function MovementFormDialog({
       const available = await refreshWarehouses();
       const remainsAvailable = (id: string | null | undefined) =>
         id == null || available.some((warehouse) => warehouse.id === id);
-      if (!remainsAvailable(from) || !remainsAvailable(to)) {
+      const destinationAvailable = !shipped
+        ? remainsAvailable(to)
+        : !!from &&
+          remainsAvailable(from) &&
+          (await shipmentService.destinations(from)).some((w) => w.id === to);
+      if (!remainsAvailable(from) || !destinationAvailable) {
+        setConfirm(false);
         setForm((previous) => ({
           ...previous,
           fromWarehouseId: remainsAvailable(previous.fromWarehouseId)
             ? previous.fromWarehouseId
             : null,
-          toWarehouseId: remainsAvailable(previous.toWarehouseId) ? previous.toWarehouseId : null,
+          toWarehouseId: destinationAvailable ? previous.toWarehouseId : null,
         }));
         setAdjustmentWarehouseId((id) => (remainsAvailable(id) ? id : null));
         setLocationError("stock.movements.locationUnavailable");
         return;
       }
+      if (shipped) {
+        if (!from || !to || !user || !onDispatched) return;
+        if (!confirm) {
+          setConfirm(true);
+          return;
+        }
+        setDispatchFailed(false);
+        try {
+          const detail = await shipmentService.dispatch(
+            {
+              productId: form.productId,
+              fromWarehouseId: from,
+              toWarehouseId: to,
+              qty: quantity,
+              reason: form.note?.trim() || null,
+            },
+            user,
+          );
+          await Promise.all(
+            ["shipments", "products", "movements", "audit"].map((key) =>
+              qc.invalidateQueries({ queryKey: [key] }),
+            ),
+          );
+          onDispatched(detail);
+        } catch {
+          setDispatchFailed(true);
+        }
+        return;
+      }
     } catch {
+      setConfirm(false);
       setLocationError("stock.movements.locationCheckFailed");
       return;
     } finally {
@@ -181,6 +244,45 @@ export function MovementFormDialog({
     });
   }
 
+  if (confirm)
+    return (
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          if (!busy) onOpenChange(next);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("shipments.review")}</DialogTitle>
+            <DialogDescription>{t("shipments.effect")}</DialogDescription>
+          </DialogHeader>
+          <form className="space-y-4" onSubmit={submit} inert={busy}>
+            <div className="space-y-2" role="status">
+              <p>
+                {t("shipments.confirmSummary", {
+                  qty: quantity === null ? quantityText : formatQuantity(quantity, language),
+                  unit: t(`stock.units.${units.baseUnit}`),
+                  product: options.find((p) => p.id === form.productId)?.name ?? form.productId,
+                  from: warehouses.find((w) => w.id === form.fromWarehouseId)?.name ?? "",
+                  to: destinationOptions.find((w) => w.id === form.toWarehouseId)?.name ?? "",
+                })}
+              </p>
+            </div>
+
+            {dispatchFailed && <p role="alert">{t("shipments.dispatchFailed")}</p>}
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setConfirm(false)}>
+                {t("shipments.edit")}
+              </Button>
+              <Button type="submit" disabled={busy || quantity === null}>
+                {t("shipments.confirm")}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    );
   return (
     <Dialog
       open={open}
@@ -197,9 +299,11 @@ export function MovementFormDialog({
           <div className="space-y-1.5">
             <Label>{t("stock.type")}</Label>
             <Select
-              value={form.type}
+              value={shipped ? "SHIPMENT" : form.type}
               onValueChange={(v) => {
-                const type = v as StockMovementType;
+                setShipped(v === "SHIPMENT");
+                setDispatchFailed(false);
+                const type = v === "SHIPMENT" ? "TRANSFER" : (v as StockMovementType);
                 setForm((f) => {
                   const fromWarehouseId =
                     type === "OUT" || type === "TRANSFER"
@@ -212,7 +316,10 @@ export function MovementFormDialog({
                     type,
                     fromWarehouseId,
                     toWarehouseId:
-                      type === "TRANSFER" && f.toWarehouseId !== fromWarehouseId
+                      v !== "SHIPMENT" &&
+                      !shipped &&
+                      type === "TRANSFER" &&
+                      f.toWarehouseId !== fromWarehouseId
                         ? f.toWarehouseId
                         : toWarehouseId,
                     provider: type === "IN" ? (f.provider ?? "") : null,
@@ -231,9 +338,12 @@ export function MovementFormDialog({
               <SelectContent>
                 {TYPES.map((type) => (
                   <SelectItem key={type} value={type}>
-                    {t(`stock.movement.${type}`)}
+                    {type === "TRANSFER" && onDispatched
+                      ? t("shipments.immediate")
+                      : t(`stock.movement.${type}`)}
                   </SelectItem>
                 ))}
+                {onDispatched && <SelectItem value="SHIPMENT">{t("shipments.staged")}</SelectItem>}
               </SelectContent>
             </Select>
           </div>
@@ -347,7 +457,13 @@ export function MovementFormDialog({
               <Label>{t("stock.movements.source")}</Label>
               <Select
                 value={visibleLocation(form.fromWarehouseId)}
-                onValueChange={(v) => set("fromWarehouseId", v || null)}
+                onValueChange={(v) =>
+                  setForm((f) => ({
+                    ...f,
+                    fromWarehouseId: v || null,
+                    toWarehouseId: shipped ? null : f.toWarehouseId,
+                  }))
+                }
               >
                 <SelectTrigger aria-label={t("stock.movements.source")}>
                   <SelectValue placeholder={t("stock.movements.warehousePlaceholder")} />
@@ -366,14 +482,21 @@ export function MovementFormDialog({
             <div className="space-y-1.5">
               <Label>{t("stock.movements.destination")}</Label>
               <Select
-                value={visibleLocation(form.toWarehouseId)}
+                value={
+                  destinationOptions.some((w) => w.id === form.toWarehouseId)
+                    ? (form.toWarehouseId ?? "")
+                    : ""
+                }
                 onValueChange={(v) => set("toWarehouseId", v || null)}
               >
-                <SelectTrigger aria-label={t("stock.movements.destination")}>
+                <SelectTrigger
+                  aria-label={t("stock.movements.destination")}
+                  disabled={shipped && !destinationOptions.length}
+                >
                   <SelectValue placeholder={t("stock.movements.warehousePlaceholder")} />
                 </SelectTrigger>
                 <SelectContent>
-                  {warehouses.map((w) => (
+                  {destinationOptions.map((w) => (
                     <SelectItem key={w.id} value={w.id}>
                       {w.name}
                     </SelectItem>
@@ -382,12 +505,24 @@ export function MovementFormDialog({
               </Select>
             </div>
           )}
+          {shipped && destinations.isError && (
+            <p role="alert">
+              {t("shipments.destinationsFailed")}{" "}
+              <Button type="button" variant="link" onClick={() => destinations.refetch()}>
+                {t("shipments.retry")}
+              </Button>
+            </p>
+          )}
+          {shipped && destinations.isSuccess && !destinationOptions.length && (
+            <p role="status">{t("shipments.noDestinations")}</p>
+          )}
           <div className="space-y-1.5 pt-6">
             <Label htmlFor="movement-note">{t("stock.movements.optionalNote")}</Label>
             <Textarea
               id="movement-note"
               value={form.note ?? ""}
               onChange={(e) => set("note", e.target.value)}
+              maxLength={shipped ? 240 : undefined}
               rows={2}
             />
           </div>
@@ -404,7 +539,7 @@ export function MovementFormDialog({
               type="submit"
               disabled={busy || scanPending || !form.productId || quantity === null}
             >
-              {t("stock.movements.record")}
+              {t(shipped ? "shipments.review" : "stock.movements.record")}
             </Button>
           </DialogFooter>
         </form>

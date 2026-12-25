@@ -29,6 +29,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.ServletRequestBindingException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
@@ -80,6 +82,11 @@ public class GlobalExceptionHandler {
                 .filter(value -> !value.equals("VALIDATION_FAILED"))
                 .findFirst().orElse("VALIDATION_FAILED");
         return build(HttpStatus.BAD_REQUEST, detail, code, null);
+    }
+
+    @ExceptionHandler({ServletRequestBindingException.class, MethodArgumentTypeMismatchException.class})
+    public ResponseEntity<ErrorResponse> handleInvalidParameter(Exception ex) {
+        return build(HttpStatus.BAD_REQUEST, "Missing or invalid request parameter or header", "VALIDATION_FAILED", null);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
