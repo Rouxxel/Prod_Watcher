@@ -44,6 +44,28 @@ check_opening_import() {
     fixture_request 200 "$url/apply" --data "$request"
     [[ "$(sql -c "SELECT count(*) FROM stock_movements WHERE note='Opening stock'")" == 4 ]]
 
+    # Measure a single shop importing one opening balance for each of 200 distinct SKUs.
+    sql <<'SQL'
+INSERT INTO products (ecosystem_id,default_warehouse_id,name,sku,category,price)
+SELECT '00000000-0000-4000-a000-000000000001','00000000-0000-4000-a000-000000000004',
+       'Batch item ' || n, 'BATCH-' || n, 'General', 1 FROM generate_series(1,200) n;
+SQL
+    local batch_key=00000000-0000-4000-a000-000000000025
+    local started reviewed finished i
+    source='{"sheet":"sku\twarehouseId\tunit\tquantity'
+    for ((i=1; i<=200; i++)); do source+="\nBATCH-$i\t$site\tPIECE\t1"; done
+    source+='"}'
+    started=$(date +%s%3N)
+    fixture_request 200 "$url/preview" --data "$source"
+    reviewed=$(date +%s%3N)
+    preview=$(sed -nE 's/.*"previewId":"([0-9a-f]{64})".*/\1/p' <<<"$body")
+    [[ -n "$preview" ]]
+    request=$(printf '{"importKey":"%s","previewId":"%s","source":%s}' "$batch_key" "$preview" "$source")
+    fixture_request 200 "$url/apply" --data "$request"
+    finished=$(date +%s%3N)
+    [[ "$(sql -c "SELECT count(*) FROM opening_import_rows WHERE import_key='$batch_key'")" == 200 ]]
+    printf 'Opening batch (200 SKUs, one shop): preview %d ms, apply %d ms\n' "$((reviewed-started))" "$((finished-reviewed))"
+
     sql <<'SQL'
 INSERT INTO ecosystems (id,name) VALUES ('00000000-0000-4000-a000-000000000023','Other fixture');
 INSERT INTO auth.users (id,email) VALUES ('00000000-0000-4000-a000-000000000024','other@opening.fixture.invalid');

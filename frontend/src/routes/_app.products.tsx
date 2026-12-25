@@ -24,6 +24,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { TableSkeleton } from "@/components/common/TableSkeleton";
 import { EmptyState } from "@/components/common/EmptyState";
+import { OpeningStockDialog } from "@/components/products/OpeningStockDialog";
 import { ProductFormDialog } from "@/components/products/ProductFormDialog";
 import { ProductImageCarousel } from "@/components/products/ProductImageCarousel";
 import { useCurrencies, useSettingsContext } from "@/hooks/use-settings";
@@ -157,15 +158,24 @@ function ProductsPage() {
         description={readOnly ? t("stock.products.readOnly") : t("stock.products.description")}
         actions={
           !readOnly ? (
-            <Button
-              disabled={!settings}
-              onClick={() => {
-                setEditing(null);
-                setDialogOpen(true);
-              }}
-            >
-              <Plus className="mr-2 h-4 w-4" /> {t("stock.products.add")}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              {user && ["admin", "warehouse_manager", "warehouse_worker"].includes(user.role) && (
+                <OpeningStockDialog
+                  key={user.id + ":" + user.ecosystemId}
+                  user={user}
+                  warehouses={warehouses.data ?? []}
+                />
+              )}
+              <Button
+                disabled={!settings}
+                onClick={() => {
+                  setEditing(null);
+                  setDialogOpen(true);
+                }}
+              >
+                <Plus className="mr-2 h-4 w-4" /> {t("stock.products.add")}
+              </Button>
+            </div>
           ) : undefined
         }
       />
