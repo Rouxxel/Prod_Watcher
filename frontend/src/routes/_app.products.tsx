@@ -126,7 +126,8 @@ function ProductsPage() {
     }
   };
 
-  const warehouseName = (id: string) => warehouses.data?.find((w) => w.id === id)?.name ?? "—";
+  const warehouseName = (id: string | null) =>
+    warehouses.data?.find((w) => w.id === id)?.name ?? "—";
 
   const stockBadge = (p: Product) => {
     if (p.stock === 0)
@@ -313,6 +314,7 @@ function ProductsPage() {
                           <Button
                             size="icon"
                             variant="ghost"
+                            disabled={!p.warehouseId}
                             aria-label={t("stock.actions.editNamed", { name: p.name })}
                             onClick={() => {
                               setEditing(p);
@@ -324,6 +326,7 @@ function ProductsPage() {
                           <Button
                             size="icon"
                             variant="ghost"
+                            disabled={user?.role !== "admin"}
                             aria-label={t("stock.actions.deleteNamed", { name: p.name })}
                             onClick={() => setToDelete(p)}
                           >

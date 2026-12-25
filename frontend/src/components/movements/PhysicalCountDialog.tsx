@@ -71,12 +71,20 @@ export function PhysicalCountDialog({
   const [busy, setBusy] = useState(false);
   const count = detail?.count;
   const history = useQuery({
-    queryKey: ["physicalCounts", user?.ecosystemId, user?.id, page],
+    queryKey: ["physicalCounts", user?.ecosystemId, user?.id, user?.role, page],
     queryFn: () => countService.list(page),
     enabled: !detail,
   });
   const activity = useQuery({
-    queryKey: ["countActivity", user?.ecosystemId, count?.id, detail?.review.cutoff, activityPage],
+    queryKey: [
+      "countActivity",
+      user?.ecosystemId,
+      user?.id,
+      user?.role,
+      count?.id,
+      detail?.review.cutoff,
+      activityPage,
+    ],
     queryFn: () => countService.activity(count!.id, activityPage),
     enabled: !!detail && detail.review.cutoff > detail.count.baselineCutoff,
   });

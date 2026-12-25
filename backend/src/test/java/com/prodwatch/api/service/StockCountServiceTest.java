@@ -37,6 +37,7 @@ class StockCountServiceTest extends AbstractIntegrationTest {
         TestFixtures.seedUser(profiles, roles, ecosystems, TestFixtures.WORKER_ID, AppRole.warehouse_worker);
         profile = profiles.findById(TestFixtures.WORKER_ID).orElseThrow();
         shop = TestFixtures.saveWarehouse(warehouses, ecosystems, "Store", "Caracas");
+        assignWarehouse(shop.getId(), TestFixtures.WORKER_ID);
         product = products.saveAndFlush(Product.create("Plantains", "001", "Food", BigDecimal.ONE, shop, 0, new String[0]));
     }
 

@@ -62,6 +62,7 @@ class OpeningImportPreviewTest extends AbstractIntegrationTest {
     void catalog() {
         TestFixtures.seedUser(profiles, roles, ecosystems, TestFixtures.WORKER_ID, AppRole.warehouse_worker);
         warehouse = TestFixtures.saveWarehouse(warehouses, ecosystems, "Shop", "Berlin");
+        assignWarehouse(warehouse.getId(), TestFixtures.WORKER_ID);
         product = Product.create("Coffee", "00123", "food", BigDecimal.ONE, warehouse, 0, new String[0]);
         product.setUnits(ProductUnit.KG, 3, new BigDecimal("2.250"), "0007", "0008");
         products.saveAndFlush(product);

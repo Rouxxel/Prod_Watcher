@@ -68,6 +68,7 @@ class TransactionServiceTest extends AbstractIntegrationTest {
         TestFixtures.seedUser(profileRepository, userRoleRepository, ecosystemRepository, TestFixtures.CASHIER_ID, AppRole.cashier);
         TestFixtures.seedUser(profileRepository, userRoleRepository, ecosystemRepository, TestFixtures.WORKER_ID, AppRole.warehouse_worker);
         warehouse = TestFixtures.saveWarehouse(warehouseRepository, ecosystemRepository, "POS WH", "Front");
+        assignWarehouse(warehouse.getId(), TestFixtures.WORKER_ID, TestFixtures.CASHIER_ID);
         product = productRepository.save(Product.create(
                 "POS item",
                 "POS-001",

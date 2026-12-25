@@ -85,6 +85,7 @@ class ApiIntegrationTest extends AbstractIntegrationTest {
         TestFixtures.seedUser(profileRepository, userRoleRepository, ecosystemRepository, TestFixtures.WORKER_ID, AppRole.warehouse_worker);
         TestFixtures.seedUser(profileRepository, userRoleRepository, ecosystemRepository, TestFixtures.CASHIER_ID, AppRole.cashier);
         warehouseId = TestFixtures.saveWarehouse(warehouseRepository, ecosystemRepository, "Main WH", "Floor 1").getId();
+        assignWarehouse(warehouseId, TestFixtures.WORKER_ID, TestFixtures.CASHIER_ID);
     }
 
     @Test
@@ -165,6 +166,7 @@ class ApiIntegrationTest extends AbstractIntegrationTest {
 
         UUID id = UUID.fromString(
                 objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asText());
+        assignWarehouse(id, TestFixtures.WORKER_ID);
 
         mockMvc.perform(get("/api/v1/warehouses/{id}", id)
                         .header("Authorization", TestFixtures.bearerHeader(TestFixtures.WORKER_ID)))
@@ -205,6 +207,7 @@ class ApiIntegrationTest extends AbstractIntegrationTest {
                 1,
                 new String[0]));
         UUID destId = TestFixtures.saveWarehouse(warehouseRepository, ecosystemRepository, "Dest", "D1").getId();
+        assignWarehouse(destId, TestFixtures.WORKER_ID);
 
         seedStock(product.getId(), 3);
 

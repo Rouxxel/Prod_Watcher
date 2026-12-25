@@ -26,6 +26,9 @@ public interface StockMovementRepository extends JpaRepository<StockMovement, UU
     @Query("""
             SELECT sm FROM StockMovement sm
             WHERE sm.ecosystem.id = :ecosystemId
+              AND (:wide = true OR
+                     ((sm.fromWarehouse.id IS NULL OR sm.fromWarehouse.id IN :sites)
+                      AND (sm.toWarehouse.id IS NULL OR sm.toWarehouse.id IN :sites)))
               AND (:productId IS NULL OR sm.product.id = :productId)
               AND (:type IS NULL OR CAST(sm.type AS string) = :type)
               AND sm.createdAt >= COALESCE(:from, sm.createdAt)
@@ -43,7 +46,9 @@ public interface StockMovementRepository extends JpaRepository<StockMovement, UU
             @Param("warehouseId") UUID warehouseId,
             @Param("type") String type,
             @Param("from") Instant from,
-            @Param("to") Instant to);
+            @Param("to") Instant to,
+            @Param("wide") boolean workspaceWide,
+            @Param("sites") Collection<UUID> sites);
 
     boolean existsByFromWarehouse_IdOrToWarehouse_Id(UUID fromWarehouseId, UUID toWarehouseId);
 

@@ -76,7 +76,13 @@ function WarehousesPage() {
   }, [warehouses.data, setDetectedWarehouseCount]);
 
   const stats = (warehouseId: string) => {
-    const items = products.data?.filter((p) => p.warehouseId === warehouseId) ?? [];
+    const items = (products.data ?? []).flatMap((p) => {
+      const stock = p.stockByWarehouse?.[warehouseId];
+      if (stock !== undefined) return [{ ...p, stock }];
+      return p.warehouseId === warehouseId
+        ? [{ ...p, stock: p.stockByWarehouse ? 0 : p.stock }]
+        : [];
+    });
     const totals = new Map<string | null, number>();
     for (const product of items)
       addCurrencyTotal(totals, product.priceCurrency ?? "USD", product.stock * product.price);
@@ -128,7 +134,7 @@ function WarehousesPage() {
               : t("stock.warehouses.multiDescription")
         }
         actions={
-          !readOnly && Boolean(warehouses.data?.length) ? (
+          user?.role === "admin" && Boolean(warehouses.data?.length) ? (
             <Button
               onClick={() => {
                 setEditing(null);
@@ -187,9 +193,11 @@ function WarehousesPage() {
         <EmptyState
           icon={WarehouseIcon}
           title={t("stock.warehouses.none")}
-          description={readOnly ? undefined : t("stock.warehouses.start")}
+          description={
+            user?.role === "admin" ? t("stock.warehouses.start") : t("stock.warehouses.unassigned")
+          }
           action={
-            !readOnly ? (
+            user?.role === "admin" ? (
               <Button
                 onClick={() => {
                   setFirst(true);

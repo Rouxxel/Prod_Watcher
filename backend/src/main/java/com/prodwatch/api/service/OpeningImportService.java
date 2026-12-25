@@ -33,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class OpeningImportService {
+    private final WarehouseAccess access;
     private final JdbcTemplate jdbc;
     private final NamedParameterJdbcTemplate named;
     private final OpeningImportPreview previews;
@@ -41,8 +42,9 @@ public class OpeningImportService {
     private final InventoryBalanceService balances;
     private final AuditService audit;
 
-    public OpeningImportService(JdbcTemplate jdbc, NamedParameterJdbcTemplate named, OpeningImportPreview previews,
+    public OpeningImportService(WarehouseAccess access, JdbcTemplate jdbc, NamedParameterJdbcTemplate named, OpeningImportPreview previews,
             ObjectMapper json, EntityManager entities, InventoryBalanceService balances, AuditService audit) {
+        this.access = access;
         this.jdbc = jdbc;
         this.named = named;
         this.previews = previews;
@@ -60,6 +62,7 @@ public class OpeningImportService {
         String hash = requestHash(request);
         Receipt existing = find(tenant, request.importKey());
         if (existing != null) {
+            requireReceiptSites(tenant, request.importKey(), user);
             if (!existing.hash().equals(hash)) {
                 throw new OpeningImportConflictException("Import key already used for another request", "IMPORT_KEY_CONFLICT");
             }
@@ -85,8 +88,8 @@ public class OpeningImportService {
                 values (?, ?, ?, ?, ?, ?)
                 """, tenant, result.importKey(), result.previewId(), hash, result.postedRows(), user.getUserId());
         postRows(tenant, result.importKey(), user.getUserId(), preview.rows());
-        audit.log(user.getUserId(), "OPENING_STOCK_IMPORTED", "opening_import", result.importKey(),
-                Integer.toString(result.postedRows()));
+        audit.logAt(user.getUserId(), "OPENING_STOCK_IMPORTED", "opening_import", result.importKey(),
+                Integer.toString(result.postedRows()), preview.rows().stream().map(Row::warehouseId).distinct().toArray(UUID[]::new));
         return result;
     }
 
@@ -94,7 +97,19 @@ public class OpeningImportService {
     public OpeningImportResult get(UUID key, CurrentUser user) {
         Receipt receipt = find(authorizedWorkspace(user), key);
         if (receipt == null) throw new ResourceNotFoundException("Opening import not found");
+        requireReceiptSites(user.getEcosystemId(), key, user);
         return receipt.result();
+    }
+
+    private void requireReceiptSites(UUID tenant, UUID key, CurrentUser user) {
+        var scope = access.forUser(user);
+        if (scope.workspaceWide()) return;
+        List<UUID> sites = jdbc.queryForList("""
+                select distinct m.to_warehouse_id from opening_import_rows r join stock_movements m on r.movement_id = m.id
+                where r.ecosystem_id = ? and r.import_key = ?
+                """, UUID.class, tenant, key);
+        if (sites.isEmpty() || !sites.stream().allMatch(scope::allows))
+            throw new ResourceNotFoundException("Opening import not found");
     }
 
     private static UUID authorizedWorkspace(CurrentUser user) {

@@ -31,12 +31,12 @@ public final class RedisCacheKeys {
         return "ecosystem:" + ecosystemId;
     }
 
-    public static String movement(UUID movementId) {
-        return "movement:" + movementId;
+    public static String movement(UUID ecosystemId, UUID movementId) {
+        return "movement:workspace:" + ecosystemId + ":" + movementId;
     }
 
-    public static String audit(UUID auditId) {
-        return "audit:" + auditId;
+    public static String audit(UUID ecosystemId, UUID auditId) {
+        return "audit:workspace:" + ecosystemId + ":" + auditId;
     }
 
     public static String transaction(UUID ecosystemId, UUID transactionId) {

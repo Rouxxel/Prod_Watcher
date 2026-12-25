@@ -88,6 +88,7 @@ class ProductCatalogTest extends AbstractIntegrationTest {
     void setUp() {
         TestFixtures.seedUser(profiles, roles, ecosystems, TestFixtures.WORKER_ID, AppRole.warehouse_worker);
         warehouse = TestFixtures.saveWarehouse(warehouses, ecosystems, "Main", "Fixture");
+        assignWarehouse(warehouse.getId(), TestFixtures.WORKER_ID);
     }
 
     @Test
@@ -122,6 +123,7 @@ class ProductCatalogTest extends AbstractIntegrationTest {
                 create("SECOND", otherWarehouse, new ProductUnits(ProductUnit.PIECE, 0, null, "00042", null)),
                 otherAdmin);
         Warehouse annex = TestFixtures.saveWarehouse(warehouses, ecosystems, "Annex", "Fixture");
+        assignWarehouse(annex.getId(), TestFixtures.WORKER_ID, TestFixtures.CASHIER_ID);
         movements.create(new StockMovementCreate(StockMovementType.IN, first.id(), new BigDecimal("0.875"),
                 null, annex.getId(), "Supplier", null, null), worker);
         entityManager.flush();

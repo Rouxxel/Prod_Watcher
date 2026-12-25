@@ -15,12 +15,13 @@ public record ProductResponse(
         UUID warehouseId,
         int lowStockThreshold,
         List<String> images,
-        ProductUnits units) {
+        ProductUnits units,
+        java.util.Map<UUID, BigDecimal> stockByWarehouse) {
 
     public ProductResponse(
             UUID id, String name, String sku, String category, BigDecimal price, String priceCurrency,
             int stock, UUID warehouseId, int lowStockThreshold, List<String> images) {
         this(id, name, sku, category, price, priceCurrency, BigDecimal.valueOf(stock), warehouseId, lowStockThreshold, images,
-                ProductUnits.PIECES);
+                ProductUnits.PIECES, java.util.Map.of());
     }
 }
