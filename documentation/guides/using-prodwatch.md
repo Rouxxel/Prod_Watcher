@@ -57,3 +57,7 @@ Open **Products → Import opening stock** (**Productos → Importar inventario 
 Upload the tab-separated file or paste its cells. Map custom column headings, then choose **Preview stock**. The preview shows converted quantities and the original row number for each error. Fix the source and preview again. Once all rows are valid, confirm the listed locations and choose **Post opening stock**. Each row adds to the current balance at its location. [Spreadsheet format and examples](../../backend/API.md#opening-stock-preview)
 
 If a connection drops, choose **Check last import receipt** in the same browser tab, including after a reload. The server returns the saved count when the import completed. If no receipt is available, retry the same reviewed sheet. The browser retains the last import key and preview ID for the signed-in user in the tab. Spreadsheet contents are held in memory only. [Confirmation and receipt](../../backend/API.md#confirm-or-retrieve-opening-stock)
+
+### Physical counts through the API
+
+Start a count for the product and warehouse before counting the shelf. Review intervening movements and recount if someone received, moved, or sold stock during the count. Submit the observed base quantity and reason with the reviewed cutoff. For example, recording 47 pieces against an expected 48 adds one deducted piece to movement history. The count records the reason, employee and time. Retry the same finalization if its response is lost. [Physical count endpoints](../../backend/API.md#physical-inventory-counts)

@@ -913,3 +913,15 @@ Per-endpoint limits are defined in `src/main/resources/core_specs/configuration/
 - [`docs/DATABASE_SCHEMA.md`](../docs/DATABASE_SCHEMA.md) — Postgres schema reference
 - [`docs/SUPABASE_SETUP.md`](../docs/SUPABASE_SETUP.md) — Supabase project configuration
 - [`frontend/README.md`](../frontend/README.md) — frontend deploy and CORS
+
+## Physical inventory counts
+
+Inventory admins, warehouse managers and warehouse workers can start and finalize a count for one SKU and warehouse. Inspectors can also read counts. All requests use the caller's workspace.
+
+- `POST /api/v1/stock-counts` with `{productId, warehouseId}` starts the count and freezes the expected base quantity and ledger position. The response is `{count, review: {quantity, cutoff}}`.
+- `GET /api/v1/stock-counts/{id}` returns the original count and current review snapshot. A changed cutoff means a receipt, issue, transfer or correction occurred during counting, even when the net quantity stayed the same.
+- `GET /api/v1/stock-counts/{id}/movements?page=0&size=25` returns intervening movements with signed base quantity, actor, timestamp and ledger position. Finished counts return only activity through the reviewed cutoff.
+- `POST /api/v1/stock-counts/{id}/finalize` with `{reviewedCutoff, countedQuantity, reason}` finalizes against the reviewed snapshot. Enter the physical quantity after reviewing intervening movements and recounting. Zero is permitted, and the SKU's precision applies. A nonempty reason of up to 240 characters is required. A 409 `STALE_STOCK_COUNT` requires another review. An identical retry returns the saved result. Changed input on a completed count returns 409 `COUNT_ALREADY_FINALIZED`.
+- `GET /api/v1/stock-counts?page=0&size=25` returns newest-first workspace history. Both paged endpoints return `{content,page,size,total}` and support up to 100 records per page.
+
+Each count includes its SKU, name, base unit and precision, warehouse, opening employee and timestamp, original expected quantity and cutoff. A completed count also includes the finalizing employee and timestamp, reviewed cutoff, expected and counted quantities, reason, and any adjustment movement ID. Variance is counted minus expected. A match produces no stock movement. Corrections are new movements and preserve prior inventory history.
