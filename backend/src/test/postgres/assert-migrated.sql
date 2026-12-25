@@ -1,8 +1,8 @@
 DO $$
 BEGIN
     IF (SELECT count(*) FROM public.flyway_schema_history
-        WHERE version IN ('26', '27', '28', '29', '30', '31', '32', '33', '34', '34.1', '35') AND success AND checksum IS NOT NULL) <> 11 THEN
-        RAISE EXCEPTION 'Expected successful V26 through V35 migrations';
+        WHERE version IN ('26', '27', '28', '29', '30', '31', '32', '33', '34', '34.1', '35', '36') AND success AND checksum IS NOT NULL) <> 12 THEN
+        RAISE EXCEPTION 'Expected successful V26 through V36 migrations';
     END IF;
 
     IF EXISTS (SELECT FROM public.warehouse_assignments) THEN
