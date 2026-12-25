@@ -54,3 +54,7 @@ To run the regional browser checks from `frontend/`, use `npm run test:browser -
 4. Verify the deployed revision, database health and a signed-in read in the target environment. A successful local build or CI run only verifies that revision under the corresponding test configuration.
 
 The CI definitions are in [frontend.yml](../../.github/workflows/frontend.yml), [backend.yml](../../.github/workflows/backend.yml) and [security.yml](../../.github/workflows/security.yml).
+
+### Opening-stock batch timing
+
+The disposable PostgreSQL fixture creates 200 distinct piece SKUs at one location, previews an opening sheet through the HTTP API, confirms it, and checks all 200 row links. The fresh-install command above prints both durations. One local Windows/Docker run on PostgreSQL 17.12 took 559 ms for preview and 763 ms for confirmation. These wall-clock measurements include the local Docker and HTTP calls against a warmed application. Production latency, browser rendering and concurrent imports require separate measurements.
