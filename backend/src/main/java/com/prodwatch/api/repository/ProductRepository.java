@@ -8,6 +8,7 @@ import jakarta.persistence.LockModeType;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
 
 import com.prodwatch.api.entity.Product;
 
@@ -21,6 +22,15 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
     Optional<Product> findForUpdateByIdAndEcosystem_Id(UUID id, UUID ecosystemId);
 
     Optional<Product> findByEcosystem_IdAndSku(UUID ecosystemId, String sku);
+
+    @Query("""
+            SELECT p FROM Product p LEFT JOIN FETCH p.barcodes
+            WHERE p.ecosystem.id = :ecosystemId AND p.id = (
+                SELECT candidate.id FROM Product candidate JOIN candidate.barcodes code
+                WHERE code.ecosystemId = :ecosystemId AND code.barcode = :barcode
+            )
+            """)
+    Optional<Product> findByBarcode(UUID ecosystemId, String barcode);
 
     boolean existsByEcosystem_IdAndSku(UUID ecosystemId, String sku);
 

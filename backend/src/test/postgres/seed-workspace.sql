@@ -18,6 +18,10 @@ INSERT INTO public.products (id, ecosystem_id, default_warehouse_id, name, sku, 
 VALUES ('00000000-0000-4000-a000-000000000005', '00000000-0000-4000-a000-000000000001',
         '00000000-0000-4000-a000-000000000004', 'Fixture', 'MIGRATION-FIXTURE', 'General', 9999999999.99);
 
+INSERT INTO public.stock_movements (ecosystem_id, product_id, user_id, type, qty, to_warehouse_id, provider)
+VALUES ('00000000-0000-4000-a000-000000000001', '00000000-0000-4000-a000-000000000005',
+        '00000000-0000-4000-a000-000000000003', 'IN', 8, '00000000-0000-4000-a000-000000000004', 'Fixture supplier');
+
 INSERT INTO public.transactions (id, ecosystem_id, cashier_id, items, subtotal, tax, total)
 VALUES ('00000000-0000-4000-a000-000000000006', '00000000-0000-4000-a000-000000000001',
         '00000000-0000-4000-a000-000000000003', '[{"sku":"MIGRATION-FIXTURE","qty":1,"unitPrice":9.87}]',

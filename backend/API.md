@@ -263,7 +263,14 @@ When **`warehouseId`** is omitted, `stock` is the on-hand quantity at the produc
   "stock": 42,
   "warehouseId": "11111111-1111-4111-8111-111111111101",
   "lowStockThreshold": 10,
-  "images": ["https://example.com/kettle.jpg"]
+  "images": ["https://example.com/kettle.jpg"],
+  "units": {
+    "baseUnit": "PIECE",
+    "quantityPrecision": 0,
+    "unitsPerCase": 12,
+    "baseBarcode": "0004201",
+    "caseBarcode": "0004202"
+  }
 }
 ```
 
@@ -272,6 +279,16 @@ When **`warehouseId`** is omitted, `stock` is the on-hand quantity at the produc
 ---
 
 Product prices carry a `priceCurrency`. Creation accepts an optional code and defaults to the workspace base currency or USD when unset. PATCH preserves the recorded denomination unless the request supplies both a new `priceCurrency` and a `price`. The API rejects excess fractional digits. Workspace settings changes preserve existing catalog prices.
+
+Product responses include a `units` object. `baseUnit` is `PIECE`, `KG`, or `L` and stays fixed after creation. `quantityPrecision` is 0 for pieces and 0 through 3 for measured units. When a product has a case, `unitsPerCase` is the number of base units in one case. The conversion must be positive, below 1,000,000,000, and representable at the product's quantity precision.
+
+Barcodes are optional JSON strings of 1 to 128 printable ASCII characters without spaces. Each string identifies exactly one base or case unit within a workspace. Comparison preserves case and leading zeroes. A `caseBarcode` requires `unitsPerCase`. An attempt to reuse a barcode in the same workspace returns 422 with `BARCODE_ALREADY_EXISTS`.
+
+### GET `/api/v1/products/by-barcode?barcode=0004202`
+
+**Roles:** any authenticated user.
+
+**Response 200** — an object with `product` (the matching `ProductResponse`), `kind` (`BASE` or `CASE`), and `baseUnitsPerScan` (1 for `BASE` or the configured conversion for `CASE`). A missing match in the caller's workspace returns 404. URL-encode the barcode when building the query.
 
 ### GET `/api/v1/products/{id}`
 
@@ -300,6 +317,8 @@ Product prices carry a `priceCurrency`. Creation accepts an optional code and de
 
 **Response 201** — `ProductResponse`.
 
+Omitting `units` or sending `null` defaults to `PIECE` with precision 0 and no conversion or barcodes. Existing catalog items receive the same defaults. Unit metadata leaves the existing stock ledger quantities intact.
+
 Opening stock is **not** set on create; record an `IN` stock movement separately.
 
 ---
@@ -308,7 +327,7 @@ Opening stock is **not** set on create; record an `IN` stock movement separately
 
 **Roles:** admin, warehouse_manager, warehouse_worker.
 
-Partial update — all fields optional in body (same fields as create).
+Partial update — all fields optional in body (same fields as create). Omitting `units` or sending `null` preserves its current values. Sending a `units` object replaces the complete configuration and requires the original `baseUnit` and an explicit `quantityPrecision`. Omit `unitsPerCase`, `baseBarcode`, or `caseBarcode`, or set any of them to `null`, to clear that field. Clearing `unitsPerCase` also requires omitting or clearing `caseBarcode` in the same request.
 
 ---
 
