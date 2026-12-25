@@ -1,10 +1,13 @@
+import { useI18n } from "@/hooks/use-i18n";
 import { Toaster as Sonner } from "sonner";
 
 type ToasterProps = React.ComponentProps<typeof Sonner>;
 
 const Toaster = ({ ...props }: ToasterProps) => {
+  const { t } = useI18n();
   return (
     <Sonner
+      containerAriaLabel={t("common.notifications")}
       className="toaster group"
       toastOptions={{
         classNames: {

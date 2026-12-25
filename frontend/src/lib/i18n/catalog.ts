@@ -1,3 +1,11 @@
+import enCommon from "../../locales/en/common.json" with { type: "json" };
+import enStock from "../../locales/en/stock.json" with { type: "json" };
+import enShop from "../../locales/en/shop.json" with { type: "json" };
+import enManagement from "../../locales/en/management.json" with { type: "json" };
+import esCommon from "../../locales/es/common.json" with { type: "json" };
+import esStock from "../../locales/es/stock.json" with { type: "json" };
+import esShop from "../../locales/es/shop.json" with { type: "json" };
+import esManagement from "../../locales/es/management.json" with { type: "json" };
 import englishInventory from "../../locales/en/inventory.json" with { type: "json" };
 import spanishInventory from "../../locales/es/inventory.json" with { type: "json" };
 
@@ -6,8 +14,8 @@ export type Catalog = Readonly<Record<string, string | PluralMessage>>;
 export type MessageValues = Readonly<Record<string, string | number>>;
 
 export const catalogs = {
-  en: englishInventory,
-  es: spanishInventory,
+  en: { ...englishInventory, ...enCommon, ...enStock, ...enShop, ...enManagement },
+  es: { ...spanishInventory, ...esCommon, ...esStock, ...esShop, ...esManagement },
 } satisfies Record<string, Catalog>;
 
 export type Language = keyof typeof catalogs;
@@ -40,7 +48,7 @@ function selectTemplate(catalog: Catalog, language: Language, key: string, value
 }
 
 export function createTranslator(language: Language, catalog: Catalog = catalogs[language]) {
-  return (key: MessageKey, values: MessageValues = {}): string => {
+  return (key: string, values: MessageValues = {}): string => {
     const template =
       selectTemplate(catalog, language, key, values) ??
       selectTemplate(catalogs.en, "en", key, values);

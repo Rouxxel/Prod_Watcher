@@ -1,0 +1,171 @@
+import { expect, test, type Page } from "@playwright/test";
+import type { StockMovement, Transaction, TransactionCreateInput } from "../../src/types";
+
+const operator = {
+  id: "user-1",
+  name: "Ana Prueba",
+  email: "ana@example.test",
+  role: "admin",
+  active: true,
+};
+const warehouse = { id: "warehouse-1", name: "Depósito Norte", location: "Local de prueba" };
+const timestamp = "2025-08-12T12:30:00Z";
+const settings = {
+  businessName: "Tienda de prueba",
+  contactEmail: operator.email,
+  taxRate: 0.1,
+  taxLabel: "IVA",
+  receiptFooter: null,
+  receiptLogoUrl: null,
+  businessMode: "multi",
+  updatedAt: timestamp,
+};
+
+async function mockWorkspace(page: Page, mode: "inventory" | "selling") {
+  await page.addInitScript((initialMode) => {
+    sessionStorage.setItem("prodwatch:access-token", "test-session");
+    localStorage.setItem("prodwatch:app-mode", initialMode);
+  }, mode);
+  const product = {
+    id: "product-1",
+    name: "Café",
+    sku: "CAFE-1",
+    category: "Bebidas",
+    price: 10,
+    stock: 0,
+    warehouseId: warehouse.id,
+    lowStockThreshold: 1,
+    images: [],
+  };
+  const account = { ...operator, language: "es" };
+  const movements: StockMovement[] = [];
+  const transactions: Transaction[] = [];
+  await page.route("**/api/v1/**", async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname.replace("/api/v1", "");
+    if (request.method() === "PATCH" && path === "/users/me/language") {
+      account.language = request.postDataJSON().language;
+      return route.fulfill({ json: account });
+    }
+    if (request.method() === "POST" && path === "/stock-movements") {
+      const movement: StockMovement = {
+        ...request.postDataJSON(),
+        id: "move-1",
+        productName: product.name,
+        userId: operator.id,
+        userName: operator.name,
+        timestamp,
+      };
+      product.stock += movement.qty;
+      movements.push(movement);
+      return route.fulfill({ status: 201, json: movement });
+    }
+    if (request.method() === "POST" && path === "/transactions") {
+      const sale: TransactionCreateInput = request.postDataJSON();
+      const transaction: Transaction = {
+        ...sale,
+        id: "sale-1",
+        cashierId: operator.id,
+        cashierName: operator.name,
+        status: "completed",
+        timestamp,
+      };
+      transactions.push(transaction);
+      return route.fulfill({ status: 201, json: transaction });
+    }
+    const responses: Record<string, unknown> = {
+      "/users/me": account,
+      "/users": [operator],
+      "/products": [product],
+      "/warehouses": [warehouse],
+      "/settings": settings,
+      "/audit": [],
+      "/transactions": transactions,
+      "/stock-movements": movements,
+      "/health": { status: "ok", database: "connected" },
+      "/auth/bootstrap-status": { signupAllowed: false },
+    };
+    if (request.method() === "GET" && path in responses) {
+      return route.fulfill({ json: responses[path] });
+    }
+    throw new Error(`Unexpected workspace API request: ${request.method()} ${path}`);
+  });
+}
+
+const routes = [
+  ["/", "inventory", "Panel de control", "Dashboard"],
+  ["/products", "inventory", "Productos", "Products"],
+  ["/warehouses", "inventory", "Almacenes", "Warehouses"],
+  ["/stock-movements", "inventory", "Movimientos de inventario", "Stock Movements"],
+  ["/audit", "inventory", "Auditoría de inventario", "Inventory Audit"],
+  ["/users", "inventory", "Usuarios y roles", "Users & Roles"],
+  ["/settings", "inventory", "Configuración", "Settings"],
+  ["/cashier", "selling", "Caja", "Cashier"],
+  ["/cart", "selling", "Carrito", "Cart"],
+  ["/transactions", "selling", "Transacciones", "Transactions"],
+] as const;
+
+for (const [path, mode, spanish, english] of routes) {
+  test(`switches the ${path} workspace page from Spanish to English`, async ({ page }) => {
+    await mockWorkspace(page, mode);
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(spanish);
+    await page.getByRole("combobox", { name: "Idioma", exact: true }).selectOption("en");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(english);
+    await expect(page.getByRole("combobox", { name: "Language", exact: true })).toHaveValue("en");
+    expect(new URL(page.url()).pathname).toBe(path);
+  });
+}
+
+test("receives inventory, switches a populated cart, and completes a sale in Spanish", async ({
+  page,
+}) => {
+  await mockWorkspace(page, "inventory");
+  await page.goto("/stock-movements");
+  await page.getByRole("button", { name: "Registrar movimiento", exact: true }).first().click();
+  const form = page.getByRole("dialog", { name: "Registrar movimiento de inventario" });
+  await form.getByLabel("Cantidad", { exact: true }).fill("5");
+  await form.getByLabel("Proveedor", { exact: true }).fill("Proveedor de prueba");
+  await form.getByRole("button", { name: "Registrar movimiento", exact: true }).click();
+  const movement = page.getByRole("row").filter({ hasText: "Café" });
+  await expect(movement).toContainText("+5");
+  await page.getByRole("combobox", { name: "Cambiar de modo" }).click();
+  await page.getByRole("option", { name: "Modo ventas" }).click();
+  const availableProduct = page.getByRole("button", { name: /Café.*CAFE-1/ });
+  await expect(availableProduct).toContainText("En existencia: 5");
+  await availableProduct.click();
+  await page.getByRole("button", { name: "Aumentar la cantidad de Café" }).click();
+  await page.getByRole("link", { name: /Ver carrito/ }).click();
+  const amount = (locale: string) =>
+    new Intl.NumberFormat(locale, { style: "currency", currency: "USD" }).format(22);
+  for (const [language, locale] of [
+    ["en", "en-US"],
+    ["es", "es-VE"],
+  ] as const) {
+    await page
+      .getByRole("combobox", { name: language === "en" ? "Idioma" : "Language", exact: true })
+      .selectOption(language);
+    await expect(page.getByText("Café", { exact: true })).toBeVisible();
+    await expect(page.getByText("2", { exact: true })).toBeVisible();
+    await expect(page.getByText(amount(locale), { exact: true })).toBeVisible();
+  }
+  await page.getByRole("link", { name: "Continuar al cobro" }).click();
+  await page.getByRole("button", { name: "Cobrar", exact: true }).click();
+  const receipt = page.getByRole("dialog", { name: "Recibo" });
+  await expect(receipt).toContainText("Café");
+  await expect(receipt).toContainText(amount("es-VE"));
+  await page.evaluate(() => {
+    window.print = () => document.body.setAttribute("data-printed", "yes");
+  });
+  await receipt.getByRole("button", { name: "Imprimir recibo" }).click();
+  await expect(page.locator("body")).toHaveAttribute("data-printed", "yes");
+  await page.emulateMedia({ media: "print" });
+  await expect(receipt.getByText("Café", { exact: true })).toBeVisible();
+  await page.emulateMedia({ media: "screen" });
+  await receipt.getByRole("button", { name: "Listo" }).click();
+  await page.getByRole("link", { name: "Transacciones", exact: true }).click();
+  const sale = page.getByRole("row").filter({ hasText: "#sale-1" });
+  await expect(sale).toContainText("Completada");
+  await expect(sale.getByRole("cell", { name: "2", exact: true })).toBeVisible();
+  await expect(sale).toContainText(amount("es-VE"));
+});
