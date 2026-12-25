@@ -20,4 +20,6 @@ Run each command in the indicated component directory. For PowerShell, replace `
 | Single test class | No frontend test script. | `./gradlew test --tests com.prodwatch.api.service.TransactionServiceTest` |
 | Full test suite | No frontend test script. | `./gradlew test --no-daemon` |
 
+For PostgreSQL connection recovery, build the backend JAR and run `bash src/test/postgres/fresh-install.sh --check-pool-recovery` in `backend/`. Docker Compose provisions the database and API for this check. See the [operator guide](../../backend/README.md#closed-database-connections) for interpreting validation warnings.
+
 The CI definitions are in [frontend.yml](../../.github/workflows/frontend.yml), [backend.yml](../../.github/workflows/backend.yml) and [security.yml](../../.github/workflows/security.yml).

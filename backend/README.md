@@ -236,6 +236,14 @@ The Dockerfile runs `./gradlew clean bootJar` and starts `java -jar app.jar` on 
 
 Alternatively, deploy via Docker using the included `Dockerfile`.
 
+### Closed database connections
+
+When Hikari reports `Failed to validate connection`, record the UTC time and instance ID. Check whether the next `GET /api/v1/health` returns HTTP 200 with `database` set to `connected`. That endpoint performs a database read. Review latency and errors on inventory and checkout requests during the same interval.
+
+- **Single burst.** Compare its timestamp with Render restarts, Supabase maintenance, and pooler or database restarts. If reads resumed promptly, connection counts recovered, and requests stayed within their deadlines, record the event as a recovered disconnect.
+- **Recurring bursts or failed reads.** Record the interval between bursts and compare active, idle and waiting connections (when available) with replica count and the connection budget above. Check for connection acquisition timeouts, HTTP errors and elevated request latency. Hikari's configured acquisition timeout is 30 seconds. Overall request latency also includes database and application work.
+- **Lifetime changes.** Determine whether the selected database route enforces a maximum connection age or an idle timeout before adjusting Hikari settings. A restart can close connections of any age. Record timestamps, counts and timings without copying connection strings or credentials into incident reports.
+
 ---
 
 ## Development
@@ -269,3 +277,5 @@ backend/
 ### PostgreSQL installation test
 
 Build the JAR in `backend/` with `./gradlew bootJar`, then run `bash src/test/postgres/fresh-install.sh`. The test starts disposable Supabase PostgreSQL and Java containers, checks API database health, then restarts the API and verifies the migration history and a saved workspace. It requires Bash and Docker Compose with `up --wait` support.
+
+Add `--check-pool-recovery` to the fresh-install command to close the disposable API’s idle sessions and check a subsequent database-backed read. The test reports HTTP latency, the acquisition timeout, and how long PostgreSQL took to replace all ten sessions.

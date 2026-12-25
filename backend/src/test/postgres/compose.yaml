@@ -15,7 +15,7 @@ services:
     volumes:
       - ../../../build/libs/app.jar:/app.jar:ro
     environment:
-      DATABASE_URL: "jdbc:postgresql://db:5432/postgres?user=postgres&password=fixture"
+      DATABASE_URL: "jdbc:postgresql://db:5432/postgres?user=postgres&password=fixture&ApplicationName=prodwatch-fixture"
       SUPABASE_URL: http://localhost:1
       SUPABASE_ANON_KEY: fixture
       SUPABASE_SERVICE_ROLE_KEY: fixture

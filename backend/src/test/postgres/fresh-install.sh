@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # Run after ./gradlew bootJar. Requires Docker Compose v2 or newer.
 set -euo pipefail
+if (( $# > 1 )) || [[ -n "${1:-}" && "$1" != "--check-pool-recovery" ]]; then
+    echo "Usage: $0 [--check-pool-recovery]" >&2
+    exit 2
+fi
 cd "$(dirname "$0")"
 [[ -f ../../../build/libs/app.jar ]] || { echo "Build backend/build/libs/app.jar first" >&2; exit 1; }
 compose=(docker compose -p "prodwatch-test-$$-$RANDOM" -f compose.yaml)
@@ -38,3 +42,8 @@ start_api
 [[ "$before" == "$(history)" ]]
 [[ "$(sql -c "SELECT name FROM public.ecosystems WHERE id='00000000-0000-4000-a000-000000000001'")" == 'Restart fixture' ]]
 echo 'Fresh migration, database health, history and data across restart passed.'
+
+if [[ "${1:-}" == "--check-pool-recovery" ]]; then
+    source ./pool-recovery.sh
+    check_pool_recovery
+fi
