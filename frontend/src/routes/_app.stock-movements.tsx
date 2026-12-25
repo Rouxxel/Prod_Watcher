@@ -1,3 +1,4 @@
+import { useSettingsContext } from "@/hooks/use-settings";
 import { useI18n } from "@/hooks/use-i18n";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
@@ -45,6 +46,7 @@ const typeColor: Record<string, string> = {
 
 function MovementsPage() {
   const { t, language } = useI18n();
+  const { businessTimeZone } = useSettingsContext();
   const { user } = useCurrentUser();
   const readOnly = user ? !canMutateInventory(user.role) : false;
   const movements = useMovements();
@@ -149,7 +151,7 @@ function MovementsPage() {
                     <TableCell className="text-muted-foreground">{toLabel(m)}</TableCell>
                     <TableCell>{userName(m)}</TableCell>
                     <TableCell className="text-muted-foreground">
-                      {dateTime(m.timestamp, language)}
+                      {dateTime(m.timestamp, language, businessTimeZone)}
                     </TableCell>
                   </TableRow>
                 ))}

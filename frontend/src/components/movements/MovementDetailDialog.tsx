@@ -1,3 +1,4 @@
+import { useSettingsContext } from "@/hooks/use-settings";
 import { useI18n } from "@/hooks/use-i18n";
 import {
   Dialog,
@@ -51,6 +52,7 @@ export function MovementDetailDialog({
   warehouses,
 }: Props) {
   const { t, language } = useI18n();
+  const { businessTimeZone } = useSettingsContext();
   if (!movement) return null;
 
   const productName =
@@ -86,7 +88,7 @@ export function MovementDetailDialog({
           <DetailField label={t("stock.to")}>{toLabel}</DetailField>
           <DetailField label={t("stock.user")}>{userName}</DetailField>
           <DetailField label={t("stock.when")} className="col-span-2">
-            {dateTime(movement.timestamp, language)}
+            {dateTime(movement.timestamp, language, businessTimeZone)}
           </DetailField>
           {note && (
             <DetailField label={t("stock.note")} className="col-span-2">

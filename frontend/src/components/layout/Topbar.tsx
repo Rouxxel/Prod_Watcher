@@ -1,3 +1,4 @@
+import { useSettingsContext } from "@/hooks/use-settings";
 import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { useI18n } from "@/hooks/use-i18n";
 import { SidebarTrigger } from "@/components/ui/sidebar";
@@ -18,6 +19,7 @@ import { allowedModesForRole, canSwitchAppMode } from "@/lib/role-modes";
 export function Topbar() {
   const { t } = useI18n();
   const { user, logout } = useCurrentUser();
+  const { salesEnabled } = useSettingsContext();
   const { mode, setMode } = useAppMode();
   const navigate = useNavigate();
 
@@ -47,7 +49,7 @@ export function Topbar() {
       </div>
       <div className="flex items-center gap-3">
         <LanguageSwitch />
-        {canSwitchAppMode(user.role) && (
+        {salesEnabled && canSwitchAppMode(user.role) && (
           <Select value={mode ?? undefined} onValueChange={(v) => setMode(v as AppMode)}>
             <SelectTrigger
               className="h-8 w-[96px] gap-1 sm:w-[160px]"

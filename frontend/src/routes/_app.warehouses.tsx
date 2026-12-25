@@ -1,3 +1,4 @@
+import { useCurrencies, useSettingsContext } from "@/hooks/use-settings";
 import { useI18n } from "@/hooks/use-i18n";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
@@ -27,7 +28,7 @@ import {
 import { useBusinessMode } from "@/hooks/use-business-mode";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { canMutateInventory } from "@/lib/role-access";
-import { currency } from "@/lib/format";
+import { addCurrencyTotal, formatCurrencyTotals } from "@/lib/currency-totals";
 import { toast } from "sonner";
 import type { Warehouse, WarehouseInput } from "@/types";
 import {
@@ -47,6 +48,9 @@ export const Route = createFileRoute("/_app/warehouses")({
 
 function WarehousesPage() {
   const { t, language } = useI18n();
+  const { baseCurrency } = useSettingsContext();
+  const { data: currencies } = useCurrencies();
+  const minorUnits = new Map(currencies?.map(({ code, minorUnits }) => [code, minorUnits]));
   const { user } = useCurrentUser();
   const readOnly = user ? !canMutateInventory(user.role) : false;
   const warehouses = useWarehouses();
@@ -66,10 +70,13 @@ function WarehousesPage() {
 
   const stats = (warehouseId: string) => {
     const items = products.data?.filter((p) => p.warehouseId === warehouseId) ?? [];
+    const totals = new Map<string | null, number>();
+    for (const product of items)
+      addCurrencyTotal(totals, product.priceCurrency ?? "USD", product.stock * product.price);
     return {
       count: items.length,
       units: items.reduce((s, p) => s + p.stock, 0),
-      value: items.reduce((s, p) => s + p.stock * p.price, 0),
+      value: totals,
       low: items.filter((p) => p.stock <= p.lowStockThreshold).length,
     };
   };
@@ -209,7 +216,10 @@ function WarehousesPage() {
                     {[
                       { label: t("stock.skus"), value: String(s.count) },
                       { label: t("stock.units"), value: String(s.units) },
-                      { label: t("stock.value"), value: currency(s.value, language) },
+                      {
+                        label: t("stock.value"),
+                        value: formatCurrencyTotals(s.value, language, baseCurrency, minorUnits),
+                      },
                     ].map(({ label, value }) => {
                       const len = value.length;
                       const size =
