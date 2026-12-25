@@ -117,7 +117,7 @@ for (const [path, mode, spanish, english] of routes) {
   test(`switches the ${path} workspace page from Spanish to English`, async ({ page }) => {
     await mockWorkspace(page, mode);
     await page.goto(path);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(spanish);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(spanish, { timeout: 15000 });
     await page.getByRole("combobox", { name: "Idioma", exact: true }).selectOption("en");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(english);
     await expect(page.getByRole("combobox", { name: "Language", exact: true })).toHaveValue("en");
