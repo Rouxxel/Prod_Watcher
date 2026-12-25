@@ -100,6 +100,10 @@ source ./measured-stock.sh
 check_measured_stock
 echo 'Measured stock and checkout fixture checks passed.'
 
+source ./opening-import.sh
+check_opening_import
+echo 'Opening import concurrency, rollback and isolation checks passed.'
+
 if [[ "${1:-}" == "--check-pool-recovery" ]]; then
     source ./pool-recovery.sh
     check_pool_recovery

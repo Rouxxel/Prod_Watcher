@@ -53,3 +53,5 @@ At the cashier, choose the selling warehouse and scan or select the product. Con
 ### Preparing an opening-stock spreadsheet
 
 Keep SKU and barcode columns formatted as text so a code such as `0007` survives export. Include the warehouse ID, unit and quantity on each row. Use the SKU's base unit or `CASE` for a configured case. Export tab-separated text and use a dot for file quantities such as `0.750`. The opening-stock preview API reports the original spreadsheet row for each error and shows the converted base quantity for valid rows. Running a preview leaves the stock ledger unchanged. [Template and API example](../../backend/API.md#opening-stock-preview)
+
+After reviewing the opening sheet, inventory workers can confirm it through the API. Confirmation adds each row to its warehouse as an opening adjustment. Keep the confirmation key to look up the receipt or recover after a network interruption. If a product conversion or a mapped warehouse changes before confirmation, review a fresh preview. [Opening stock API](../../backend/API.md#confirm-or-retrieve-opening-stock)

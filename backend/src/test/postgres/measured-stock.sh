@@ -5,6 +5,13 @@ fixture_base64url() {
     openssl base64 -A | tr '+/' '-_' | tr -d '='
 }
 
+fixture_token() {
+    local user=$1 unsigned token
+    unsigned="$(printf '%s' '{"alg":"HS256","typ":"JWT"}' | fixture_base64url).$(printf '{"sub":"%s"}' "$user" | fixture_base64url)"
+    token="$unsigned.$(printf '%s' "$unsigned" | openssl dgst -sha256 -hmac "$PRODWATCH_FIXTURE_JWT_SECRET" -binary | fixture_base64url)"
+    printf '%s' "$token"
+}
+
 check_measured_stock() {
     local user=00000000-0000-4000-a000-000000000003
     local site=00000000-0000-4000-a000-000000000004
@@ -44,8 +51,7 @@ BEGIN
 END $$;
 SQL
 
-    unsigned="$(printf '%s' '{"alg":"HS256","typ":"JWT"}' | fixture_base64url).$(printf '{"sub":"%s"}' "$user" | fixture_base64url)"
-    token="$unsigned.$(printf '%s' "$unsigned" | openssl dgst -sha256 -hmac "$PRODWATCH_FIXTURE_JWT_SECRET" -binary | fixture_base64url)"
+    token=$(fixture_token "$user")
 
     fixture_request() {
         local expected_status=$1
