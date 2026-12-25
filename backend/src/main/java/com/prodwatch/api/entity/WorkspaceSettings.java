@@ -44,6 +44,18 @@ public class WorkspaceSettings {
     @Column(name = "business_mode", nullable = false)
     private String businessMode = "auto";
 
+    @Column(name = "business_country", length = 2)
+    private String businessCountry;
+
+    @Column(name = "base_currency", length = 3)
+    private String baseCurrency;
+
+    @Column(name = "business_time_zone", length = 128)
+    private String businessTimeZone;
+
+    @Column(name = "sales_enabled", nullable = false)
+    private boolean salesEnabled = true;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
@@ -143,6 +155,38 @@ public class WorkspaceSettings {
 
     public void setBusinessMode(String businessMode) {
         this.businessMode = businessMode;
+    }
+
+    public String getBusinessCountry() {
+        return businessCountry;
+    }
+
+    public void setBusinessCountry(String businessCountry) {
+        this.businessCountry = businessCountry;
+    }
+
+    public String getBaseCurrency() {
+        return baseCurrency;
+    }
+
+    public void setBaseCurrency(String baseCurrency) {
+        this.baseCurrency = baseCurrency;
+    }
+
+    public String getBusinessTimeZone() {
+        return businessTimeZone;
+    }
+
+    public void setBusinessTimeZone(String businessTimeZone) {
+        this.businessTimeZone = businessTimeZone;
+    }
+
+    public boolean isSalesEnabled() {
+        return salesEnabled;
+    }
+
+    public void setSalesEnabled(boolean salesEnabled) {
+        this.salesEnabled = salesEnabled;
     }
 
     public Instant getUpdatedAt() {

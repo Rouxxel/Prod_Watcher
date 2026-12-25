@@ -3,7 +3,10 @@ package com.prodwatch.api.service;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.math.BigDecimal;
+import java.util.List;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.prodwatch.api.dto.settings.SettingsResponse;
 import com.prodwatch.api.dto.settings.SettingsUpdateRequest;
 import com.prodwatch.api.entity.AppRole;
 import com.prodwatch.api.repository.AuditEntryRepository;
@@ -50,6 +53,9 @@ class SettingsServiceTest extends AbstractIntegrationTest {
     @Autowired
     private EntityManager entityManager;
 
+    @Autowired
+    private ObjectMapper objectMapper;
+
     private CurrentUser admin;
 
     @BeforeEach
@@ -69,10 +75,50 @@ class SettingsServiceTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void regionalSettingsRoundTripIndependentlyPerTenant() {
+        var other = TestFixtures.otherEcosystem(ecosystemRepository);
+        TestFixtures.seedUserInEcosystem(profileRepository, userRoleRepository, other,
+                TestFixtures.OTHER_ADMIN_ID, AppRole.admin);
+        var otherAdmin = TestFixtures.currentUser(TestFixtures.OTHER_ADMIN_ID, other.getId(), AppRole.admin);
+        settingsService.update(new SettingsUpdateRequest(
+                null, null, null, null, null, null, null, "DE", "EUR", "Europe/Berlin", false), admin);
+        settingsService.update(new SettingsUpdateRequest(
+                null, null, null, null, null, null, null, "VE", "VES", "America/Caracas", true), otherAdmin);
+        settingsService.update(new SettingsUpdateRequest(
+                null, null, null, "VAT", null, null, null, null, null, null, null), admin);
+        entityManager.flush();
+        entityManager.clear();
+
+        var german = settingsService.get(admin);
+        assertThat(german.businessCountry()).isEqualTo("DE");
+        assertThat(german.baseCurrency()).isEqualTo("EUR");
+        assertThat(german.businessTimeZone()).isEqualTo("Europe/Berlin");
+        assertThat(german.salesEnabled()).isFalse();
+        var venezuelan = settingsService.get(otherAdmin);
+        assertThat(venezuelan.businessCountry()).isEqualTo("VE");
+        assertThat(venezuelan.baseCurrency()).isEqualTo("VES");
+        assertThat(venezuelan.businessTimeZone()).isEqualTo("America/Caracas");
+        assertThat(venezuelan.salesEnabled()).isTrue();
+    }
+
+    @Test
+    void legacySettingsHaveNoAssumedRegionAndRetainCheckout() throws Exception {
+        var stored = settingsService.get(admin);
+        var cached = objectMapper.readValue("{\"businessMode\":\"auto\"}", SettingsResponse.class);
+        for (var settings : List.of(stored, cached)) {
+            assertThat(settings.businessCountry()).isNull();
+            assertThat(settings.baseCurrency()).isNull();
+            assertThat(settings.businessTimeZone()).isNull();
+            assertThat(settings.salesEnabled()).isTrue();
+        }
+    }
+
+    @Test
     void updateChangesTaxRateAndLogsAudit() {
         long before = auditEntryRepository.count();
 
-        var response = settingsService.update(new SettingsUpdateRequest(null, null, new BigDecimal("0.10"), null, null, null, null), admin);
+        var response = settingsService.update(new SettingsUpdateRequest(
+                null, null, new BigDecimal("0.10"), null, null, null, null, null, null, null, null), admin);
 
         assertThat(response.taxRate()).isEqualByComparingTo("0.10");
         assertThat(auditEntryRepository.count()).isGreaterThan(before);
