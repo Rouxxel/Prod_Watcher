@@ -136,6 +136,8 @@ test("receives inventory, switches a populated cart, and completes a sale in Spa
   await availableProduct.click();
   await page.getByRole("button", { name: "Aumentar la cantidad de Café" }).click();
   await page.getByRole("link", { name: /Ver carrito/ }).click();
+  await expect(page).toHaveURL(/\/cart$/);
+  await expect(page.getByRole("heading", { name: "Carrito", exact: true })).toBeVisible();
   const amount = (locale: string) =>
     new Intl.NumberFormat(locale, { style: "currency", currency: "USD" }).format(22);
   for (const [language, locale] of [
@@ -160,7 +162,7 @@ test("receives inventory, switches a populated cart, and completes a sale in Spa
   await receipt.getByRole("button", { name: "Imprimir recibo" }).click();
   await expect(page.locator("body")).toHaveAttribute("data-printed", "yes");
   await page.emulateMedia({ media: "print" });
-  await expect(receipt.getByText("Café", { exact: true })).toBeVisible();
+  await expect(receipt.getByRole("listitem").filter({ hasText: "Café" })).toBeVisible();
   await page.emulateMedia({ media: "screen" });
   await receipt.getByRole("button", { name: "Listo" }).click();
   await page.getByRole("link", { name: "Transacciones", exact: true }).click();
