@@ -32,10 +32,10 @@ docs/                           Existing PRD, design, schema and setup guides
 ## 3. Data Models & API Contracts
 
 - The REST API is rooted at `/api/v1`. Its inventory, POS, auth, administrative and settings endpoints are documented in [backend/API.md](../../backend/API.md).
-- Workspace settings store the business country, base currency, business time zone and sales preference per ecosystem. Existing workspaces retain sales access. Regional fields stay unset until an admin selects them, and legacy sales retain their original amounts with unknown denomination.
+- V27 extends the V1 through V26 database baseline with workspace settings for business country, base currency, business time zone and sales preference per ecosystem. Existing workspaces retain sales access. Regional fields stay unset until an admin selects them, and legacy sales retain their original amounts with unknown denomination.
 - `TransactionCreate` accepts `items`, `subtotal`, `tax` and `total`. Each cart line carries its warehouse context so a sale can span warehouses.
 - Paginated responses using `PageResponse<T>` contain `content`, `page`, `size` and `total`. Errors handled by `GlobalExceptionHandler` use `status`, `error` and `detail`. The frontend HTTP client handles empty and 204 responses.
-- Application configuration selects `classpath:db/migration` (V1 through V27 in this checkout). The separate `db/squashed_v1-v14/` directory is outside that location. The [migration README](../../backend/src/main/resources/db/migration/README.md) describes a different layout. Verify the target database's history before any migration work.
+- Application configuration selects `classpath:db/migration` (V1 through V26 in this checkout). The separate `db/squashed_v1-v14/` directory is outside that location. The [migration README](../../backend/src/main/resources/db/migration/README.md) describes a different layout. Verify the target database's history before any migration work.
 
 ## 4. Shared / High-Contention Files
 
