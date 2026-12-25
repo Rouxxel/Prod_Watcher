@@ -44,7 +44,12 @@ function buildUrl(path: string): string {
 }
 
 function isQuantity(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+  return (
+    typeof value === "number" &&
+    Number.isFinite(value) &&
+    value >= 0 &&
+    value <= Number.MAX_SAFE_INTEGER
+  );
 }
 
 async function parseErrorBody(res: Response): Promise<{

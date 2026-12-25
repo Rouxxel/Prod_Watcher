@@ -159,5 +159,26 @@
   "stock.warehouses.lowCount": {
     "one": "{count} producto con pocas existencias",
     "other": "{count} productos con pocas existencias"
-  }
+  },
+  "stock.units.title": "Unidades de inventario",
+  "stock.units.base": "Unidad base",
+  "stock.units.precision": "Decimales",
+  "stock.units.caseSize": "Unidades base por caja",
+  "stock.units.baseBarcode": "Código de barras de la unidad",
+  "stock.units.caseBarcode": "Código de barras de la caja",
+  "stock.units.PIECE": "piezas",
+  "stock.units.KG": "kg",
+  "stock.units.L": "L",
+  "stock.units.cases": "cajas",
+  "stock.units.entryUnit": "Unidad de cantidad",
+  "stock.units.invalid": "Escribe una cantidad positiva con el número de decimales permitido.",
+  "stock.units.converted": "{qty} {unit} en total",
+  "stock.units.scan": "Escanear o escribir código de barras",
+  "stock.units.find": "Buscar código",
+  "stock.units.resolve": "No hay una coincidencia única. Revisa el código o elige un producto manualmente.",
+  "stock.units.available": "Disponible: {qty}",
+  "stock.units.apply": "Aplicar cantidad",
+  "stock.units.editQuantity": "Editar cantidad de {name}",
+  "stock.units.invalidPackage": "Escribe un tamaño de caja válido antes de asignarle un código. Los códigos de unidad y caja deben ser distintos.",
+  "stock.units.lookupFailed": "No se pudo consultar el código. Inténtalo de nuevo o elige un producto manualmente."
 }

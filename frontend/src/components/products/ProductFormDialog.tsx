@@ -1,3 +1,4 @@
+import { baseQuantity, formatQuantity, pieceUnits } from "./stock-quantity";
 import { useI18n } from "@/hooks/use-i18n";
 import { useCurrencies, useSettingsContext } from "@/hooks/use-settings";
 import { useRef, useState } from "react";
@@ -19,7 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { Product, ProductInput, Warehouse } from "@/types";
+import type { Product, ProductInput, ProductUnits, Warehouse } from "@/types";
 import { ProductImageCarousel } from "./ProductImageCarousel";
 import { useBusinessMode } from "@/hooks/use-business-mode";
 import { useCurrentUser } from "@/hooks/use-current-user";
@@ -67,7 +68,7 @@ export function ProductFormDialog({
   onSubmit,
   pending,
 }: Props) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const { baseCurrency } = useSettingsContext();
   const registry = useCurrencies();
   const [form, setForm] = useState<ProductInput>(() =>
@@ -85,6 +86,15 @@ export function ProductFormDialog({
         }
       : { ...empty, priceCurrency: baseCurrency },
   );
+  const [units, setUnits] = useState<ProductUnits>(initial?.units ?? pieceUnits);
+  const [conversion, setConversion] = useState(() =>
+    initial?.units?.unitsPerCase ? formatQuantity(initial.units.unitsPerCase, language) : "",
+  );
+  const perCase = conversion === "" ? null : baseQuantity(conversion, units, "BASE", language);
+  const invalidUnits =
+    (!!conversion && (!perCase || perCase >= 1_000_000_000)) ||
+    (!!units.caseBarcode && !perCase) ||
+    (!!units.baseBarcode && units.baseBarcode === units.caseBarcode);
   const [price, setPrice] = useState(initial ? String(initial.price) : "0");
   const minorUnits = registry.data?.find((c) => c.code === form.priceCurrency)?.minorUnits;
   const warehouseId = form.warehouseId || warehouses[0]?.id || "";
@@ -148,8 +158,13 @@ export function ProductFormDialog({
           className="relative z-[1] space-y-3"
           onSubmit={(e) => {
             e.preventDefault();
-            if (minorUnits === undefined) return;
-            onSubmit({ ...form, price: Number(price), warehouseId });
+            if (minorUnits === undefined || invalidUnits) return;
+            onSubmit({
+              ...form,
+              units: { ...units, unitsPerCase: perCase },
+              price: Number(price),
+              warehouseId,
+            });
           }}
         >
           <div className="space-y-2 pb-6">
@@ -255,6 +270,70 @@ export function ProductFormDialog({
               />
             </div>
           </div>
+          <fieldset className="grid gap-3 sm:grid-cols-2">
+            <legend className="mb-2 text-sm font-medium">{t("stock.units.title")}</legend>
+            <div>
+              <Label htmlFor="base-unit">{t("stock.units.base")}</Label>
+              <select
+                id="base-unit"
+                disabled={!!initial}
+                value={units.baseUnit}
+                className="h-9 w-full rounded-md border border-input bg-background px-2"
+                onChange={(e) => {
+                  const baseUnit = e.target.value as ProductUnits["baseUnit"];
+                  setUnits({ ...units, baseUnit, quantityPrecision: baseUnit === "PIECE" ? 0 : 3 });
+                }}
+              >
+                {(["PIECE", "KG", "L"] as const).map((u) => (
+                  <option key={u} value={u}>
+                    {t(`stock.units.${u}`)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <Label htmlFor="quantity-precision">{t("stock.units.precision")}</Label>
+              <select
+                id="quantity-precision"
+                disabled={units.baseUnit === "PIECE"}
+                value={units.quantityPrecision}
+                className="h-9 w-full rounded-md border border-input bg-background px-2"
+                onChange={(e) => setUnits({ ...units, quantityPrecision: Number(e.target.value) })}
+              >
+                {[0, 1, 2, 3].map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <Label htmlFor="case-size">{t("stock.units.caseSize")}</Label>
+              <Input
+                id="case-size"
+                inputMode="decimal"
+                value={conversion}
+                onChange={(e) => setConversion(e.target.value)}
+              />
+            </div>
+            {(["baseBarcode", "caseBarcode"] as const).map((key) => (
+              <div key={key}>
+                <Label htmlFor={key}>{t(`stock.units.${key}`)}</Label>
+                <Input
+                  id={key}
+                  maxLength={128}
+                  pattern="[!-~]+"
+                  value={units[key] ?? ""}
+                  onChange={(e) => setUnits({ ...units, [key]: e.target.value || null })}
+                />
+              </div>
+            ))}
+            {invalidUnits && (
+              <p role="alert" className="text-sm text-destructive sm:col-span-2">
+                {t("stock.units.invalidPackage")}
+              </p>
+            )}
+          </fieldset>
           <div className="space-y-1.5">
             <Label htmlFor="price-currency">{t("money.currency")}</Label>
             <select
@@ -334,7 +413,10 @@ export function ProductFormDialog({
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
               {t("stock.cancel")}
             </Button>
-            <Button type="submit" disabled={pending || uploadingImage || minorUnits === undefined}>
+            <Button
+              type="submit"
+              disabled={pending || uploadingImage || minorUnits === undefined || invalidUnits}
+            >
               {initial ? t("stock.save") : t("stock.products.create")}
             </Button>
           </DialogFooter>

@@ -121,6 +121,10 @@ class ProductCatalogTest extends AbstractIntegrationTest {
         ProductResponse second = products.create(
                 create("SECOND", otherWarehouse, new ProductUnits(ProductUnit.PIECE, 0, null, "00042", null)),
                 otherAdmin);
+        Warehouse annex = TestFixtures.saveWarehouse(warehouses, ecosystems, "Annex", "Fixture");
+        movements.create(new StockMovementCreate(StockMovementType.IN, first.id(), new BigDecimal("0.875"),
+                null, annex.getId(), "Supplier", null, null), worker);
+        entityManager.flush();
         entityManager.clear();
 
         mvc.perform(get("/api/v1/products/by-barcode").param("barcode", "00042"))
@@ -128,20 +132,23 @@ class ProductCatalogTest extends AbstractIntegrationTest {
         mvc.perform(get("/api/v1/products/by-barcode")
                         .header("Authorization", TestFixtures.bearerHeader(TestFixtures.CASHIER_ID)))
                 .andExpect(status().isUnprocessableEntity());
-        assertThat(products.getByBarcode("00042", otherAdmin).product().id()).isEqualTo(second.id());
-        assertThatThrownBy(() -> products.getByBarcode("00Ab", otherAdmin)).isInstanceOf(ResourceNotFoundException.class);
-        assertThatThrownBy(() -> products.getByBarcode("42", worker)).isInstanceOf(ResourceNotFoundException.class);
-        assertThatThrownBy(() -> products.getByBarcode("00ab", worker)).isInstanceOf(ResourceNotFoundException.class);
+        assertThat(products.getByBarcode("00042", null, otherAdmin).product().id()).isEqualTo(second.id());
+        assertThatThrownBy(() -> products.getByBarcode("00Ab", null, otherAdmin)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> products.getByBarcode("42", null, worker)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> products.getByBarcode("00ab", null, worker)).isInstanceOf(ResourceNotFoundException.class);
         mvc.perform(get("/api/v1/products/by-barcode").param("barcode", "00042")
                         .header("Authorization", TestFixtures.bearerHeader(TestFixtures.CASHIER_ID)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.product.id").value(first.id().toString()))
                 .andExpect(jsonPath("$.product.units.baseBarcode").value("00042"))
+                .andExpect(jsonPath("$.product.stock").value(0))
                 .andExpect(jsonPath("$.kind").value("BASE"))
                 .andExpect(jsonPath("$.baseUnitsPerScan").value(1));
         mvc.perform(get("/api/v1/products/by-barcode").param("barcode", "00Ab")
+                        .param("warehouseId", annex.getId().toString())
                         .header("Authorization", TestFixtures.bearerHeader(TestFixtures.CASHIER_ID)))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.product.stock").value(0.875))
                 .andExpect(jsonPath("$.kind").value("CASE"))
                 .andExpect(jsonPath("$.baseUnitsPerScan").value(2.5));
     }
@@ -152,15 +159,15 @@ class ProductCatalogTest extends AbstractIntegrationTest {
                 new ProductUnits(ProductUnit.PIECE, 0, BigDecimal.TEN, "007", "008")), worker);
 
         products.update(created.id(), update(null), worker);
-        assertThat(products.getByBarcode("007", worker).kind().name()).isEqualTo("BASE");
+        assertThat(products.getByBarcode("007", null, worker).kind().name()).isEqualTo("BASE");
         products.update(created.id(), update(new ProductUnits(ProductUnit.PIECE, 0, BigDecimal.TEN, "008", "007")), worker);
-        assertThat(products.getByBarcode("007", worker).kind().name()).isEqualTo("CASE");
+        assertThat(products.getByBarcode("007", null, worker).kind().name()).isEqualTo("CASE");
         products.update(created.id(), update(ProductUnits.PIECES), worker);
         entityManager.clear();
 
         assertThat(products.get(created.id(), worker).units()).isEqualTo(ProductUnits.PIECES);
-        assertThatThrownBy(() -> products.getByBarcode("007", worker)).isInstanceOf(ResourceNotFoundException.class);
-        assertThatThrownBy(() -> products.getByBarcode("008", worker)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> products.getByBarcode("007", null, worker)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> products.getByBarcode("008", null, worker)).isInstanceOf(ResourceNotFoundException.class);
     }
 
     @Test

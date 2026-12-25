@@ -288,7 +288,7 @@ Barcodes are optional JSON strings of 1 to 128 printable ASCII characters withou
 
 **Roles:** any authenticated user.
 
-**Response 200** — an object with `product` (the matching `ProductResponse`), `kind` (`BASE` or `CASE`), and `baseUnitsPerScan` (1 for `BASE` or the configured conversion for `CASE`). A missing match in the caller's workspace returns 404. URL-encode the barcode when building the query.
+**Response 200** — an object with `product` (the matching `ProductResponse`), `kind` (`BASE` or `CASE`), and `baseUnitsPerScan` (1 for `BASE` or the configured conversion for `CASE`). A missing match in the caller's workspace returns 404. URL-encode the barcode when building the query. Pass an optional `warehouseId` to read the available stock at that location. Otherwise the returned stock is for the default warehouse.
 
 ### GET `/api/v1/products/{id}`
 

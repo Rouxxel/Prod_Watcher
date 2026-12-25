@@ -121,6 +121,10 @@ test("editing an existing price retains its currency and changing currency requi
   const price = dialog.locator("#price");
   await expect(denomination).toHaveValue("USD");
   await expect(price).toHaveValue("10.05");
+  await expect(dialog.getByLabel("Base unit", { exact: true })).toBeDisabled();
+  await dialog.getByLabel("Base units per case").fill("24");
+  await dialog.getByLabel("Unit barcode", { exact: true }).fill("00001");
+  await dialog.getByLabel("Case barcode", { exact: true }).fill("00024");
   await denomination.selectOption("KWD");
   await expect(price).toHaveValue("");
   await expect(price).toHaveAttribute("step", "0.001");
@@ -134,5 +138,15 @@ test("editing an existing price retains its currency and changing currency requi
     route.fulfill({ json: { ...route.request().postDataJSON(), id: "product-1" } }),
   );
   await dialog.getByRole("button", { name: "Save changes", exact: true }).click();
-  expect((await updated).postDataJSON()).toMatchObject({ price: 1.234, priceCurrency: "KWD" });
+  expect((await updated).postDataJSON()).toMatchObject({
+    price: 1.234,
+    priceCurrency: "KWD",
+    units: {
+      baseUnit: "PIECE",
+      quantityPrecision: 0,
+      unitsPerCase: 24,
+      baseBarcode: "00001",
+      caseBarcode: "00024",
+    },
+  });
 });

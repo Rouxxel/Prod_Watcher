@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type {
+  Product,
   StockMovement,
   Transaction,
   TransactionCreateInput,
@@ -38,7 +39,7 @@ async function mockWorkspace(
     sessionStorage.setItem("prodwatch:access-token", "test-session");
     localStorage.setItem("prodwatch:app-mode", initialMode);
   }, mode);
-  const product = {
+  const product: Product = {
     id: "product-1",
     name: "Café",
     sku: "CAFE-1",
@@ -50,12 +51,38 @@ async function mockWorkspace(
     lowStockThreshold: 1,
     images: [],
   };
+  const catalog = [product];
+  const visible = [product];
+  const scans: { code: string | null; location: string | null }[] = [];
   const account = { ...operator, role, language: "es" };
   const movements: StockMovement[] = [];
   const transactions: Transaction[] = [];
   await page.route("**/api/v1/**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname.replace("/api/v1", "");
+    if (path === "/products/by-barcode" && request.method() === "GET") {
+      const query = new URL(request.url()).searchParams;
+      const code = query.get("barcode");
+      scans.push({ code, location: query.get("warehouseId") });
+      const matches = catalog.flatMap((p) =>
+        (["BASE", "CASE"] as const)
+          .filter(
+            (kind) =>
+              code && code === (kind === "BASE" ? p.units?.baseBarcode : p.units?.caseBarcode),
+          )
+          .map((kind) => ({
+            product: p,
+            kind,
+            baseUnitsPerScan: kind === "BASE" ? 1 : p.units?.unitsPerCase,
+          })),
+      );
+      return matches.length === 1
+        ? route.fulfill({ json: matches[0] })
+        : route.fulfill({
+            status: matches.length ? 409 : 404,
+            json: { message: "Barcode lookup failed" },
+          });
+    }
     if (request.method() === "PATCH" && path === "/users/me/language") {
       account.language = request.postDataJSON().language;
       return route.fulfill({ json: account });
@@ -98,7 +125,7 @@ async function mockWorkspace(
     const responses: Record<string, unknown> = {
       "/users/me": account,
       "/users": [operator],
-      "/products": [product],
+      "/products": visible,
       "/warehouses": locations,
       "/settings": { ...settings, ...regionalSettings },
       "/settings/currencies": [
@@ -119,7 +146,7 @@ async function mockWorkspace(
     }
     throw new Error(`Unexpected workspace API request: ${request.method()} ${path}`);
   });
-  return { movements, locations, transactions };
+  return { movements, locations, transactions, product, catalog, visible, scans };
 }
 
 const routes = [
@@ -328,6 +355,13 @@ for (const language of ["en", "es"] as const) {
         expected: english ? "Requested 5, available 2." : "Cantidad solicitada: 5. Disponible: 2.",
       },
       {
+        status: 409,
+        body: { code: "INSUFFICIENT_STOCK", params: { requested: 0.75, available: 0.25 } },
+        expected: english
+          ? "Requested 0.75, available 0.25."
+          : "Cantidad solicitada: 0,75. Disponible: 0,25.",
+      },
+      {
         status: 400,
         body: { code: "INVALID_QUANTITY" },
         expected: english
@@ -445,4 +479,74 @@ test.describe("synthetic regional shops", () => {
       await expect(dailyTotal("Sales Today")).toContainText(formatted(shop.total, "en-US"));
     });
   }
+});
+
+test("resolves leading-zero case scans and requires a unique match before receiving", async ({
+  page,
+}) => {
+  const { product, catalog, movements, visible, scans } = await mockWorkspace(page, "inventory");
+  product.units = {
+    baseUnit: "PIECE",
+    quantityPrecision: 0,
+    unitsPerCase: 24,
+    baseBarcode: "00021",
+    caseBarcode: "00024",
+  };
+  catalog.push({
+    ...product,
+    id: "other",
+    name: "Otro",
+    sku: "OTRO",
+    units: { ...product.units, caseBarcode: "999" },
+  });
+  visible.splice(0, 1, catalog[1]);
+  await page.goto("/stock-movements");
+  await page.getByRole("button", { name: "Registrar movimiento", exact: true }).first().click();
+  const form = page.getByRole("dialog");
+  await form.getByLabel("Proveedor", { exact: true }).fill("Proveedor de prueba");
+  const barcode = form.getByLabel("Escanear o escribir código de barras");
+  for (const value of ["24", "00021"]) {
+    await barcode.fill(value);
+    await barcode.press("Enter");
+    await expect(form.getByRole("alert")).toContainText("No hay una coincidencia única");
+    await expect(
+      form.getByRole("button", { name: "Registrar movimiento", exact: true }),
+    ).toBeDisabled();
+    expect(movements).toHaveLength(0);
+  }
+  await barcode.fill("00024");
+  await barcode.press("Enter");
+  await expect(form.getByRole("status")).toHaveText("24 piezas en total");
+  await form.getByLabel("Cantidad", { exact: true }).fill("2");
+  await expect(form.getByRole("status")).toHaveText("48 piezas en total");
+  await form.getByRole("button", { name: "Registrar movimiento", exact: true }).click();
+  await expect(form).toBeHidden();
+  expect(movements).toMatchObject([{ qty: 48, productId: product.id }]);
+  expect(scans.map((scan) => scan.code)).toEqual(["24", "00021", "00024"]);
+});
+
+test("sells measured quantities and edits a Spanish decimal in the cart", async ({ page }) => {
+  const { product, transactions, visible, scans } = await mockWorkspace(page, "selling");
+  visible.length = 0;
+  product.stock = 2;
+  product.units = { baseUnit: "KG", quantityPrecision: 3, baseBarcode: "000750" };
+  await page.goto("/cashier");
+  const input = page.getByLabel("Escanear o escribir código de barras");
+  await input.fill("000750");
+  await input.press("Enter");
+  const form = page.getByRole("dialog", { name: "Café" });
+  await form.getByLabel("Cantidad", { exact: true }).fill("0,500");
+  await form.getByRole("button", { name: "Aplicar cantidad" }).click();
+  await page.getByRole("link", { name: /Ver carrito/ }).click();
+  const edit = page.getByRole("button", { name: "Editar cantidad de Café" });
+  await expect(edit).toHaveText("0,5 kg");
+  await edit.click();
+  await form.getByLabel("Cantidad", { exact: true }).fill("0,750");
+  await form.getByRole("button", { name: "Aplicar cantidad" }).click();
+  await expect(edit).toHaveText("0,75 kg");
+  await page.getByRole("link", { name: "Continuar al cobro" }).click();
+  await page.getByRole("button", { name: "Cobrar", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Recibo" })).toBeVisible();
+  expect(transactions).toMatchObject([{ items: [{ qty: 0.75 }], subtotal: 7.5 }]);
+  expect(scans).toEqual([{ code: "000750", location: warehouse.id }]);
 });

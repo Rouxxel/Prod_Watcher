@@ -159,5 +159,26 @@
   "stock.warehouses.lowCount": {
     "one": "{count} low-stock product",
     "other": "{count} low-stock products"
-  }
+  },
+  "stock.units.title": "Inventory units",
+  "stock.units.base": "Base unit",
+  "stock.units.precision": "Decimal places",
+  "stock.units.caseSize": "Base units per case",
+  "stock.units.baseBarcode": "Unit barcode",
+  "stock.units.caseBarcode": "Case barcode",
+  "stock.units.PIECE": "pieces",
+  "stock.units.KG": "kg",
+  "stock.units.L": "L",
+  "stock.units.cases": "cases",
+  "stock.units.entryUnit": "Quantity unit",
+  "stock.units.invalid": "Enter a positive quantity with the allowed number of decimal places.",
+  "stock.units.converted": "{qty} {unit} in total",
+  "stock.units.scan": "Scan or enter barcode",
+  "stock.units.find": "Find barcode",
+  "stock.units.resolve": "No unique match. Check the code or select a product manually.",
+  "stock.units.available": "Available: {qty}",
+  "stock.units.apply": "Apply quantity",
+  "stock.units.editQuantity": "Edit quantity for {name}",
+  "stock.units.invalidPackage": "Enter a valid case size before assigning a case barcode. Unit and case barcodes must differ.",
+  "stock.units.lookupFailed": "Could not look up the barcode. Try again or select a product manually."
 }
