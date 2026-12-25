@@ -17,10 +17,13 @@ export interface CartAddContext {
   warehouseId: string;
   warehouseName: string;
   maxStock: number;
+  quantity?: number;
 }
 
+type SaleCartItem = CartItem & { units?: Product["units"] };
+
 interface CartCtx {
-  items: CartItem[];
+  items: SaleCartItem[];
   isCheckingOut: boolean;
   add: (p: Product, context: CartAddContext) => boolean;
   setQty: (productId: string, warehouseId: string, qty: number, maxStock?: number) => void;
@@ -48,7 +51,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 function SaleCart({ children, canSell }: { children: ReactNode; canSell: boolean }) {
   const { t, language } = useI18n();
   const { settings, taxRate, taxLabel, baseCurrency, salesEnabled } = useSettingsContext();
-  const [items, setItems] = useState<CartItem[]>([]);
+  const [items, setItems] = useState<SaleCartItem[]>([]);
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const posting = useRef(false);
   const qc = useQueryClient();
@@ -83,14 +86,16 @@ function SaleCart({ children, canSell }: { children: ReactNode; canSell: boolean
       notify.warning(t("money.mixedCart", { code: currencyCode }));
       return false;
     }
-    if ((existing?.qty ?? 0) + 1 > context.maxStock) {
+    const quantity = context.quantity ?? 1;
+    const nextQty = (Math.round((existing?.qty ?? 0) * 1000) + Math.round(quantity * 1000)) / 1000;
+    if (nextQty > context.maxStock) {
       validation.quantityExceedsStock(context.maxStock);
       return false;
     }
     setItems(
       existing
         ? items.map((line) =>
-            line === existing ? { ...line, qty: line.qty + 1, maxStock: context.maxStock } : line,
+            line === existing ? { ...line, qty: nextQty, maxStock: context.maxStock } : line,
           )
         : [
             ...items,
@@ -98,7 +103,8 @@ function SaleCart({ children, canSell }: { children: ReactNode; canSell: boolean
               productId: p.id,
               name: p.name,
               sku: p.sku,
-              qty: 1,
+              qty: quantity,
+              units: p.units,
               unitPrice: p.price,
               priceCurrency,
               warehouseId: context.warehouseId,
@@ -138,7 +144,7 @@ function SaleCart({ children, canSell }: { children: ReactNode; canSell: boolean
     setIsCheckingOut(true);
     try {
       const transaction = await transactionsService.create({
-        items,
+        items: items.map(({ units: _units, ...line }) => line),
         currency: currencyCode,
         ...preview,
       });

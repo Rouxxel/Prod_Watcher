@@ -12,6 +12,14 @@ export const productsService = {
     return apiGet<Product[]>(`/products${query}`);
   },
 
+  async byBarcode(barcode: string, warehouseId?: string) {
+    const query = new URLSearchParams({ barcode });
+    if (warehouseId) query.set("warehouseId", warehouseId);
+    return apiGet<{ product: Product; kind: "BASE" | "CASE"; baseUnitsPerScan: number }>(
+      `/products/by-barcode?${query}`,
+    );
+  },
+
   async get(id: string): Promise<Product | undefined> {
     try {
       return await apiGet<Product>(`/products/${id}`);
