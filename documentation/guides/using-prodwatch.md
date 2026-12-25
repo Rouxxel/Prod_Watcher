@@ -49,3 +49,7 @@ Choose a base unit when creating a product. Pieces use whole quantities. Kilogra
 In a stock movement, scan a barcode into the barcode field and press Enter, or select the product manually. Choose the unit or case, enter the quantity, and review the base-unit total before recording. Two cases of 24 pieces record 48 pieces. A code without a unique match requires a new scan or manual selection.
 
 At the cashier, choose the selling warehouse and scan or select the product. Confirm the measured or case quantity before adding it to the cart. Select the quantity on a measured or packaged cart line to change it. Use the decimal separator for the current language, such as `0.750` in English or `0,750` in Spanish.
+
+### Preparing an opening-stock spreadsheet
+
+Keep SKU and barcode columns formatted as text so a code such as `0007` survives export. Include the warehouse ID, unit and quantity on each row. Use the SKU's base unit or `CASE` for a configured case. Export tab-separated text and use a dot for file quantities such as `0.750`. The opening-stock preview API reports the original spreadsheet row for each error and shows the converted base quantity for valid rows. Running a preview leaves the stock ledger unchanged. [Template and API example](../../backend/API.md#opening-stock-preview)
