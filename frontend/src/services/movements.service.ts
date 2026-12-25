@@ -69,3 +69,59 @@ export const movementsService = {
     return postOnce<StockMovement>("/stock-movements", input, operator);
   },
 };
+
+export interface Shipment {
+  id: string;
+  productId: string;
+  productName: string;
+  fromWarehouseId: string;
+  fromWarehouseName: string;
+  toWarehouseId: string;
+  toWarehouseName: string;
+  dispatchedQty: number;
+  receivedQty: number;
+  lostQty: number;
+  inTransitQty: number;
+  dispatchedAt: string;
+}
+
+export interface ShipmentDetail {
+  shipment: Shipment;
+  events: {
+    id: string;
+    type: "DISPATCH" | "RECEIPT" | "LOSS";
+    qty: number;
+    reason: string | null;
+    actorId: string;
+    createdAt: string;
+    movementId: string | null;
+  }[];
+}
+
+export type DispatchInput = {
+  productId: string;
+  fromWarehouseId: string;
+  toWarehouseId: string;
+  qty: number;
+  reason: string | null;
+};
+
+type Operator = { id: string; ecosystemId?: string | null };
+
+export const shipmentService = {
+  list: () => apiGet<Shipment[]>("/shipments"),
+  get: (id: string) => apiGet<ShipmentDetail>(`/shipments/${id}`),
+  destinations: (from: string) =>
+    apiGet<{ id: string; name: string }[]>(
+      `/shipments/destinations?fromWarehouseId=${encodeURIComponent(from)}`,
+    ),
+  dispatch: (input: DispatchInput, operator: Operator) =>
+    postOnce<ShipmentDetail>("/shipments", input, operator),
+  resolve: (
+    id: string,
+    operation: "receipts" | "losses",
+    qty: number,
+    reason: string | null,
+    operator: Operator,
+  ) => postOnce<ShipmentDetail>(`/shipments/${id}/${operation}`, { qty, reason }, operator),
+};

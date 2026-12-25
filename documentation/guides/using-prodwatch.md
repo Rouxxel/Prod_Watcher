@@ -71,3 +71,9 @@ Administrators manage the whole workspace. Existing employees and new hires star
 ### Retrying a receipt or sale
 
 If a stock movement or checkout loses its connection, retry the same entry in the same browser tab. ProdWatch reuses its posting identifier and returns the original result when the server already recorded it. A successful submission clears that identifier so a later identical receipt or sale can be posted separately.
+
+## Shipment receiving in the inventory workspace
+
+From Stock Movements, choose **Record movement** and select **Immediate transfer** to post both sites at once, or **Ship for later receipt** to review the product, quantity, source and destination before dispatch. Shipment destinations come from the source site's routing list. Only staff assigned to the destination can receive or record a loss there. Administrators can post at either site.
+
+Open **Shipments** to review dispatched, received, lost and in-transit quantities and the employee and time for each event. Dispatching ten and receiving eight adds eight to destination stock and leaves two in transit. For a later receipt or loss, enter the remaining quantity and a reason. Administrators also see company-wide on-hand stock summed across sites and outstanding shipments for the same product. A repeated submission after an unacknowledged response uses the same operation identity.

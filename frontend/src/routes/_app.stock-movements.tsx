@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/select";
 import { TableSkeleton } from "@/components/common/TableSkeleton";
 import { EmptyState } from "@/components/common/EmptyState";
+import { ShipmentDialog } from "@/components/movements/ShipmentDialog";
 import { MovementFormDialog } from "@/components/movements/MovementFormDialog";
 import { PhysicalCountDialog } from "@/components/movements/PhysicalCountDialog";
 import { MovementDetailDialog } from "@/components/movements/MovementDetailDialog";
@@ -55,6 +56,7 @@ function MovementsPage() {
   const products = useProducts();
   const { warehouses, current, remember, refresh } = useWorkingLocation();
   const createMut = useCreateMovement();
+  const [shipmentView, setShipmentView] = useState<string | null>(null);
   const [countsOpen, setCountsOpen] = useState(false);
   const [filter, setFilter] = useState<string>("all");
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -80,6 +82,11 @@ function MovementsPage() {
         description={readOnly ? t("stock.movements.readOnly") : t("stock.movements.description")}
         actions={
           <div className="flex flex-wrap gap-2">
+            {user && user.role !== "cashier" && (
+              <Button variant="outline" onClick={() => setShipmentView("")}>
+                {t("shipments.title")}
+              </Button>
+            )}
             {user && user.role !== "cashier" && (
               <Button variant="outline" onClick={() => setCountsOpen(true)}>
                 {t("counts.title")}
@@ -185,6 +192,15 @@ function MovementsPage() {
           warehouses={warehouses.data}
           workingWarehouseId={current?.id ?? null}
           refreshWarehouses={refresh}
+          onDispatched={
+            user && user.role !== "cashier"
+              ? (detail) => {
+                  remember(detail.shipment.fromWarehouseId);
+                  setDialogOpen(false);
+                  setShipmentView(detail.shipment.id);
+                }
+              : undefined
+          }
           pending={createMut.isPending}
           onSubmit={(input) =>
             createMut.mutate(input, {
@@ -199,6 +215,16 @@ function MovementsPage() {
         />
       )}
 
+      {shipmentView !== null && user && (
+        <ShipmentDialog
+          key={user.id + ":" + user.ecosystemId}
+          initialId={shipmentView}
+          onClose={() => setShipmentView(null)}
+          user={user}
+          products={products.data ?? []}
+          warehouses={warehouses.data ?? []}
+        />
+      )}
       {countsOpen && user && (
         <PhysicalCountDialog
           onClose={() => setCountsOpen(false)}

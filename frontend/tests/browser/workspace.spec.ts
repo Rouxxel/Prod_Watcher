@@ -952,3 +952,178 @@ test("owner retains shared catalog and consolidated dashboard when switching sit
   await expect(page.getByRole("row").filter({ hasText: product.sku })).toHaveCount(1);
   await expect(page.getByRole("banner")).toContainText(annex.name);
 });
+
+for (const lang of ["en", "es"] as const) {
+  test(`dispatches ten and reconciles a partial shipment in ${lang}`, async ({ page }) => {
+    const es = lang === "es";
+    const destination = { id: "warehouse-2", name: "Anexo", location: "Sur" };
+    const { product, locations, movements } = await mockWorkspace(
+      page,
+      "inventory",
+      es ? "warehouse_worker" : "admin",
+      es ? [warehouse] : [warehouse, destination],
+    );
+    product.stockByWarehouse = { [warehouse.id]: 15, [destination.id]: 0 };
+    product.stock = 15;
+    const shipment = {
+      id: "shipment-1",
+      productId: product.id,
+      productName: product.name,
+      fromWarehouseId: warehouse.id,
+      fromWarehouseName: warehouse.name,
+      toWarehouseId: destination.id,
+      toWarehouseName: destination.name,
+      dispatchedQty: 10,
+      receivedQty: 0,
+      lostQty: 0,
+      inTransitQty: 10,
+      dispatchedAt: timestamp,
+    };
+    const events: {
+      id: string;
+      type: string;
+      qty: number;
+      reason: string | null;
+      actorId: string;
+      createdAt: string;
+      movementId: string | null;
+    }[] = [];
+    const keys: string[] = [];
+    await page.route(/\/api\/v1\/shipments(?:[/?].*)?$/, async (route) => {
+      const req = route.request();
+      const url = new URL(req.url());
+      if (req.method() === "GET") {
+        if (url.pathname.endsWith("/destinations")) {
+          expect(url.searchParams.get("fromWarehouseId")).toBe(warehouse.id);
+          return route.fulfill({ json: [destination] });
+        }
+        if (url.pathname.endsWith("/shipments"))
+          return route.fulfill({ json: events.length ? [shipment] : [] });
+        return route.fulfill({ json: { shipment, events } });
+      }
+      const key = req.headers()["idempotency-key"];
+      expect(key).toMatch(/^[0-9a-f-]{36}$/);
+      keys.push(key);
+      const body = req.postDataJSON();
+      if (url.pathname.endsWith("/shipments")) {
+        expect(body).toEqual({
+          productId: product.id,
+          fromWarehouseId: warehouse.id,
+          toWarehouseId: destination.id,
+          qty: 10,
+          reason: null,
+        });
+        if (!events.length) {
+          product.stockByWarehouse![warehouse.id] -= 10;
+          product.stock = 5;
+          events.push({
+            id: "dispatch",
+            type: "DISPATCH",
+            qty: 10,
+            reason: null,
+            actorId: "dispatch-employee",
+            createdAt: timestamp,
+            movementId: "dispatch",
+          });
+          return route.abort();
+        }
+        expect(key).toBe(keys[0]);
+      } else {
+        expect(keys.slice(0, -1)).not.toContain(key);
+        const receipt = url.pathname.endsWith("/receipts");
+        const qty = body.qty;
+        expect(qty).toBe(events.length === 1 ? 8 : 2);
+        expect(body.reason).toBe(events.length === 1 ? null : "Caja 2");
+        if (receipt) {
+          shipment.receivedQty += qty;
+          product.stockByWarehouse![destination.id] += qty;
+        } else shipment.lostQty += qty;
+        shipment.inTransitQty -= qty;
+        events.push({
+          id: "event-" + events.length,
+          type: receipt ? "RECEIPT" : "LOSS",
+          qty,
+          reason: body.reason,
+          actorId: operator.id,
+          createdAt: timestamp,
+          movementId: receipt ? "received" : null,
+        });
+      }
+      return route.fulfill({ status: 201, json: { shipment, events } });
+    });
+    await page.goto("/stock-movements");
+    if (!es) await page.getByRole("combobox", { name: "Idioma", exact: true }).selectOption("en");
+    const record = es ? "Registrar movimiento" : "Record movement";
+    await page.getByRole("button", { name: record, exact: true }).first().click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("combobox", { name: es ? "Tipo" : "Type", exact: true }).click();
+    await expect(
+      page.getByRole("option", { name: es ? "Traslado inmediato" : "Immediate transfer" }),
+    ).toBeVisible();
+    await page
+      .getByRole("option", {
+        name: es ? "Enviar para recepción posterior" : "Ship for later receipt",
+      })
+      .click();
+    if (!es) {
+      await dialog.getByRole("combobox", { name: "From warehouse" }).click();
+      await page.getByRole("option", { name: warehouse.name }).click();
+    }
+    await dialog
+      .getByRole("combobox", { name: es ? "Almacén de destino" : "To warehouse" })
+      .click();
+    await page.getByRole("option", { name: destination.name }).click();
+    await dialog.getByLabel(es ? "Cantidad" : "Quantity", { exact: true }).fill("10");
+    await dialog.getByRole("button", { name: es ? "Revisar envío" : "Review dispatch" }).click();
+    await expect(dialog.getByRole("status")).toContainText(warehouse.name);
+    expect(keys).toHaveLength(0);
+    const confirm = dialog.getByRole("button", {
+      name: es ? "Confirmar envío" : "Confirm dispatch",
+    });
+    await confirm.click();
+    await expect(dialog.getByRole("alert")).toContainText(
+      es ? "No se pudo confirmar" : "could not be confirmed",
+    );
+    await confirm.click();
+    await expect(dialog.getByText("dispatch-employee", { exact: false })).toBeVisible();
+    const receive = es ? "Registrar recepción" : "Record receipt";
+    if (es) {
+      await expect(dialog.getByRole("button", { name: receive })).toHaveCount(0);
+      locations.splice(0, 1, destination);
+      await page.reload();
+      await page.getByRole("button", { name: "Envíos", exact: true }).click();
+      await dialog.getByRole("button", { name: /Café.*Anexo/ }).click();
+    }
+    const quantity = dialog.getByRole("textbox", { name: es ? /Cantidad/ : /Quantity/ });
+    await quantity.fill("8");
+    await dialog.getByRole("button", { name: receive }).click();
+    const remainder = dialog
+      .locator("dl > div")
+      .filter({ has: page.locator("dt", { hasText: es ? "En tránsito" : "In transit" }) })
+      .locator("dd");
+    await expect(remainder).toHaveText(/^2 /);
+    await expect(
+      dialog.getByText(es ? /Existencias en Anexo: 8/ : /On hand at Anexo: 8/),
+    ).toBeVisible();
+    if (!es) await expect(dialog.getByText(/13 .* on hand \+ 2 .* in transit = 15/)).toBeVisible();
+    if (es) await dialog.getByLabel("Conciliar envío").selectOption("losses");
+    await quantity.fill("3");
+    const submit = dialog.getByRole("button", {
+      name: es ? "Registrar pérdida" : receive,
+      exact: true,
+    });
+    await expect(submit).toBeDisabled();
+    await quantity.fill("2");
+    await expect(submit).toBeDisabled();
+    await dialog.getByLabel(es ? "Motivo (obligatorio)" : "Reason (required)").fill("Caja 2");
+    await submit.click();
+    await expect(remainder).toHaveText(/^0 /);
+    await expect(dialog.getByText("Caja 2", { exact: true })).toBeVisible();
+    await expect(dialog.locator("time")).toHaveCount(3);
+    await expect(
+      dialog.getByText(es ? /Existencias en Anexo: 8/ : /On hand at Anexo: 10/),
+    ).toBeVisible();
+    expect(shipment.receivedQty + shipment.lostQty).toBe(10);
+    expect(movements).toHaveLength(0);
+  });
+}
