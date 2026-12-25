@@ -1,6 +1,7 @@
 package com.prodwatch.api.service;
 
 import java.math.BigDecimal;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Locale;
@@ -10,6 +11,8 @@ import java.util.regex.Pattern;
 
 import com.prodwatch.api.dto.settings.CurrencyUnit;
 
+import com.prodwatch.api.dto.PageResponse;
+import com.prodwatch.api.dto.product.CatalogSort;
 import com.prodwatch.api.dto.product.ProductBarcodeResponse;
 import com.prodwatch.api.dto.product.ProductCreate;
 import com.prodwatch.api.dto.product.ProductMeta;
@@ -25,6 +28,7 @@ import com.prodwatch.api.entity.ProductUnit;
 import com.prodwatch.api.entity.Warehouse;
 import com.prodwatch.api.error.BusinessRuleException;
 import com.prodwatch.api.error.ResourceNotFoundException;
+import com.prodwatch.api.repository.CatalogSearchRepository;
 import com.prodwatch.api.repository.ProductRepository;
 import com.prodwatch.api.repository.StockMovementRepository;
 import com.prodwatch.api.repository.WarehouseRepository;
@@ -34,6 +38,7 @@ import com.prodwatch.api.security.TenantContext;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -46,6 +51,7 @@ public class ProductService {
     private static final String BARCODE_UNIQUE_CONSTRAINT = "product_barcodes_tenant_code_unique";
 
     private final WarehouseAccess access;
+    private final CatalogSearchRepository catalogSearch;
     private final ProductRepository productRepository;
     private final StockMovementRepository stockMovementRepository;
     private final WarehouseRepository warehouseRepository;
@@ -56,6 +62,7 @@ public class ProductService {
 
     public ProductService(
             WarehouseAccess access,
+            CatalogSearchRepository catalogSearch,
             ProductRepository productRepository,
             StockMovementRepository stockMovementRepository,
             WarehouseRepository warehouseRepository,
@@ -64,6 +71,7 @@ public class ProductService {
             RedisCacheTtls cacheTtls,
             SettingsService settingsService) {
         this.access = access;
+        this.catalogSearch = catalogSearch;
         this.productRepository = productRepository;
         this.stockMovementRepository = stockMovementRepository;
         this.warehouseRepository = warehouseRepository;
@@ -95,6 +103,27 @@ public class ProductService {
                         balances.getOrDefault(product.getId(), Map.of())))
                 .filter(p -> !Boolean.TRUE.equals(lowStock) || ((scope.workspaceWide() || !scope.sites().isEmpty())
                         && p.stock().compareTo(BigDecimal.valueOf(p.lowStockThreshold())) <= 0)).toList();
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public PageResponse<ProductResponse> search(String category, String search, boolean lowStock, UUID warehouseId,
+            CatalogSort sort, int page, int size, CurrentUser user) {
+        if (page < 0 || size < 1 || size > 100) {
+            throw new BusinessRuleException("Page must be nonnegative and size must be between 1 and 100");
+        }
+        UUID tenant = TenantContext.requireEcosystemId(user);
+        var scope = access.forUser(user);
+        if (warehouseId != null) scope.require(warehouseId);
+        var ids = catalogSearch.search(tenant, scope.workspaceWide(), scope.sites(), warehouseId, search, category,
+                lowStock, sort, page, size);
+        if (ids.content().isEmpty()) return new PageResponse<>(List.of(), page, size, ids.total());
+        var balances = access.balancesForProducts(user, ids.content());
+        var rows = new HashMap<UUID, ProductResponse>();
+        for (var product : productRepository.fetchCatalogPage(tenant, ids.content())) {
+            rows.put(product.getId(), toResponse(toMeta(product), warehouseId, scope,
+                    balances.getOrDefault(product.getId(), Map.of())));
+        }
+        return new PageResponse<>(ids.content().stream().map(rows::get).toList(), page, size, ids.total());
     }
 
     @Transactional(readOnly = true)
