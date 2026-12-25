@@ -17,7 +17,7 @@ This expansion builds on the [original product brief](../../docs/PRD.md). A shop
 
 ### Interface language
 
-A shop employee must be able to use the entire web app in English or Spanish. A first-time visitor using a Venezuelan Spanish browser sees Spanish on arrival. Visitors can choose English or Espa?ol before signing in, and each employee can change their own language later without losing an unfinished form or cart. The choice persists on reload.
+A shop employee must be able to use the entire web app in English or Spanish. A first-time visitor using a Venezuelan Spanish browser sees Spanish on arrival. Visitors can choose English or Español before signing in, and each employee can change their own language later without losing an unfinished form or cart. The choice persists on reload.
 
 This requirement covers every role and every current and future screen. It includes sign-up, email confirmation, mode selection, dashboard, products, warehouses, stock movements, staff, audit history, settings, cashier, cart, transaction history and receipts. Navigation, dialogs, filters, table headings, tooltips, accessible names, validation messages, notifications, empty states and recovery pages must use the selected language. Merchant-entered product names, SKUs and identifiers retain their original values. Changing language preserves the transaction currency, amounts and business time zone.
 
