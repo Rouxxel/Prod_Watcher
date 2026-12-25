@@ -1,0 +1,28 @@
+# Product Requirements Document (PRD)
+
+## 1. Problem & Goal
+
+This expansion builds on the [original product brief](../../docs/PRD.md). A shop owner in Venezuela or Germany should be able to answer “What do I have, where is it, and why did the quantity change?” from the first delivery onward. When the business opens a second location, the same workspace, catalog and stock history must continue to work. Larger operators need warehouse-level accountability and consolidated reporting. Businesses that sell through ProdWatch also need locally meaningful prices, payments and receipts.
+
+## 2. Core User Flows & Features
+
+| User | Required outcome |
+| --- | --- |
+| Shop owner | Choose business country, time zone and currency, name one location, use inventory independently of checkout, and invite an employee with their own language preference. |
+| Stockroom worker | Import opening stock, scan a delivery by barcode, receive pieces, cases or measured quantities, and count and explain differences. |
+| Multi-site operator | Add locations without duplicating products. Dispatch, track, receive and reconcile transfers within authorized sites. |
+| Regional manager or owner | Search a large catalog, compare authorized warehouses, reconcile totals including in-transit stock, and export results. |
+| Cashier | Quote and settle a sale using the correct product taxes, currency, rounding, payment methods and change. Reproduce the amounts later. |
+| Merchant issuing receipts | Use an existing till integration or a validated local issuance path. Link reprints and corrections to the original sale. |
+
+## 3. Explicit Non-Goals (Out of Scope)
+
+General-ledger accounting, payroll, payment processing/acquiring, intercompany accounting and cross-border tax consolidation are outside this expansion. The product covers recording payments and reconciling stock and sales. A business operating legal entities in both countries needs a separate decision on entity boundaries before consolidated financial reporting.
+
+## 4. Global Success Criteria
+
+- A new owner can import inventory and complete a count in English or Spanish with sales disabled. Both languages are available in either country, from sign-in through checkout. Employees can switch languages without losing the cart or changing the currency or business date. Adding a warehouse preserves product identifiers, opening balances and movement history.
+- A shipment of ten with eight received leaves two traceable in transit. Retried operations preserve quantities. Staff views, writes, reports and exports respect their authorized locations.
+- A larger pilot agrees workload and response-time targets, meets them under concurrent use, and reproduces balances from an isolated restore.
+- German and Venezuelan sample baskets reconcile to their stored taxes, tender and change. A later settings or exchange-rate change leaves the original sale reproducible.
+- Inventory rollout, sales recording, and official fiscal issuance have independent acceptance gates.
