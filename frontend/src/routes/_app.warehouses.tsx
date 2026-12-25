@@ -1,3 +1,4 @@
+import { useI18n } from "@/hooks/use-i18n";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import {
@@ -45,6 +46,7 @@ export const Route = createFileRoute("/_app/warehouses")({
 });
 
 function WarehousesPage() {
+  const { t, language } = useI18n();
   const { user } = useCurrentUser();
   const readOnly = user ? !canMutateInventory(user.role) : false;
   const warehouses = useWarehouses();
@@ -78,7 +80,7 @@ function WarehousesPage() {
         { id: editing.id, input },
         {
           onSuccess: () => {
-            toast.success("Warehouse updated");
+            toast.success(t("stock.warehouses.updated"));
             setDialogOpen(false);
             setEditing(null);
           },
@@ -87,7 +89,7 @@ function WarehousesPage() {
     } else {
       createMut.mutate(input, {
         onSuccess: () => {
-          toast.success("Warehouse created");
+          toast.success(t("stock.warehouses.created"));
           setDialogOpen(false);
         },
       });
@@ -97,15 +99,15 @@ function WarehousesPage() {
   return (
     <div>
       <PageHeader
-        title={isSingleLocation ? "Location" : "Warehouses"}
+        title={isSingleLocation ? t("stock.location") : t("stock.warehouses.title")}
         description={
           readOnly
             ? isSingleLocation
-              ? "Read-only view of your shop location and stock distribution."
-              : "Read-only view of stock distribution across your locations."
+              ? t("stock.warehouses.singleReadOnly")
+              : t("stock.warehouses.multiReadOnly")
             : isSingleLocation
-              ? "You're running in single-location mode — perfect for a small shop or studio."
-              : "Stock distribution across your locations."
+              ? t("stock.warehouses.singleDescription")
+              : t("stock.warehouses.multiDescription")
         }
         actions={
           !readOnly ? (
@@ -115,7 +117,7 @@ function WarehousesPage() {
                 setDialogOpen(true);
               }}
             >
-              <Plus className="mr-2 h-4 w-4" /> Add warehouse
+              <Plus className="mr-2 h-4 w-4" /> {t("stock.warehouses.add")}
             </Button>
           ) : undefined
         }
@@ -125,11 +127,8 @@ function WarehousesPage() {
           <CardContent className="flex items-start gap-3 p-4 text-sm">
             <Store className="mt-0.5 h-4 w-4 text-primary-foreground" />
             <div>
-              <div className="font-medium">Single-location mode is active</div>
-              <p className="text-muted-foreground">
-                Warehouse selectors are hidden across the app. Switch to multi-location in Settings
-                when you open a second site.
-              </p>
+              <div className="font-medium">{t("stock.warehouses.singleMode")}</div>
+              <p className="text-muted-foreground">{t("stock.warehouses.singleHint")}</p>
             </div>
           </CardContent>
         </Card>
@@ -143,12 +142,12 @@ function WarehousesPage() {
       ) : (warehouses.data?.length ?? 0) === 0 ? (
         <EmptyState
           icon={WarehouseIcon}
-          title="No warehouses"
-          description="Add your first location to start tracking inventory."
+          title={t("stock.warehouses.none")}
+          description={t("stock.warehouses.start")}
           action={
             !readOnly ? (
               <Button onClick={() => setDialogOpen(true)}>
-                <Plus className="mr-2 h-4 w-4" /> Add warehouse
+                <Plus className="mr-2 h-4 w-4" /> {t("stock.warehouses.add")}
               </Button>
             ) : undefined
           }
@@ -175,7 +174,8 @@ function WarehousesPage() {
                     <div className="flex shrink-0 gap-1">
                       {s.low > 0 && (
                         <div className="flex items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-xs text-warning">
-                          <AlertTriangle className="h-3 w-3" /> {s.low} low
+                          <AlertTriangle className="h-3 w-3" />{" "}
+                          {t("stock.warehouses.lowCount", { count: s.low })}
                         </div>
                       )}
                       {!readOnly && (
@@ -184,6 +184,7 @@ function WarehousesPage() {
                             size="icon"
                             variant="ghost"
                             className="h-8 w-8"
+                            aria-label={t("stock.actions.editNamed", { name: w.name })}
                             onClick={() => {
                               setEditing(w);
                               setDialogOpen(true);
@@ -195,6 +196,7 @@ function WarehousesPage() {
                             size="icon"
                             variant="ghost"
                             className="h-8 w-8"
+                            aria-label={t("stock.actions.deleteNamed", { name: w.name })}
                             onClick={() => setToDelete(w)}
                           >
                             <Trash2 className="h-4 w-4" />
@@ -205,9 +207,9 @@ function WarehousesPage() {
                   </div>
                   <div className="mt-5 grid grid-cols-3 gap-2 text-center">
                     {[
-                      { label: "SKUs", value: String(s.count) },
-                      { label: "Units", value: String(s.units) },
-                      { label: "Value", value: currency(s.value) },
+                      { label: t("stock.skus"), value: String(s.count) },
+                      { label: t("stock.units"), value: String(s.units) },
+                      { label: t("stock.value"), value: currency(s.value, language) },
                     ].map(({ label, value }) => {
                       const len = value.length;
                       const size =
@@ -232,7 +234,7 @@ function WarehousesPage() {
                     })}
                   </div>
                   <div className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
-                    <Package className="h-3 w-3" /> active inventory
+                    <Package className="h-3 w-3" /> {t("stock.warehouses.active")}
                   </div>
                 </CardContent>
               </Card>
@@ -257,26 +259,27 @@ function WarehousesPage() {
           <AlertDialog open={!!toDelete} onOpenChange={(o) => !o && setToDelete(null)}>
             <AlertDialogContent>
               <AlertDialogHeader>
-                <AlertDialogTitle>Delete {toDelete?.name}?</AlertDialogTitle>
+                <AlertDialogTitle>
+                  {t("stock.warehouses.deleteTitle", { name: toDelete?.name ?? "" })}
+                </AlertDialogTitle>
                 <AlertDialogDescription>
-                  Deletion is blocked if this warehouse has stock, movements, or is a product
-                  default location.
+                  {t("stock.warehouses.deleteBlocked")}
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogCancel>{t("stock.cancel")}</AlertDialogCancel>
                 <AlertDialogAction
                   onClick={() => {
                     if (!toDelete) return;
                     deleteMut.mutate(toDelete.id, {
                       onSuccess: () => {
-                        toast.success("Warehouse deleted");
+                        toast.success(t("stock.warehouses.deleted"));
                         setToDelete(null);
                       },
                     });
                   }}
                 >
-                  Delete
+                  {t("stock.delete")}
                 </AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>

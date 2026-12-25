@@ -1,3 +1,4 @@
+import { useI18n } from "@/hooks/use-i18n";
 import { useEffect, useState } from "react";
 import {
   Dialog,
@@ -22,6 +23,7 @@ interface Props {
 const empty: WarehouseInput = { name: "", location: "" };
 
 export function WarehouseFormDialog({ open, onOpenChange, initial, onSubmit, pending }: Props) {
+  const { t } = useI18n();
   const [form, setForm] = useState<WarehouseInput>(empty);
 
   useEffect(() => {
@@ -34,7 +36,9 @@ export function WarehouseFormDialog({ open, onOpenChange, initial, onSubmit, pen
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{initial ? "Edit warehouse" : "Add warehouse"}</DialogTitle>
+          <DialogTitle>
+            {initial ? t("stock.warehouses.edit") : t("stock.warehouses.add")}
+          </DialogTitle>
         </DialogHeader>
         <form
           className="space-y-4"
@@ -44,7 +48,7 @@ export function WarehouseFormDialog({ open, onOpenChange, initial, onSubmit, pen
           }}
         >
           <div className="space-y-1.5">
-            <Label htmlFor="wh-name">Name</Label>
+            <Label htmlFor="wh-name">{t("stock.name")}</Label>
             <Input
               id="wh-name"
               value={form.name}
@@ -53,7 +57,7 @@ export function WarehouseFormDialog({ open, onOpenChange, initial, onSubmit, pen
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="wh-location">Location</Label>
+            <Label htmlFor="wh-location">{t("stock.location")}</Label>
             <Input
               id="wh-location"
               value={form.location}
@@ -63,10 +67,10 @@ export function WarehouseFormDialog({ open, onOpenChange, initial, onSubmit, pen
           </div>
           <DialogFooter className="pt-2">
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-              Cancel
+              {t("stock.cancel")}
             </Button>
             <Button type="submit" disabled={pending}>
-              {initial ? "Save changes" : "Create warehouse"}
+              {initial ? t("stock.save") : t("stock.warehouses.create")}
             </Button>
           </DialogFooter>
         </form>

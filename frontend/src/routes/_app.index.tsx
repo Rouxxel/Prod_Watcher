@@ -1,3 +1,4 @@
+import { useI18n } from "@/hooks/use-i18n";
 import { createFileRoute } from "@tanstack/react-router";
 import { Package, DollarSign, AlertTriangle, ShoppingBag, Activity } from "lucide-react";
 import { StatCard } from "@/components/common/StatCard";
@@ -21,6 +22,7 @@ const movementColor: Record<string, string> = {
 };
 
 function DashboardPage() {
+  const { t, language } = useI18n();
   const products = useProducts();
   const movements = useMovements();
   const transactions = useTransactions();
@@ -41,42 +43,42 @@ function DashboardPage() {
   return (
     <div>
       <PageHeader
-        title="Dashboard"
-        description="At-a-glance view of inventory health and recent activity."
+        title={t("stock.dashboard.title")}
+        description={t("stock.dashboard.description")}
       />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
-          label="Total Products"
+          label={t("stock.dashboard.total")}
           value={String(totalProducts)}
           icon={Package}
-          hint="across all warehouses"
+          hint={t("stock.dashboard.across")}
           accent
         />
         <StatCard
-          label="Stock Value"
-          value={currency(stockValue)}
+          label={t("stock.dashboard.value")}
+          value={currency(stockValue, language)}
           icon={DollarSign}
-          hint="current valuation"
+          hint={t("stock.dashboard.valuation")}
         />
         <StatCard
-          label="Low Stock Alerts"
+          label={t("stock.dashboard.alerts")}
           value={String(lowStock)}
           icon={AlertTriangle}
-          hint="below threshold"
+          hint={t("stock.dashboard.threshold")}
         />
         <StatCard
-          label="Sales Today"
-          value={currency(salesToday)}
+          label={t("stock.dashboard.sales")}
+          value={currency(salesToday, language)}
           icon={ShoppingBag}
-          hint="completed transactions"
+          hint={t("stock.dashboard.completed")}
         />
       </div>
 
       <div className="mt-6 grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle className="text-base">Recent stock movements</CardTitle>
+            <CardTitle className="text-base">{t("stock.dashboard.movements")}</CardTitle>
             <Activity className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
@@ -90,9 +92,9 @@ function DashboardPage() {
               <div className="overflow-hidden rounded-md border border-border/70">
                 {/* Header */}
                 <div className="grid grid-cols-[1fr_120px_80px] items-center gap-2 border-b border-border/70 bg-muted/30 px-3 py-2 font-mono-retro text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
-                  <div>Product</div>
-                  <div className="text-center">Type</div>
-                  <div className="text-right">Qty</div>
+                  <div>{t("stock.product")}</div>
+                  <div className="text-center">{t("stock.type")}</div>
+                  <div className="text-right">{t("stock.qty")}</div>
                 </div>
                 {/* Rows */}
                 <ul className="divide-y divide-border/70 [&>li:nth-child(even)]:bg-muted/10">
@@ -104,12 +106,15 @@ function DashboardPage() {
                       <div className="min-w-0 border-r border-border/40 pr-2">
                         <div className="truncate text-sm font-medium">{productName(m)}</div>
                         <div className="truncate text-xs text-muted-foreground">
-                          by {userName(m)} · {dateTime(m.timestamp)}
+                          {t("stock.dashboard.by", {
+                            name: userName(m),
+                            date: dateTime(m.timestamp, language),
+                          })}
                         </div>
                       </div>
                       <div className="flex justify-center border-r border-border/40">
                         <Badge variant="outline" className={movementColor[m.type]}>
-                          {m.type}
+                          {t(`stock.movement.${m.type}`)}
                         </Badge>
                       </div>
                       <div className="text-right text-sm font-semibold tabular-nums text-muted-foreground">
@@ -125,7 +130,7 @@ function DashboardPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Latest transactions</CardTitle>
+            <CardTitle className="text-base">{t("stock.dashboard.transactions")}</CardTitle>
           </CardHeader>
           <CardContent>
             {transactions.isLoading ? (
@@ -136,16 +141,20 @@ function DashboardPage() {
               </div>
             ) : (
               <ul className="divide-y divide-border">
-                {transactions.data?.slice(0, 5).map((t) => (
-                  <li key={t.id} className="flex items-center justify-between py-3">
+                {transactions.data?.slice(0, 5).map((transaction) => (
+                  <li key={transaction.id} className="flex items-center justify-between py-3">
                     <div>
-                      <div className="text-sm font-medium">#{t.id.toUpperCase()}</div>
-                      <div className="text-xs text-muted-foreground">{dateTime(t.timestamp)}</div>
+                      <div className="text-sm font-medium">#{transaction.id.toUpperCase()}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {dateTime(transaction.timestamp, language)}
+                      </div>
                     </div>
                     <div className="text-right">
-                      <div className="text-sm font-semibold tabular-nums">{currency(t.total)}</div>
+                      <div className="text-sm font-semibold tabular-nums">
+                        {currency(transaction.total, language)}
+                      </div>
                       <Badge variant="outline" className="text-[10px] uppercase">
-                        {t.status}
+                        {t(`stock.transaction.${transaction.status}`)}
                       </Badge>
                     </div>
                   </li>
