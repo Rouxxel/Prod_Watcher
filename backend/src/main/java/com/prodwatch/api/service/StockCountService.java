@@ -35,11 +35,13 @@ public class StockCountService {
             from stock_movements m where m.ecosystem_id = ? and m.product_id = ?
             and (m.from_warehouse_id = ? or m.to_warehouse_id = ?)
             """;
+    private final WarehouseAccess access;
     private final JdbcTemplate jdbc;
     private final InventoryBalanceService balances;
     private final AuditService audit;
 
-    public StockCountService(JdbcTemplate jdbc, InventoryBalanceService balances, AuditService audit) {
+    public StockCountService(WarehouseAccess access, JdbcTemplate jdbc, InventoryBalanceService balances, AuditService audit) {
+        this.access = access;
         this.jdbc = jdbc;
         this.balances = balances;
         this.audit = audit;
@@ -48,6 +50,7 @@ public class StockCountService {
     @Transactional
     public Detail start(Start body, CurrentUser user) {
         UUID tenant = writeTenant(user);
+        access.forUser(user).require(body.warehouseId());
         lockProduct(tenant, body.productId());
         if (jdbc.queryForList("select id from warehouses where ecosystem_id = ? and id = ?", UUID.class,
                 tenant, body.warehouseId()).isEmpty()) throw missing();
@@ -64,9 +67,12 @@ public class StockCountService {
     public PageResponse<PhysicalCount> list(int page, int size, CurrentUser user) {
         UUID tenant = readTenant(user);
         long skip = offset(page, size);
-        long total = jdbc.queryForObject("select count(*) from stock_counts where ecosystem_id = ?", Long.class, tenant);
-        var rows = jdbc.query(COUNTS + " order by c.started_at desc, c.id limit ? offset ?",
-                (rs, i) -> count(rs), tenant, size, skip);
+        String filter = " and (? or c.warehouse_id in (select warehouse_id from warehouse_assignments where ecosystem_id = c.ecosystem_id and user_id = ?))";
+        boolean wide = access.forUser(user).workspaceWide();
+        long total = jdbc.queryForObject("select count(*) from stock_counts c where c.ecosystem_id = ?" + filter,
+                Long.class, tenant, wide, user.getUserId());
+        var rows = jdbc.query(COUNTS + filter + " order by c.started_at desc, c.id limit ? offset ?",
+                (rs, i) -> count(rs), tenant, wide, user.getUserId(), size, skip);
         return new PageResponse<>(rows, page, size, total);
     }
 
@@ -74,6 +80,7 @@ public class StockCountService {
     public Detail get(UUID id, CurrentUser user) {
         UUID tenant = readTenant(user);
         PhysicalCount count = find(tenant, id);
+        access.forUser(user).require(count.warehouseId());
         if (count.finishedAt() != null) return completed(count);
         // Concurrent receipts can commit out of allocation order. Wait for earlier positions before
         // handing out a review cutoff, or a later finalize might miss an in-flight receipt.
@@ -88,6 +95,7 @@ public class StockCountService {
         UUID tenant = readTenant(user);
         long skip = offset(page, size);
         PhysicalCount count = find(tenant, id);
+        access.forUser(user).require(count.warehouseId());
         long end = count.reviewedCutoff() == null ? Long.MAX_VALUE : count.reviewedCutoff();
         String period = AT_LOCATION + " and m.ledger_position > ? and m.ledger_position <= ?";
         Object[] parameters = {tenant, count.productId(), count.warehouseId(), count.warehouseId(), count.baselineCutoff(), end};
@@ -108,8 +116,11 @@ public class StockCountService {
     @Transactional
     public Detail finish(UUID id, Finish body, CurrentUser user) {
         UUID tenant = writeTenant(user);
-        lockProduct(tenant, find(tenant, id).productId());
+        PhysicalCount opened = find(tenant, id);
+        access.forUser(user).require(opened.warehouseId());
+        lockProduct(tenant, opened.productId());
         PhysicalCount count = find(tenant, id);
+        access.forUser(user).require(count.warehouseId());
         String reason = body.reason().strip();
         if (count.finishedAt() != null) {
             if (Objects.equals(body.reviewedCutoff(), count.reviewedCutoff())
@@ -143,7 +154,7 @@ public class StockCountService {
                        expected_quantity = ?, counted_quantity = ?, reason = ?, adjustment_id = ?
                 where ecosystem_id = ? and id = ?
                 """, user.getUserId(), current.cutoff(), current.quantity(), counted, reason, movement, tenant, id);
-        audit.log(user.getUserId(), "STOCK_COUNT_FINALIZED", "stock_count", id, reason);
+        audit.logAt(user.getUserId(), "STOCK_COUNT_FINALIZED", "stock_count", id, reason, count.warehouseId());
         return completed(find(tenant, id));
     }
 

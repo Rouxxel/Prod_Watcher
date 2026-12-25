@@ -30,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class StockMovementService {
 
+    private final WarehouseAccess access;
     private final StockMovementRepository stockMovementRepository;
     private final ProductRepository productRepository;
     private final WarehouseRepository warehouseRepository;
@@ -40,6 +41,7 @@ public class StockMovementService {
     private final RedisCacheTtls cacheTtls;
 
     public StockMovementService(
+            WarehouseAccess access,
             StockMovementRepository stockMovementRepository,
             ProductRepository productRepository,
             WarehouseRepository warehouseRepository,
@@ -48,6 +50,7 @@ public class StockMovementService {
             AuditService auditService,
             RedisCacheService cacheService,
             RedisCacheTtls cacheTtls) {
+        this.access = access;
         this.stockMovementRepository = stockMovementRepository;
         this.productRepository = productRepository;
         this.warehouseRepository = warehouseRepository;
@@ -67,8 +70,11 @@ public class StockMovementService {
             Instant to,
             CurrentUser user) {
         UUID ecosystemId = TenantContext.requireEcosystemId(user);
+        var scope = access.forUser(user);
+        if (warehouseId != null) scope.require(warehouseId);
         return stockMovementRepository
-                .findWithFilters(ecosystemId, productId, warehouseId, type == null ? null : type.name(), from, to)
+                .findWithFilters(ecosystemId, productId, warehouseId, type == null ? null : type.name(), from, to,
+                        scope.workspaceWide(), scope.sites())
                 .stream()
                 .map(this::toResponse)
                 .toList();
@@ -76,7 +82,14 @@ public class StockMovementService {
 
     @Transactional(readOnly = true)
     public StockMovementResponse get(UUID id, CurrentUser user) {
-        String cacheKey = RedisCacheKeys.movement(id);
+        var scope = access.forUser(user);
+        if (!scope.workspaceWide()) {
+            var movement = toResponse(load(id, user));
+            if (!scope.allowsMovement(movement.fromWarehouseId(), movement.toWarehouseId()))
+                throw new ResourceNotFoundException("Stock movement not found");
+            return movement;
+        }
+        String cacheKey = RedisCacheKeys.movement(user.getEcosystemId(), id);
         return cacheService
                 .cacheGet(cacheKey, StockMovementResponse.class)
                 .orElseGet(() -> {
@@ -89,6 +102,9 @@ public class StockMovementService {
     @Transactional
     public StockMovementResponse create(StockMovementCreate dto, CurrentUser user) {
         UUID ecosystemId = TenantContext.requireEcosystemId(user);
+        var scope = access.forUser(user);
+        if (dto.fromWarehouseId() != null) scope.require(dto.fromWarehouseId());
+        if (dto.toWarehouseId() != null) scope.require(dto.toWarehouseId());
         Product product = productRepository
                 .findByIdAndEcosystem_Id(dto.productId(), ecosystemId)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found"));
@@ -165,14 +181,14 @@ public class StockMovementService {
                 normalizeRecipient(dto.type(), dto.recipient()),
                 dto.note()));
 
-        auditService.log(user.getUserId(), auditAction(dto.type()), "movement", movement.getId(), product.getSku());
+        auditService.logAt(user.getUserId(), auditAction(dto.type()), "movement", movement.getId(), product.getSku(), dto.fromWarehouseId(), dto.toWarehouseId());
         inventoryBalanceService.evictStockDisplayForMovement(
                 ecosystemId,
                 product.getId(),
                 fromWarehouse != null ? fromWarehouse.getId() : null,
                 toWarehouse != null ? toWarehouse.getId() : null);
         StockMovementResponse response = toResponse(movement);
-        cacheService.cacheSet(RedisCacheKeys.movement(movement.getId()), response, cacheTtls.movement());
+        cacheService.cacheSet(RedisCacheKeys.movement(ecosystemId, movement.getId()), response, cacheTtls.movement());
         return response;
     }
 

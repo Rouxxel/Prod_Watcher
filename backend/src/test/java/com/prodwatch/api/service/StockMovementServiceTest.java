@@ -60,7 +60,9 @@ class StockMovementServiceTest extends AbstractIntegrationTest {
     void setUp() {
         TestFixtures.seedUser(profileRepository, userRoleRepository, ecosystemRepository, TestFixtures.WORKER_ID, AppRole.warehouse_worker);
         warehouseA = TestFixtures.saveWarehouse(warehouseRepository, ecosystemRepository, "WH-A", "Zone A");
+        assignWarehouse(warehouseA.getId(), TestFixtures.WORKER_ID);
         warehouseB = TestFixtures.saveWarehouse(warehouseRepository, ecosystemRepository, "WH-B", "Zone B");
+        assignWarehouse(warehouseB.getId(), TestFixtures.WORKER_ID);
         product = productRepository.save(Product.create(
                 "Movement test",
                 "MOV-001",

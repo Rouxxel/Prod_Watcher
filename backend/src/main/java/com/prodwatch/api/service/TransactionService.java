@@ -42,6 +42,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class TransactionService {
 
+    private final WarehouseAccess access;
     private final TransactionRepository transactionRepository;
     private final ProductRepository productRepository;
     private final ProfileRepository profileRepository;
@@ -55,6 +56,7 @@ public class TransactionService {
     private final RedisCacheTtls cacheTtls;
 
     public TransactionService(
+            WarehouseAccess access,
             TransactionRepository transactionRepository,
             ProductRepository productRepository,
             ProfileRepository profileRepository,
@@ -66,6 +68,7 @@ public class TransactionService {
             RedisCacheService cacheService,
             RedisCacheTtls cacheTtls,
             @Value("${prodwatch.pos.warehouse-id:#{null}}") UUID posWarehouseId) {
+        this.access = access;
         this.transactionRepository = transactionRepository;
         this.productRepository = productRepository;
         this.profileRepository = profileRepository;
@@ -83,15 +86,23 @@ public class TransactionService {
     public List<TransactionResponse> list(
             UUID cashierId, TransactionStatus status, Instant from, Instant to, CurrentUser user) {
         UUID ecosystemId = TenantContext.requireEcosystemId(user);
+        var scope = access.forUser(user);
         return transactionRepository
                 .findWithFilters(ecosystemId, cashierId, status == null ? null : status.name(), from, to)
                 .stream()
+                .filter(tx -> visible(tx, scope))
                 .map(this::toResponse)
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public TransactionResponse get(UUID id, CurrentUser user) {
+        var scope = access.forUser(user);
+        if (!scope.workspaceWide()) {
+            Transaction tx = load(id, user);
+            if (!visible(tx, scope)) throw new ResourceNotFoundException("Transaction not found");
+            return toResponse(tx);
+        }
         String cacheKey = RedisCacheKeys.transaction(TenantContext.requireEcosystemId(user), id);
         return cacheService
                 .cacheGet(cacheKey, TransactionResponse.class)
@@ -114,7 +125,7 @@ public class TransactionService {
                 .orElseThrow(() -> new ResourceNotFoundException("Profile not found"));
         Warehouse posWarehouse = resolvePosWarehouse(ecosystemId);
 
-        List<ValidatedLine> lines = validateAndResolveLines(dto.items(), posWarehouse, ecosystemId);
+        List<ValidatedLine> lines = validateAndResolveLines(dto.items(), posWarehouse, ecosystemId, access.forUser(cashier));
 
         String currency = lines.get(0).product().getPriceCurrency();
         if (lines.stream().anyMatch(line -> !currency.equals(line.product().getPriceCurrency()))) {
@@ -160,12 +171,12 @@ public class TransactionService {
                     "POS sale " + transaction.getId()));
         }
 
-        auditService.log(
+        auditService.logAt(
                 cashier.getUserId(),
                 "TRANSACTION_COMPLETED",
                 "transaction",
                 transaction.getId(),
-                null);
+                null, lines.stream().map(line -> line.warehouse().getId()).distinct().toArray(UUID[]::new));
         for (ValidatedLine line : lines) {
             inventoryBalanceService.evictStockDisplay(
                     ecosystemId, line.product().getId(), line.warehouse().getId());
@@ -189,6 +200,7 @@ public class TransactionService {
             UUID id, CurrentUser user, TransactionStatus newStatus, String auditAction) {
         UUID ecosystemId = TenantContext.requireEcosystemId(user);
         Transaction transaction = load(id, user);
+        if (!visible(transaction, access.forUser(user))) throw new ResourceNotFoundException("Transaction not found");
         if (transaction.getStatus() != TransactionStatus.completed) {
             throw new BusinessRuleException("Only completed transactions can be reversed");
         }
@@ -222,7 +234,12 @@ public class TransactionService {
         }
 
         transaction.setStatus(newStatus);
-        auditService.log(user.getUserId(), auditAction, "transaction", transaction.getId(), null);
+        if (transaction.getItems().stream().anyMatch(item -> item.warehouseId() == null)) {
+            auditService.log(user.getUserId(), auditAction, "transaction", id, null);
+        } else {
+            auditService.logAt(user.getUserId(), auditAction, "transaction", id, null,
+                    transaction.getItems().stream().map(TransactionLineItem::warehouseId).distinct().toArray(UUID[]::new));
+        }
         cacheService.cacheDelete(RedisCacheKeys.transaction(ecosystemId, transaction.getId()));
         TransactionResponse response = toResponse(transaction);
         cacheService.cacheSet(RedisCacheKeys.transaction(ecosystemId, transaction.getId()), response, cacheTtls.transaction());
@@ -230,7 +247,7 @@ public class TransactionService {
     }
 
     private List<ValidatedLine> validateAndResolveLines(
-            List<CartItemDto> items, Warehouse posWarehouse, UUID ecosystemId) {
+            List<CartItemDto> items, Warehouse posWarehouse, UUID ecosystemId, WarehouseAccess.Scope scope) {
         List<ValidatedLine> lines = new ArrayList<>();
         Map<InventoryBalanceId, BigDecimal> requestedByStock = new HashMap<>();
         for (CartItemDto item : items) {
@@ -245,6 +262,7 @@ public class TransactionService {
             }
 
             Warehouse warehouse = resolveWarehouse(item, product, posWarehouse, ecosystemId);
+            scope.require(warehouse.getId());
             BigDecimal quantity = StockQuantity.validate(product, item.qty());
             InventoryBalanceId stock = new InventoryBalanceId(product.getId(), warehouse.getId());
             BigDecimal requested = requestedByStock.merge(stock, quantity, BigDecimal::add);
@@ -293,6 +311,11 @@ public class TransactionService {
         return transactionRepository
                 .findByIdAndEcosystem_Id(id, ecosystemId)
                 .orElseThrow(() -> new ResourceNotFoundException("Transaction not found"));
+    }
+
+    private static boolean visible(Transaction tx, WarehouseAccess.Scope scope) {
+        return scope.workspaceWide() || (!tx.getItems().isEmpty()
+                && tx.getItems().stream().allMatch(item -> scope.allows(item.warehouseId())));
     }
 
     private TransactionResponse toResponse(Transaction transaction) {

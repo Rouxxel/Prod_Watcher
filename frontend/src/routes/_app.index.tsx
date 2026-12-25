@@ -6,7 +6,7 @@ import { StatCard } from "@/components/common/StatCard";
 import { PageHeader } from "@/components/common/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { useProducts, useMovements, useTransactions } from "@/hooks/queries";
+import { useProducts, useMovements, useTransactions, useWarehouses } from "@/hooks/queries";
 import { addCurrencyTotal, formatCurrencyTotals } from "@/lib/currency-totals";
 import { businessDayKey, dateTime, historicalAmount } from "@/lib/format";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -29,14 +29,20 @@ function DashboardPage() {
   const { data: currencies } = useCurrencies();
   const minorUnits = new Map(currencies?.map(({ code, minorUnits }) => [code, minorUnits]));
   const products = useProducts();
+  const locations = useWarehouses();
   const movements = useMovements();
   const transactions = useTransactions();
 
   const totalProducts = products.data?.length ?? 0;
   const stockValue = new Map<string | null, number>();
-  for (const p of products.data ?? [])
-    addCurrencyTotal(stockValue, p.priceCurrency ?? "USD", p.price * p.stock);
-  const lowStock = products.data?.filter((p) => p.stock <= p.lowStockThreshold).length ?? 0;
+  let lowStock = 0;
+  for (const p of products.data ?? []) {
+    const onHand = p.stockByWarehouse
+      ? Object.values(p.stockByWarehouse).reduce((sum, qty) => sum + qty, 0)
+      : p.stock;
+    addCurrencyTotal(stockValue, p.priceCurrency ?? "USD", p.price * onHand);
+    if (locations.data?.length && onHand <= p.lowStockThreshold) lowStock++;
+  }
   const today = businessDayKey(new Date(), businessTimeZone);
   const salesToday = new Map<string | null, number>();
   for (const sale of transactions.data ?? []) {

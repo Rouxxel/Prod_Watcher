@@ -35,13 +35,16 @@ export interface Product {
   priceCurrency?: string;
   /** On-hand stock in the SKU's base unit. */
   stock: number;
-  warehouseId: string;
+  stockByWarehouse?: Record<string, number>;
+  warehouseId: string | null;
   lowStockThreshold: number;
   images: string[];
   units?: ProductUnits;
 }
 
-export type ProductInput = Omit<Product, "id">;
+export type ProductInput = Omit<Product, "id" | "warehouseId" | "stockByWarehouse"> & {
+  warehouseId: string;
+};
 
 export type StockMovementType = "IN" | "OUT" | "TRANSFER" | "ADJUSTMENT";
 

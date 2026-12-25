@@ -38,11 +38,13 @@ public class OpeningImportPreview {
     private static final int MAX_ROWS = 5000;
     private static final Pattern DECIMAL = Pattern.compile("[0-9]{1,10}(?:\\.[0-9]{1,3})?");
 
+    private final WarehouseAccess access;
     private final EntityManager entities;
     private final WarehouseRepository warehouses;
     private final ObjectMapper json;
 
-    public OpeningImportPreview(EntityManager entities, WarehouseRepository warehouses, ObjectMapper json) {
+    public OpeningImportPreview(WarehouseAccess access, EntityManager entities, WarehouseRepository warehouses, ObjectMapper json) {
+        this.access = access;
         this.entities = entities;
         this.warehouses = warehouses;
         this.json = json;
@@ -56,8 +58,9 @@ public class OpeningImportPreview {
         List<Source> source = parse(request.sheet(), columns, request.columns() != null);
         Catalog catalog = loadCatalog(source, tenant);
         Map<String, Warehouse> locations = new HashMap<>();
+        var scope = access.forUser(user);
         for (Warehouse warehouse : warehouses.findAllByEcosystem_Id(tenant)) {
-            locations.put(warehouse.getId().toString(), warehouse);
+            if (scope.allows(warehouse.getId())) locations.put(warehouse.getId().toString(), warehouse);
         }
         List<Row> rows = source.stream().map(line -> resolve(line, catalog, locations)).toList();
         String identity = fingerprint(tenant, request.sheet(), columns, rows);

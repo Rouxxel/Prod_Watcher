@@ -22,16 +22,19 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AuditQueryService {
 
+    private final WarehouseAccess access;
     private final AuditEntryRepository auditEntryRepository;
     private final AuditEntityLabelResolver entityLabelResolver;
     private final RedisCacheService cacheService;
     private final RedisCacheTtls cacheTtls;
 
     public AuditQueryService(
+            WarehouseAccess access,
             AuditEntryRepository auditEntryRepository,
             AuditEntityLabelResolver entityLabelResolver,
             RedisCacheService cacheService,
             RedisCacheTtls cacheTtls) {
+        this.access = access;
         this.auditEntryRepository = auditEntryRepository;
         this.entityLabelResolver = entityLabelResolver;
         this.cacheService = cacheService;
@@ -42,14 +45,20 @@ public class AuditQueryService {
     public List<AuditEntryResponse> list(
             String entity, UUID userId, Instant from, Instant to, CurrentUser user) {
         UUID ecosystemId = TenantContext.requireEcosystemId(user);
-        List<AuditEntry> entries = auditEntryRepository.findWithFilters(ecosystemId, entity, userId, from, to);
+        List<AuditEntry> entries = auditEntryRepository.findWithFilters(ecosystemId, entity, userId, from, to,
+                user.getUserId(), access.forUser(user).workspaceWide());
         Map<String, String> labels = entityLabelResolver.resolveLabels(entries);
         return entries.stream().map(entry -> toResponse(entry, labels)).toList();
     }
 
     @Transactional(readOnly = true)
     public AuditEntryResponse get(UUID id, CurrentUser user) {
-        String cacheKey = RedisCacheKeys.audit(id);
+        if (!access.forUser(user).workspaceWide()) {
+            if (!access.canReadAudit(user, id)) throw new ResourceNotFoundException("Audit entry not found");
+            AuditEntry entry = load(id, user);
+            return toResponse(entry, entityLabelResolver.resolveLabels(List.of(entry)));
+        }
+        String cacheKey = RedisCacheKeys.audit(user.getEcosystemId(), id);
         return cacheService
                 .cacheGet(cacheKey, AuditEntryResponse.class)
                 .orElseGet(() -> {
