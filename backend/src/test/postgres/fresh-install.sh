@@ -117,6 +117,10 @@ source ./posting.sh
 check_posting
 echo 'Atomic stock and checkout replay checks passed.'
 
+source ./shipments.sh
+check_shipments
+echo 'Shipment dispatch, partial receipt, resolution, scope and concurrent replay checks passed.'
+
 if [[ "${1:-}" == "--check-pool-recovery" ]]; then
     source ./pool-recovery.sh
     check_pool_recovery

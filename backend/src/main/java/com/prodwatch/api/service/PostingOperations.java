@@ -56,7 +56,7 @@ public class PostingOperations {
         }, () -> transactions.checkout(input, user));
     }
 
-    private <T> T execute(UUID key, String kind, Object input, CurrentUser user, Class<T> type,
+    <T> T execute(UUID key, String kind, Object input, CurrentUser user, Class<T> type,
             Consumer<T> authorizeReplay, Supplier<T> post) {
         if (key == null) return post.get();
         UUID tenant = TenantContext.requireEcosystemId(user);

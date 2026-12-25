@@ -31,6 +31,8 @@ bash src/test/postgres/fresh-install.sh --check-upgrade
 
 The first command migrates a fresh database. The second targets V26, inserts synthetic workspace data, then starts the current application and compares every legacy workspace field and the original migration history through V26. Both check regional defaults, the profile language column, monetary denominations, and the catalog unit defaults for whole-piece stock. The regional fixture also checks tenant-scoped barcode identities and conversion constraints. Both paths restart the application and compare Flyway history (including checksums) and all public table row counts. The measured-stock fixture posts a 0.750 kg checkout against 1.000 kg, checks the 0.250 kg remainder through PostgreSQL and the running API, and reads a legacy sale. SQL or API assertion failures return a failing exit status. The fixture supplies its own Auth schema and Storage tables, uses local test credentials and removes its containers and volumes on exit.
 
+Both migration paths exercise shipment dispatch and receipt through the packaged HTTP API. The fixture dispatches ten units, receives eight, retries the receipt, and resolves the remaining two by loss or later receipt. It checks the underlying on-hand balances, competing withdrawals, concurrent receipts and the effects of warehouse reassignment on reads, writes and replays. [Shipment fixture](../../backend/src/test/postgres/shipments.sh)
+
 For PostgreSQL connection recovery, run `bash src/test/postgres/fresh-install.sh --check-pool-recovery` after building the JAR. See the [operator guide](../../backend/README.md#closed-database-connections) for interpreting validation warnings.
 
 ### Synthetic regional shop verification

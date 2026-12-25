@@ -941,3 +941,20 @@ An active workspace administrator can read `GET /api/v1/users/{id}/warehouse-ass
 A workspace administrator can create locations and assign employees through Users & Roles. Each request uses the employee's current assigned locations. Newly provisioned and existing staff start with none. Employees can read shared SKU metadata. A product's `warehouseId` is null if its default is outside the caller's assignments. Query `/products?warehouseId=…` or the barcode endpoint with an assigned site for that location's exact stock. Product responses include `stockByWarehouse`, a map of recorded balances visible to the caller. Without a site parameter, `stock` sums assigned balances for employees; an administrator's unfiltered `stock` retains the product default-location balance.
 
 Requests for an unassigned warehouse or a site-bound record outside scope return 404. Counts and audit lists, their totals and direct lookups use the same scope. Opening-import previews report an unavailable location as unknown. Every imported site, sale line or transfer endpoint must be assigned to read the complete receipt or movement or to submit the operation. Legacy sales without identified sites and audit events without provable site attribution remain administrator-only. An administrator retains access to all workspace records. Raw Supabase product rows include a default-site identifier and are therefore visible to an authenticated client only when that site is permitted. Use the Spring product endpoints for the complete shared catalog.
+
+## Warehouse shipments
+
+Use `/api/v1/shipments` for goods that leave one warehouse before they arrive at another. Ordinary `TRANSFER` postings still update both locations immediately.
+
+| Method and path under /shipments | Input | Result |
+| --- | --- | --- |
+| GET /destinations | Required query parameter `fromWarehouseId` | Other warehouses in the workspace as `[{id,name}]`. The caller needs posting rights at the source. |
+| POST / | `{productId,fromWarehouseId,toWarehouseId,qty,reason?}` | Dispatch and subtract from source on hand. |
+| POST /{id}/receipts | `{qty,reason?}` | Receive at destination and increase its on-hand balance. A subsequent resolution requires a reason. |
+| POST /{id}/losses | `{qty,reason}` | Record loss at destination and reduce transit with no on-hand posting. |
+| GET / | Optional query parameter `warehouseId` | Array of newest-first summaries for shipments touching an authorized warehouse. An explicit filter requires permission at that site. |
+| GET /{id} | | Current summary and complete shipment history for either participating site. |
+
+Administrators, warehouse managers, warehouse workers and inspectors can read scoped shipment history. Administrators, managers and workers can post shipments. Every write requires a UUID `Idempotency-Key` and returns HTTP 201 with `{shipment,events}`. Retry the same payload with the original key to obtain the original result, including after a later resolution. GET the detail for current progress. Changed requests or actors sharing a key return 409. Current assignment at the actual posting site is required on each write and replay. Quantities use the SKU's base unit and precision. Reasons accept up to 240 characters. Attempting to resolve more than the outstanding amount returns 422 with `SHIPMENT_QUANTITY_EXCEEDED`. Missing reasons on losses and follow-up receipts return 422 with `SHIPMENT_REASON_REQUIRED`.
+
+Each summary contains `id, productId, productName, fromWarehouseId, fromWarehouseName, toWarehouseId, toWarehouseName, dispatchedQty, receivedQty, lostQty, inTransitQty, dispatchedAt`. Transit equals dispatched minus received minus lost. Each chronological event contains `id, type, qty, reason, actorId, createdAt, movementId`. Event types are `DISPATCH`, `RECEIPT` and `LOSS`. Dispatch and receipt reference the actual ledger postings. Loss carries a null movement ID.

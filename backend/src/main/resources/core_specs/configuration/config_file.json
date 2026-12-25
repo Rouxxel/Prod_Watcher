@@ -69,6 +69,14 @@
             "endpoint_route": "/stock-movements"
         },
 
+        "shipments_endpoint": {
+            "request_limit": 40,
+            "unit_of_time_for_limit": "m",
+            "endpoint_prefix": "/api/v1",
+            "endpoint_tag": "shipments",
+            "endpoint_route": "/shipments"
+        },
+
         "audit_endpoint": {
             "request_limit": 30,
             "unit_of_time_for_limit": "m",
