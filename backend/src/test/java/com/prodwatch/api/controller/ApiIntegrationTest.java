@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -36,6 +37,8 @@ import com.prodwatch.api.support.TestFixtures;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -343,6 +346,37 @@ class ApiIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.taxRate").value(0.10))
                 .andExpect(jsonPath("$.taxLabel").value("GST"));
+    }
+
+    @Test
+    void regionalSettingsAcceptAnIndependentBaseCurrency() throws Exception {
+        mockMvc.perform(patch("/api/v1/settings")
+                        .header("Authorization", TestFixtures.bearerHeader(TestFixtures.ADMIN_ID))
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"businessCountry":"VE","baseCurrency":"USD",
+                                 "businessTimeZone":"America/Caracas","salesEnabled":false}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.salesEnabled").value(false));
+        mockMvc.perform(get("/api/v1/settings")
+                        .header("Authorization", TestFixtures.bearerHeader(TestFixtures.CASHIER_ID)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.businessCountry").value("VE"))
+                .andExpect(jsonPath("$.baseCurrency").value("USD"))
+                .andExpect(jsonPath("$.businessTimeZone").value("America/Caracas"))
+                .andExpect(jsonPath("$.salesEnabled").value(false));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"businessCountry,XX", "baseCurrency,ZZZ", "businessTimeZone,Europe/Nowhere",
+            "businessTimeZone,+02:00"})
+    void settingsPatchRejectsInvalidRegion(String field, String value) throws Exception {
+        mockMvc.perform(patch("/api/v1/settings")
+                        .header("Authorization", TestFixtures.bearerHeader(TestFixtures.ADMIN_ID))
+                        .contentType(APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(Map.of(field, value))))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
