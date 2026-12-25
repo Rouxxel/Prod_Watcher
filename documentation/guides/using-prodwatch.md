@@ -61,3 +61,9 @@ If a connection drops, choose **Check last import receipt** in the same browser 
 ### Physical count history
 
 In **Stock movements → Physical counts** (**Movimientos de inventario → Conteos físicos**), start a count for the product and warehouse before counting the shelf. Open **Count history** (**Historial de conteos**) to resume a count or see who recorded a correction and when. Review intervening movements and recount if someone received, moved, or sold stock during the count. Submit the observed base quantity and reason with the reviewed cutoff. For example, recording 47 pieces against an expected 48 adds one deducted piece to movement history. The count records the reason, employee and time. Retry the same finalization if its response is lost. [Physical count endpoints](../../backend/API.md#physical-inventory-counts)
+
+### Assign an employee to warehouses
+
+Open **Users & Roles**, find the employee, and choose **Assigned locations** (**Usuarios y roles → Ubicaciones asignadas** in Spanish). Select one or more warehouses and save. Clear all checkboxes to remove the assignments. If another administrator edits the selection first, reload and review it before saving.
+
+Administrators manage the whole workspace. Existing employees and new hires start with an empty selection. This release saves assignments in preparation for warehouse access enforcement. Assign sites before enforcement goes live so staff can continue working at the intended locations.

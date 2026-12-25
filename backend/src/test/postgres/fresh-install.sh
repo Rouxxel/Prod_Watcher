@@ -109,6 +109,10 @@ source ./physical-count.sh
 check_physical_count
 echo 'Physical count cutoff, reconciliation, duplicate finalization and tenant checks passed.'
 
+source ./warehouse-assignments.sh
+check_warehouse_assignments
+echo 'Employee warehouse assignment checks passed.'
+
 if [[ "${1:-}" == "--check-pool-recovery" ]]; then
     source ./pool-recovery.sh
     check_pool_recovery
