@@ -551,6 +551,148 @@ test("sells measured quantities and edits a Spanish decimal in the cart", async 
   expect(scans).toEqual([{ code: "000750", location: warehouse.id }]);
 });
 
+for (const lang of ["es", "en"] as const) {
+  test(
+    "reviews intervening movements and finalizes a physical count in " + lang,
+    async ({ page }) => {
+      const es = lang === "es";
+      await mockWorkspace(page, "inventory", "admin", [warehouse], {
+        businessMode: "single",
+        salesEnabled: false,
+      });
+      const started = {
+        id: "count-1",
+        productId: "product-1",
+        sku: "CAFE-1",
+        productName: "Café",
+        baseUnit: "KG",
+        quantityPrecision: 3,
+        warehouseName: warehouse.name,
+        startedBy: operator.id,
+        startedByName: operator.name,
+        startedAt: timestamp,
+        baselineQuantity: 1,
+        baselineCutoff: 10,
+        finishedBy: null,
+        finishedAt: null,
+        expectedQuantity: null,
+        countedQuantity: null,
+        reason: null,
+        adjustmentId: null,
+      };
+      const completed = {
+        ...started,
+        finishedBy: operator.id,
+        finishedByName: operator.name,
+        finishedAt: timestamp,
+        expectedQuantity: 1.5,
+        countedQuantity: 1.25,
+        reason: "Damaged bag",
+        adjustmentId: "move-17",
+      };
+      let created = false,
+        stale = false,
+        done = false;
+      await page.route(/\/api\/v1\/stock-counts(?:[/?].*)?$/, async (route) => {
+        const req = route.request(),
+          path = new URL(req.url()).pathname;
+        const detail = () => ({
+          count: done ? completed : started,
+          review: { quantity: stale ? 1.5 : 1, cutoff: stale ? 11 : 10 },
+        });
+        if (path.endsWith("/movements"))
+          return route.fulfill({
+            json: {
+              content: [
+                {
+                  movementId: "receipt",
+                  userName: "José",
+                  type: "IN",
+                  change: 0.5,
+                  createdAt: timestamp,
+                },
+              ],
+              size: 25,
+              total: 1,
+            },
+          });
+        if (path.endsWith("/finalize")) {
+          if (!stale) {
+            stale = true;
+            return route.fulfill({
+              status: 409,
+              json: { code: "STALE_STOCK_COUNT", message: "Review changed" },
+            });
+          }
+          expect(req.postDataJSON()).toEqual({
+            reviewedCutoff: 11,
+            countedQuantity: 1.25,
+            reason: "Damaged bag",
+          });
+          done = true;
+          return route.fulfill({ json: detail() });
+        }
+        if (path.endsWith("/count-1")) return route.fulfill({ json: detail() });
+        if (req.method() === "POST") {
+          expect(req.postDataJSON()).toEqual({ productId: "product-1", warehouseId: warehouse.id });
+          created = true;
+          return route.fulfill({ json: detail() });
+        }
+        return route.fulfill({
+          json: {
+            content: created ? [done ? completed : started] : [],
+            size: 25,
+            total: created ? 1 : 0,
+          },
+        });
+      });
+      await page.goto("/stock-movements");
+      const language = page.getByRole("combobox", { name: "Idioma", exact: true });
+      await expect(language).toHaveValue("es");
+      if (!es) await language.selectOption("en");
+      await page.getByRole("button", { name: es ? "Conteos físicos" : "Physical counts" }).click();
+      const dialog = page.getByRole("dialog");
+      await dialog
+        .getByRole("combobox", { name: es ? "Producto" : "Product", exact: true })
+        .selectOption("product-1");
+      await dialog
+        .getByRole("combobox", { name: es ? "Sede" : "Location", exact: true })
+        .selectOption(warehouse.id);
+      await dialog.getByRole("button", { name: es ? "Iniciar conteo" : "Start count" }).click();
+      const observed = dialog.getByLabel(es ? "Cantidad observada" : "Observed quantity", {
+        exact: false,
+      });
+      const finish = dialog.getByRole("button", {
+        name: es ? "Finalizar conteo" : "Finalize count",
+      });
+      await observed.fill("0");
+      await dialog.getByLabel(es ? "Motivo" : "Reason", { exact: true }).fill("Damaged bag");
+      await finish.click();
+      await dialog
+        .getByRole("button", { name: es ? "Actualizar conteo" : "Refresh count" })
+        .click();
+      await expect(observed).toHaveValue("");
+      await expect(dialog.getByText(/José/)).toBeVisible();
+      await observed.fill(es ? "1,250" : "1.250");
+      await dialog.getByLabel(es ? "Motivo" : "Reason", { exact: true }).fill("Damaged bag");
+      await expect(finish).toBeDisabled();
+      await dialog.getByRole("checkbox").check();
+      await finish.click();
+      await expect(
+        dialog.getByText(es ? "Diferencia: -0,25 kg" : "Variance: -0.25 kg"),
+      ).toBeVisible();
+      await dialog
+        .getByRole("button", { name: es ? "Historial de conteos" : "Count history" })
+        .click();
+      await dialog.getByRole("button", { name: /Café/ }).click();
+      await expect(dialog.getByText(/move-17/)).toBeVisible();
+      await expect(
+        dialog.getByText(es ? /Registrado por Ana Prueba/ : /Recorded by Ana Prueba/),
+      ).toBeVisible();
+    },
+  );
+}
+
 for (const language of ["en", "es"] as const) {
   test(
     "imports opening stock in " + language + " with sales disabled and recovers a lost response",

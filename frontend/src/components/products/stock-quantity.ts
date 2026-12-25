@@ -9,7 +9,13 @@ export function formatQuantity(value: number, language: string) {
   );
 }
 
-export function baseQuantity(raw: string, units: ProductUnits, pack: Pack, language: string) {
+export function baseQuantity(
+  raw: string,
+  units: ProductUnits,
+  pack: Pack,
+  language: string,
+  allowZero = false,
+) {
   const decimal = language.startsWith("es") ? "," : ".";
   const parts = raw.trim().split(decimal);
   const fraction = parts[1] ?? "";
@@ -23,5 +29,7 @@ export function baseQuantity(raw: string, units: ProductUnits, pack: Pack, langu
   const thousandths = Number(parts[0]) * 1000 + Number(fraction.padEnd(3, "0"));
   const scaled =
     pack === "CASE" ? Number(parts[0]) * Math.round((units.unitsPerCase ?? 0) * 1000) : thousandths;
-  return scaled > 0 && scaled < 10_000_000_000_000 ? scaled / 1000 : null;
+  return (allowZero ? scaled >= 0 : scaled > 0) && scaled < 10_000_000_000_000
+    ? scaled / 1000
+    : null;
 }
