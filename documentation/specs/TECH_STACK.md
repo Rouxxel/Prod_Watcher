@@ -33,6 +33,19 @@ The first command migrates a fresh database. The second targets V26, inserts syn
 
 For PostgreSQL connection recovery, run `bash src/test/postgres/fresh-install.sh --check-pool-recovery` after building the JAR. See the [operator guide](../../backend/README.md#closed-database-connections) for interpreting validation warnings.
 
+### Synthetic regional shop verification
+
+Use these fixtures to reproduce the Berlin and Caracas shop examples on disposable test data.
+
+| Shop | Current stock movement example | Proposed sales reference |
+| --- | --- | --- |
+| Berlin Fixture Shop | Receive 48 pieces, observe 47 in a sample count, record a decrease of one and reconcile to 47. | EUR 11.90 gross at 19% and EUR 10.70 gross at 7% yield EUR 22.60 gross and EUR 2.60 tax. |
+| Tienda de prueba Caracas | Receive 10 pieces, observe 11 in a sample count, record an increase of one and reconcile to 11. | A USD 10 sale paid with USD 4 and VES 350 at a synthetic rate of 50 VES/USD returns VES 50 change. Net tender totals are USD 4 and VES 300. |
+
+The PostgreSQL fixture runs on both the fresh and upgrade paths and rolls back its shop rows. It posts whole-piece entries in the existing inventory ledger and checks the resulting balance. The sample count supplies the observed quantity for a manual adjustment. The mixed-tax and split-payment examples are reference calculations for proposed checkout behavior. [PostgreSQL fixtures](../../backend/src/test/postgres/)
+
+To run the regional browser checks from `frontend/`, use `npm run test:browser -- workspace.spec.ts -g "synthetic regional shops"`. The simulated API supplies completed sale totals to the real dashboard. Playwright creates a named first location in each workspace and verifies that the daily total changes at Berlin midnight after the spring clock change and at Caracas midnight. The browser is set to Honolulu and tests the same daily totals in Spanish and English. [Browser scenarios](../../frontend/tests/browser/workspace.spec.ts)
+
 ## 3. Local and hosted operation
 
 1. Copy each component's `.env.example` to its local `.env`. Configure the API's database connection and Supabase Auth using a development project. Configure the frontend's `VITE_API_BASE_URL` with the API prefix (locally `http://localhost:8080/api/v1`). Browser-side Supabase configuration is used for optional product image uploads. [Backend quick start](../../backend/README.md#quick-start-local--supabase) · [Frontend setup](../../frontend/README.md#running-locally)
