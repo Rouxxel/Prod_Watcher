@@ -1,0 +1,6 @@
+# Only the historical startup uses this override. Current JPA entities require V28.
+services:
+  api:
+    environment:
+      SPRING_FLYWAY_TARGET: "26"
+      SPRING_JPA_HIBERNATE_DDL_AUTO: none
