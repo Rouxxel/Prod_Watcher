@@ -15,6 +15,14 @@ This expansion builds on the [original product brief](../../docs/PRD.md). A shop
 | Cashier | Quote and settle a sale using the correct product taxes, currency, rounding, payment methods and change. Reproduce the amounts later. |
 | Merchant issuing receipts | Use an existing till integration or a validated local issuance path. Link reprints and corrections to the original sale. |
 
+### Interface language
+
+A shop employee must be able to use the entire web app in English or Spanish. A first-time visitor using a Venezuelan Spanish browser sees Spanish on arrival. Visitors can choose English or Español before signing in, and each employee can change their own language later without losing an unfinished form or cart. The choice persists on reload.
+
+This requirement covers every role and every current and future screen. It includes sign-up, email confirmation, mode selection, dashboard, products, warehouses, stock movements, staff, audit history, settings, cashier, cart, transaction history and receipts. Navigation, dialogs, filters, table headings, tooltips, accessible names, validation messages, notifications, empty states and recovery pages must use the selected language. Merchant-entered product names, SKUs and identifiers retain their original values. Changing language preserves the transaction currency, amounts and business time zone.
+
+Verify the rendered interface in both languages for every route and its relevant states. A Venezuelan employee must be able to sign in, receive stock, find a product, make a sale, print a receipt and find that transaction again entirely in Spanish. An English fallback for a missing Spanish message on any supported screen fails the coverage check.
+
 ## 3. Explicit Non-Goals (Out of Scope)
 
 General-ledger accounting, payroll, payment processing/acquiring, intercompany accounting and cross-border tax consolidation are outside this expansion. The product covers recording payments and reconciling stock and sales. A business operating legal entities in both countries needs a separate decision on entity boundaries before consolidated financial reporting.
