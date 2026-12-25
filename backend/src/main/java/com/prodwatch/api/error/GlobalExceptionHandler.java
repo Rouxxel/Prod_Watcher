@@ -53,7 +53,7 @@ public class GlobalExceptionHandler {
         if (status == null) {
             status = HttpStatus.BAD_REQUEST;
         }
-        return build(status, ex.getMessage());
+        return build(status, ex.getMessage(), "VALIDATION_FAILED", null);
     }
 
     @ExceptionHandler(ResourceNotFoundException.class)
@@ -67,7 +67,18 @@ public class GlobalExceptionHandler {
                 .map(fe -> fe.getField() + ": " + fe.getDefaultMessage())
                 .reduce((a, b) -> a + "; " + b)
                 .orElse("Validation failed");
-        return build(HttpStatus.BAD_REQUEST, detail);
+        String code = ex.getBindingResult().getFieldErrors().stream()
+                .map(field -> field.getField())
+                .map(path -> path.substring(path.lastIndexOf('.') + 1))
+                .map(field -> switch (field) {
+                    case "email", "contactEmail" -> "INVALID_EMAIL";
+                    case "sku" -> "INVALID_SKU";
+                    case "qty" -> "INVALID_QUANTITY";
+                    default -> "VALIDATION_FAILED";
+                })
+                .filter(value -> !value.equals("VALIDATION_FAILED"))
+                .findFirst().orElse("VALIDATION_FAILED");
+        return build(HttpStatus.BAD_REQUEST, detail, code, null);
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
@@ -92,7 +103,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(InsufficientStockException.class)
     public ResponseEntity<ErrorResponse> handleInsufficientStock(InsufficientStockException ex) {
-        return build(HttpStatus.CONFLICT, ex.getMessage());
+        return build(HttpStatus.CONFLICT, ex.getMessage(), "INSUFFICIENT_STOCK", ex.quantities());
     }
 
     @ExceptionHandler(Exception.class)
@@ -130,12 +141,17 @@ public class GlobalExceptionHandler {
     }
 
     private ResponseEntity<ErrorResponse> build(HttpStatus status, String detail) {
+        return build(status, detail, null, null);
+    }
+
+    private ResponseEntity<ErrorResponse> build(HttpStatus status, String detail, String code,
+            ErrorResponse.StockParameters params) {
         if (status.is5xxServerError()) {
             CustomLogger.error(status.value() + " " + status.getReasonPhrase() + ": " + detail);
         } else {
             CustomLogger.warning(status.value() + " " + status.getReasonPhrase() + ": " + detail);
         }
-        ErrorResponse body = new ErrorResponse(status.value(), status.getReasonPhrase(), detail);
+        ErrorResponse body = new ErrorResponse(status.value(), status.getReasonPhrase(), detail, code, params);
         return ResponseEntity.status(status).body(body);
     }
 }

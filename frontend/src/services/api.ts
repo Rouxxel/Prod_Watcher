@@ -1,11 +1,19 @@
 import { clearAccessToken, getAccessToken } from "@/lib/auth-token";
 import { captureApiError } from "@/lib/error-capture";
 
+type StockParameters = { requested: number; available: number };
+
 export class ApiError extends Error {
   readonly status: number;
   readonly error: string;
 
-  constructor(status: number, error: string, detail: string) {
+  constructor(
+    status: number,
+    error: string,
+    detail: string,
+    readonly code?: string,
+    readonly params?: StockParameters,
+  ) {
     super(detail);
     this.name = "ApiError";
     this.status = status;
@@ -35,12 +43,29 @@ function buildUrl(path: string): string {
   return `${getBaseUrl()}${normalized}`;
 }
 
-async function parseErrorBody(res: Response): Promise<{ error: string; detail: string }> {
+function isQuantity(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+async function parseErrorBody(res: Response): Promise<{
+  error: string;
+  detail: string;
+  code?: string;
+  params?: StockParameters;
+}> {
   try {
-    const data = (await res.json()) as { error?: string; detail?: string };
+    const data = await res.json();
+    const params = data?.params;
     return {
-      error: data.error ?? res.statusText,
-      detail: data.detail ?? res.statusText,
+      error: typeof data?.error === "string" ? data.error : res.statusText,
+      detail: typeof data?.detail === "string" ? data.detail : res.statusText,
+      code: typeof data?.code === "string" ? data.code : undefined,
+      params:
+        data?.code === "INSUFFICIENT_STOCK" &&
+        isQuantity(params?.requested) &&
+        isQuantity(params?.available)
+          ? { requested: params.requested, available: params.available }
+          : undefined,
     };
   } catch {
     return { error: res.statusText, detail: res.statusText };
@@ -96,8 +121,8 @@ async function request<T>(
   }
 
   if (!res.ok) {
-    const { error, detail } = await parseErrorBody(res);
-    const apiError = new ApiError(res.status, error, detail);
+    const { error, detail, code, params } = await parseErrorBody(res);
+    const apiError = new ApiError(res.status, error, detail, code, params);
     captureApiError(apiError, errorContext);
     throw apiError;
   }

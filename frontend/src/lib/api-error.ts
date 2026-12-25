@@ -1,7 +1,20 @@
-import { uiMessage as t, browserLanguage } from "@/lib/i18n/language";
+import { uiMessage as t } from "@/lib/i18n/language";
 import { captureApiError, type ApiErrorContext } from "@/lib/error-capture";
 import { notify, validation } from "@/lib/notify";
 import { isApiError } from "@/services/api";
+
+export function validationMessageKey(code?: string) {
+  switch (code) {
+    case "INVALID_EMAIL":
+      return "common.emailHelp";
+    case "INVALID_QUANTITY":
+      return "common.quantityHelp";
+    case "INVALID_SKU":
+      return "common.checkSku";
+    case "VALIDATION_FAILED":
+      return "common.invalid";
+  }
+}
 
 export function toastApiError(
   err: unknown,
@@ -24,10 +37,10 @@ export function toastApiError(
       validation.unauthorized();
       return;
     }
-    if (err.status === 409) {
+    if (err.status === 409 && err.code === "INSUFFICIENT_STOCK") {
       notify.error(
         t("common.stock"),
-        browserLanguage() === "es" ? t("common.conflictHelp") : err.message,
+        err.params ? t("common.stockShortfall", err.params) : t("common.conflictHelp"),
       );
       return;
     }
@@ -39,19 +52,12 @@ export function toastApiError(
       validation.networkError();
       return;
     }
-    notify.error(
-      fallback,
-      browserLanguage() === "es"
-        ? t(err.status === 400 || err.status === 422 ? "common.invalid" : "common.failed")
-        : err.message,
-    );
+    const key =
+      validationMessageKey(err.code) ??
+      (err.status === 400 || err.status === 422 ? "common.invalid" : "common.failed");
+    notify.error(fallback, t(key));
     return;
   }
 
-  if (err instanceof Error && err.message) {
-    notify.error(fallback, browserLanguage() === "es" ? t("common.failed") : err.message);
-    return;
-  }
-
-  notify.error(fallback);
+  notify.error(fallback, t("common.failed"));
 }

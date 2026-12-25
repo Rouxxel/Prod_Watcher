@@ -1,3 +1,5 @@
+import type { MessageKey } from "@/lib/i18n/catalog";
+import { validationMessageKey } from "@/lib/api-error";
 import { useI18n } from "@/hooks/use-i18n";
 import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
@@ -22,17 +24,7 @@ function SignupPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [error, setError] = useState<
-    | "shop.invalidEmail"
-    | "shop.requiredSignup"
-    | "shop.passwordMismatch"
-    | "shop.shortPassword"
-    | "shop.emailInUse"
-    | "shop.signupFailed"
-    | "shop.authThrottled"
-    | "shop.authUnavailable"
-    | null
-  >(null);
+  const [error, setError] = useState<MessageKey | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [registered, setRegistered] = useState(false);
 
@@ -89,7 +81,7 @@ function SignupPage() {
       } else if (isApiError(err) && err.status === 409) {
         setError("shop.emailInUse");
       } else {
-        setError("shop.signupFailed");
+        setError((isApiError(err) && validationMessageKey(err.code)) || "shop.signupFailed");
       }
     } finally {
       setSubmitting(false);
@@ -162,7 +154,7 @@ function SignupPage() {
                 <PasswordInput
                   id="password"
                   autoComplete="new-password"
-                  placeholder="••••••••"
+                  placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
@@ -173,7 +165,7 @@ function SignupPage() {
                 <PasswordInput
                   id="confirm-password"
                   autoComplete="new-password"
-                  placeholder="••••••••"
+                  placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   required

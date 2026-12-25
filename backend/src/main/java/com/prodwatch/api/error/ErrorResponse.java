@@ -16,5 +16,15 @@
  */
 package com.prodwatch.api.error;
 
-public record ErrorResponse(int status, String error, String detail) {
+import com.fasterxml.jackson.annotation.JsonInclude;
+
+public record ErrorResponse(int status, String error, String detail,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String code,
+        @JsonInclude(JsonInclude.Include.NON_NULL) StockParameters params) {
+
+    public record StockParameters(int requested, int available) {}
+
+    public ErrorResponse(int status, String error, String detail) {
+        this(status, error, detail, null, null);
+    }
 }

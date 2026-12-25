@@ -2,6 +2,8 @@ package com.prodwatch.api.error;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.prodwatch.api.support.AbstractIntegrationTest;
 import com.prodwatch.api.util.Validators;
 
@@ -24,11 +26,30 @@ class GlobalExceptionHandlerTest extends AbstractIntegrationTest {
     @Test
     void insufficientStockReturns409() {
         ResponseEntity<ErrorResponse> response =
-                handler.handleInsufficientStock(new InsufficientStockException("need 5, have 2"));
+                handler.handleInsufficientStock(new InsufficientStockException(5, 2));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(response.getBody().status()).isEqualTo(409);
-        assertThat(response.getBody().detail()).contains("need 5");
+        assertThat(response.getBody().detail()).isEqualTo("Insufficient stock: need 5, have 2");
+        assertThat(response.getBody().code()).isEqualTo("INSUFFICIENT_STOCK");
+        assertThat(response.getBody().params()).isEqualTo(new ErrorResponse.StockParameters(5, 2));
+    }
+
+    @Test
+    void errorEnvelopeRetainsLegacyShapeAndExposesOnlyTypedStockParameters() {
+        ObjectMapper mapper = new ObjectMapper();
+        JsonNode legacy = mapper.valueToTree(new ErrorResponse(403, "Forbidden", "Denied"));
+        assertThat(legacy.size()).isEqualTo(3);
+        assertThat(legacy.path("status").asInt()).isEqualTo(403);
+        assertThat(legacy.path("error").asText()).isEqualTo("Forbidden");
+        assertThat(legacy.path("detail").asText()).isEqualTo("Denied");
+
+        JsonNode stock = mapper.valueToTree(handler.handleInsufficientStock(
+                new InsufficientStockException(4, 0)).getBody());
+        assertThat(stock.path("code").asText()).isEqualTo("INSUFFICIENT_STOCK");
+        assertThat(stock.path("params").size()).isEqualTo(2);
+        assertThat(stock.at("/params/requested").intValue()).isEqualTo(4);
+        assertThat(stock.at("/params/available").isInt()).isTrue();
     }
 
     @Test
@@ -70,7 +91,7 @@ class GlobalExceptionHandlerTest extends AbstractIntegrationTest {
     @Test
     void beanValidationReturns400WithFieldDetails() throws NoSuchMethodException {
         BeanPropertyBindingResult binding = new BeanPropertyBindingResult(new Object(), "target");
-        binding.addError(new FieldError("target", "sku", "must not be blank"));
+        binding.addError(new FieldError("target", "items[0].sku", "must not be blank"));
         MethodParameter parameter = new MethodParameter(getClass().getDeclaredMethod("dummy", String.class), 0);
         MethodArgumentNotValidException ex = new MethodArgumentNotValidException(parameter, binding);
 
@@ -78,12 +99,15 @@ class GlobalExceptionHandlerTest extends AbstractIntegrationTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(response.getBody().detail()).contains("sku");
+        assertThat(response.getBody().code()).isEqualTo("INVALID_SKU");
+        assertThat(response.getBody().params()).isNull();
     }
 
     @Test
     void validatorExceptionReturns400() {
         ResponseEntity<ErrorResponse> response =
                 handler.handleValidation(new Validators.ValidationException(400, "Bad input"));
+        assertThat(response.getBody().code()).isEqualTo("VALIDATION_FAILED");
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }

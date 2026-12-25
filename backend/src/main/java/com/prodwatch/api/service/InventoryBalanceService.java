@@ -67,8 +67,7 @@ public class InventoryBalanceService {
     public void assertSufficientStock(UUID productId, UUID warehouseId, int qty) {
         int available = getStockForCheckout(productId, warehouseId);
         if (available < qty) {
-            throw new InsufficientStockException(
-                    "Insufficient stock: need " + qty + ", have " + available);
+            throw new InsufficientStockException(qty, available);
         }
     }
 
