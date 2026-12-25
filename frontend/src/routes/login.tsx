@@ -1,3 +1,5 @@
+import type { MessageKey } from "@/lib/i18n/catalog";
+import { validationMessageKey } from "@/lib/api-error";
 import { useI18n } from "@/hooks/use-i18n";
 import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { createFileRoute, Link, useNavigate, Navigate } from "@tanstack/react-router";
@@ -29,15 +31,7 @@ function LoginPage() {
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<
-    | "shop.requiredLogin"
-    | "shop.invalidEmail"
-    | "shop.loginError"
-    | "shop.authUnavailable"
-    | "shop.authDenied"
-    | "shop.authThrottled"
-    | null
-  >(null);
+  const [error, setError] = useState<MessageKey | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [backendUnreachable, setBackendUnreachable] = useState(false);
   const [rechecking, setRechecking] = useState(false);
@@ -91,7 +85,7 @@ function LoginPage() {
       } else if (result.status === 403) {
         setError("shop.authDenied");
       } else {
-        setError("shop.loginError");
+        setError(validationMessageKey(result.code) ?? "shop.loginError");
       }
       return;
     }
@@ -153,7 +147,7 @@ function LoginPage() {
             <PasswordInput
               id="password"
               autoComplete="current-password"
-              placeholder="••••••••"
+              placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required

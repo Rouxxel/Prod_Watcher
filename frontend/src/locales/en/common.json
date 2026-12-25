@@ -29,6 +29,8 @@
   "common.quantity": "Invalid quantity",
   "common.quantityHelp": "Quantity must be greater than zero.",
   "common.stock": "Not enough stock",
+  "common.stockShortfall": "Requested {requested}, available {available}. Reduce the quantity or refresh stock.",
+  "common.checkSku": "Check the SKU and try again.",
   "common.stockHelp": "Available units: {available}.",
   "common.price": "Invalid price",
   "common.priceHelp": "Price must be a positive number.",

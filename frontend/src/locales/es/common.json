@@ -29,6 +29,8 @@
   "common.quantity": "Cantidad no válida",
   "common.quantityHelp": "La cantidad debe ser mayor que cero.",
   "common.stock": "Existencias insuficientes",
+  "common.stockShortfall": "Cantidad solicitada: {requested}. Disponible: {available}. Reduce la cantidad o actualiza las existencias.",
+  "common.checkSku": "Revisa el SKU e inténtalo de nuevo.",
   "common.stockHelp": "Unidades disponibles: {available}.",
   "common.price": "Precio no válido",
   "common.priceHelp": "El precio debe ser mayor que cero.",
