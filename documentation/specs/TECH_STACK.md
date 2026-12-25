@@ -22,7 +22,16 @@ Run each command in the indicated component directory. For PowerShell, replace `
 
 After `npm ci` in `frontend/`, install the matching browser once with `npx --no-install playwright install chromium` (Linux CI also installs OS dependencies with `--with-deps`). Browser tests launch their own server. They exercise selected interface flows. Catalog checks validate translation data, including matching keys and placeholders. See the [catalog tests](../../frontend/tests/catalog/) and [browser tests](../../frontend/tests/browser/) for the cases exercised.
 
-For a PostgreSQL migration smoke check, build the backend JAR in `backend/` and run `bash src/test/postgres/fresh-install.sh`. For PostgreSQL connection recovery, build the backend JAR and run `bash src/test/postgres/fresh-install.sh --check-pool-recovery` in `backend/`. Docker Compose provisions the database and API for this check. See the [operator guide](../../backend/README.md#closed-database-connections) for interpreting validation warnings.
+The backend workflow's `postgres-migrations` job runs two independent Docker Compose projects using Supabase PostgreSQL 17 and the packaged application's Flyway startup path. To reproduce the job, build the backend JAR, then run these commands in `backend/` with Bash and Docker Compose v2.
+
+```bash
+bash src/test/postgres/fresh-install.sh
+bash src/test/postgres/fresh-install.sh --check-upgrade
+```
+
+The first command migrates a fresh database. The second targets V26, inserts synthetic workspace data, then starts the current application and compares every legacy workspace field and the original migration history through V26. Both check V27 regional defaults and the V28 profile language column, restart the application, and compare Flyway history (including checksums) and all public table row counts. SQL errors return a failing exit status. The fixture supplies its own Auth schema and Storage tables, uses local test credentials and removes its containers and volumes on exit.
+
+For PostgreSQL connection recovery, run `bash src/test/postgres/fresh-install.sh --check-pool-recovery` after building the JAR. See the [operator guide](../../backend/README.md#closed-database-connections) for interpreting validation warnings.
 
 ## 3. Local and hosted operation
 

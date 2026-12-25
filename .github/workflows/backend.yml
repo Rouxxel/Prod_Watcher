@@ -41,6 +41,26 @@ jobs:
         working-directory: backend
         run: chmod +x gradlew && ./gradlew bootJar --no-daemon -x test
 
+  postgres-migrations:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Build application with production migrations
+        run: chmod +x gradlew && ./gradlew bootJar --no-daemon -x test
+      - name: Migrate a fresh database and restart
+        run: bash src/test/postgres/fresh-install.sh
+      - name: Upgrade a seeded V26 database and restart
+        run: bash src/test/postgres/fresh-install.sh --check-upgrade
+
   supply-chain:
     runs-on: ubuntu-24.04
     permissions:
