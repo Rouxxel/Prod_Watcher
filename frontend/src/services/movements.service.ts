@@ -1,5 +1,6 @@
 import type { ProductUnits, StockMovement, StockMovementInput } from "@/types";
 import { apiGet, apiPost } from "./api";
+import { postOnce } from "./posting";
 
 export interface PhysicalCount {
   id: string;
@@ -61,7 +62,10 @@ export const movementsService = {
     return rows.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
   },
 
-  async create(input: StockMovementInput): Promise<StockMovement> {
-    return apiPost<StockMovement>("/stock-movements", input);
+  async create(
+    input: StockMovementInput,
+    operator: { id: string; ecosystemId?: string | null },
+  ): Promise<StockMovement> {
+    return postOnce<StockMovement>("/stock-movements", input, operator);
   },
 };

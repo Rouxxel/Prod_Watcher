@@ -298,3 +298,14 @@ CREATE TABLE IF NOT EXISTS audit_warehouse_sites (
     warehouse_id uuid NOT NULL,
     PRIMARY KEY (audit_id,warehouse_id)
 );
+
+CREATE TABLE operation_results (
+    ecosystem_id uuid NOT NULL REFERENCES ecosystems(id),
+    operation_key uuid NOT NULL,
+    actor_id uuid NOT NULL,
+    kind varchar(24) NOT NULL,
+    request_hash char(64) NOT NULL,
+    response_json text,
+    created_at timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (ecosystem_id, operation_key)
+);

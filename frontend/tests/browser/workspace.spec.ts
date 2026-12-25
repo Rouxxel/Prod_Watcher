@@ -248,6 +248,33 @@ test("clears a revoked working location before posting and keeps the movement dr
   expect(movements).toMatchObject([{ qty: 5, toWarehouseId: warehouse.id }]);
 });
 
+test("retries an unacknowledged receipt with its original operation key after reload", async ({
+  page,
+}) => {
+  await mockWorkspace(page, "inventory");
+  const keys: string[] = [];
+  await page.route("**/api/v1/stock-movements", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    keys.push(route.request().headers()["idempotency-key"]);
+    if (keys.length === 1) return route.abort();
+    return route.fallback();
+  });
+  await page.goto("/stock-movements");
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    await page.getByRole("button", { name: "Registrar movimiento", exact: true }).first().click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Cantidad", { exact: true }).fill("5");
+    await dialog.getByLabel("Proveedor", { exact: true }).fill("Proveedor");
+    await dialog.getByRole("button", { name: "Registrar movimiento", exact: true }).click();
+    await expect.poll(() => keys.length).toBe(attempt);
+    if (attempt === 1) await page.reload();
+    else await expect(dialog).toBeHidden();
+  }
+  expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/);
+  expect(keys[1]).toBe(keys[0]);
+  expect(keys[2]).not.toBe(keys[0]);
+});
+
 test("receives inventory, switches a populated cart, and completes a sale in Spanish", async ({
   page,
 }) => {
@@ -283,7 +310,11 @@ test("receives inventory, switches a populated cart, and completes a sale in Spa
     await expect(page.getByText(amount(locale), { exact: true })).toBeVisible();
   }
   await page.getByRole("link", { name: "Continuar al cobro" }).click();
+  const checkout = page.waitForRequest(
+    (r) => r.method() === "POST" && r.url().endsWith("/transactions"),
+  );
   await page.getByRole("button", { name: "Cobrar", exact: true }).click();
+  expect((await checkout).headers()["idempotency-key"]).toMatch(/^[0-9a-f-]{36}$/);
   const receipt = page.getByRole("dialog", { name: "Recibo" });
   await expect(receipt).toContainText("Café");
   await expect(receipt).toContainText(amount("es-VE"));

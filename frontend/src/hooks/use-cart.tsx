@@ -50,6 +50,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
 function SaleCart({ children, canSell }: { children: ReactNode; canSell: boolean }) {
   const { t, language } = useI18n();
+  const { user } = useCurrentUser();
   const { settings, taxRate, taxLabel, baseCurrency, salesEnabled } = useSettingsContext();
   const [items, setItems] = useState<SaleCartItem[]>([]);
   const [isCheckingOut, setIsCheckingOut] = useState(false);
@@ -139,15 +140,28 @@ function SaleCart({ children, canSell }: { children: ReactNode; canSell: boolean
   }
 
   async function checkout(): Promise<CheckoutResult> {
-    if (!canCheckout || !preview || posting.current) return { ok: false };
+    if (!user || !canCheckout || !preview || posting.current) return { ok: false };
     posting.current = true;
     setIsCheckingOut(true);
     try {
-      const transaction = await transactionsService.create({
-        items: items.map(({ units: _units, ...line }) => line),
-        currency: currencyCode,
-        ...preview,
-      });
+      const transaction = await transactionsService.create(
+        {
+          items: items.map(
+            ({ productId, name, sku, qty, unitPrice, priceCurrency, warehouseId }) => ({
+              productId,
+              name,
+              sku,
+              qty,
+              unitPrice,
+              priceCurrency,
+              warehouseId,
+            }),
+          ),
+          currency: currencyCode,
+          ...preview,
+        },
+        user,
+      );
       setItems([]);
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["products"] }),

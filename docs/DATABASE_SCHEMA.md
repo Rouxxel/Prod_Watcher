@@ -470,3 +470,7 @@ The [migration guide](../backend/src/main/resources/db/migration/README.md) list
 `warehouse_assignments` records explicit employee access decisions with primary key `(ecosystem_id, user_id, warehouse_id)`. Composite foreign keys enforce that the profile and warehouse belong to the same workspace. Removing a profile or warehouse clears the corresponding assignments. Row-level security is enabled and the admin API manages these records. The initial migration creates no employee grants. Administrator access follows the workspace role.
 
 Warehouse-scoped audit events link to their original sites through `audit_warehouse_sites`. Unattributed history remains available to workspace administrators. Restrictive PostgreSQL policies apply current employee assignments in addition to role and workspace checks. The authenticated inventory balance projection includes only permitted sites and preserves the local quantity effect of cross-warehouse transfers.
+
+### Posting results
+
+`operation_results` stores a workspace-scoped operation key, actor, operation type, normalized request fingerprint, creation time and original response. Successful stock receipts and checkouts commit their result with the ledger in the same transaction. Supabase clients have no direct access to this table.

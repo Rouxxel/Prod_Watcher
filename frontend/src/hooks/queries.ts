@@ -91,9 +91,13 @@ export const useDeleteWarehouse = () => {
 };
 
 export const useCreateMovement = () => {
+  const { user } = useCurrentUser();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: StockMovementInput) => movementsService.create(input),
+    mutationFn: (input: StockMovementInput) => {
+      if (!user) throw new Error("Sign in required");
+      return movementsService.create(input, user);
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["products"] });
       qc.invalidateQueries({ queryKey: ["movements"] });

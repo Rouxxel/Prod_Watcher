@@ -106,7 +106,7 @@ public class StockMovementService {
         if (dto.fromWarehouseId() != null) scope.require(dto.fromWarehouseId());
         if (dto.toWarehouseId() != null) scope.require(dto.toWarehouseId());
         Product product = productRepository
-                .findByIdAndEcosystem_Id(dto.productId(), ecosystemId)
+                .findForUpdateByIdAndEcosystem_Id(dto.productId(), ecosystemId)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found"));
         BigDecimal quantity = StockQuantity.validate(product, dto.qty());
         Profile profile = profileRepository
@@ -187,9 +187,7 @@ public class StockMovementService {
                 product.getId(),
                 fromWarehouse != null ? fromWarehouse.getId() : null,
                 toWarehouse != null ? toWarehouse.getId() : null);
-        StockMovementResponse response = toResponse(movement);
-        cacheService.cacheSet(RedisCacheKeys.movement(ecosystemId, movement.getId()), response, cacheTtls.movement());
-        return response;
+        return toResponse(movement);
     }
 
     private StockMovement load(UUID id, CurrentUser user) {
