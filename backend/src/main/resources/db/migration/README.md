@@ -1,51 +1,25 @@
-# Flyway migrations — ProdWatch
+# ProdWatch database migrations
 
-This directory contains the **V1–V14 squashed migration chain** for a new, empty (greenfield) database. It reproduces the post-V26 schema: multi-tenant ecosystems, final RLS, storage path isolation, and demo seed data.
+The configured Flyway location is `classpath:db/migration`. New and existing installations use the same versioned scripts. The alternative V1-V14 scripts in `../squashed_v1-v14/` reuse version numbers and are outside the active location.
 
-**Schema reference:** [`docs/DATABASE_SCHEMA.md`](../../../../docs/DATABASE_SCHEMA.md)  
-**Backend setup:** [`backend/README.md`](../../../../README.md)  
-**Seed scripts:** [`backend/scripts/README.md`](../../../../scripts/README.md)
+| Versions | Changes |
+| --- | --- |
+| V1-V7 | Types, auth helpers, profiles, roles, warehouses, products, stock movements and balances |
+| V8-V12 | Audit entries, transactions, RLS, product image storage and initial seed data |
+| V13-V17 | Transaction status rename, supplier and recipient fields, user deletion references and audit label backfill |
+| V18-V22 | Workspace settings, ecosystems, tenant backfill and constraints |
+| V23-V26 | Ecosystem RLS and views, nullable profile ecosystem, demo activity and storage path isolation |
 
-## Critical legacy-database boundary
+## Fresh installation
 
-Do **not** point this build at a database whose `flyway_schema_history` contains the former V1–V26 chain. The V1–V14 scripts reuse version numbers with different descriptions and checksums, and backend startup runs `flyway.repair()` before migration.
+Provision Supabase Auth and Storage before starting the API. On a new project with no ProdWatch tables or history, set `SPRING_FLYWAY_BASELINE_VERSION=0` for the first startup. This also starts at V1 if a platform extension already created objects in `public`. Once the history table exists, Flyway uses the recorded versions on subsequent starts.
 
-Existing local, staging, and production databases on the legacy chain must remain on a pre-squash release or branch. Do not run `bootRun`, deploy this build, run repair/baseline, or manually alter Flyway history against them. Moving existing data to a squashed environment is a separate, explicitly authorized export/import and cutover project.
+The migration callback creates the nullable `audit_entries.entity_label` column between V16 and V17. V17 then backfills available profile names. An interrupted installation at V16 can restart normally.
 
-The historical files are retained at [`../legacy_sqls/`](../legacy_sqls/). That archive is forensic reference only and is not a Flyway location.
+## Existing installation
 
-## How migrations run
+Use the same migration location for databases with the historical V1-V26 chain. The callback skips histories that have already applied V17. The application's default baseline of 12 is intended only for databases initialized manually through V12 that have no Flyway history. Verify the schema before adopting a manually provisioned database.
 
-On a new empty database, backend startup runs Flyway `repair()` then `migrate()`. The scripts in this folder execute once, in numeric order; JPA uses `ddl-auto=validate`, so Flyway owns the schema.
+Add new schema changes as new versions. Keep deployed versioned scripts intact, and mirror structural changes in the H2 test schema.
 
-Tests use the H2 schema in `backend/src/test/resources/schema-h2.sql`, not Flyway. Keep it aligned with structural migration changes.
-
-## Active migration catalog (V1–V14)
-
-| Version | File | Purpose |
-| --- | --- | --- |
-| V1 | `V1__extensions_and_enums.sql` | Extensions and final enum values (`transaction_status` includes `void_`) |
-| V2 | `V2__auth_helpers.sql` | Authentication/RLS helper functions |
-| V3 | `V3__ecosystems.sql` | `ecosystems` table and update trigger |
-| V4 | `V4__profiles_and_roles.sql` | Profiles, roles, auth trigger, bootstrap helper; nullable profile ecosystem |
-| V5 | `V5__warehouses.sql` | Ecosystem-scoped warehouses |
-| V6 | `V6__products.sql` | Ecosystem-scoped products and per-ecosystem SKU uniqueness |
-| V7 | `V7__stock_movements.sql` | Immutable ecosystem stock ledger with `provider` and `recipient` rules |
-| V8 | `V8__inventory_balances_view.sql` | Ecosystem-aware inventory views |
-| V9 | `V9__audit_entries.sql` | Ecosystem audit trail with `entity_label` |
-| V10 | `V10__transactions.sql` | Ecosystem-scoped POS transactions |
-| V11 | `V11__workspace_settings.sql` | Per-ecosystem workspace settings |
-| V12 | `V12__rls_policies.sql` | Ecosystem helper, final table RLS, and view security |
-| V13 | `V13__storage_product_images.sql` | Product-images bucket and ecosystem-prefixed storage policies |
-| V14 | `V14__seed_data.sql` | Acme Demo ecosystem, catalog/settings, and demo activity seed |
-
-**Demo ecosystem id:** `33333333-3333-4333-8333-333333333301` (`Acme Demo`). `V14` is part of the greenfield chain; production deployments may skip the separate auth-user seed script if demo users are not wanted.
-
-## Adding a future migration
-
-1. Add the next integer versioned script in this directory.
-2. Mirror structural changes in `backend/src/test/resources/schema-h2.sql`.
-3. Update this catalog and [`docs/DATABASE_SCHEMA.md`](../../../../docs/DATABASE_SCHEMA.md).
-4. Test only against a new/disposable environment when validating this squashed chain.
-
-Never edit a migration already applied to an environment. Add a new migration instead.
+See [backend setup](../../../../../README.md) for build and PostgreSQL test commands.
