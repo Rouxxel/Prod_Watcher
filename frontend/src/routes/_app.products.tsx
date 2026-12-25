@@ -61,8 +61,8 @@ function ProductsPage() {
   const { user } = useCurrentUser();
   const registry = useCurrencies();
   const { settings } = useSettingsContext();
-  const readOnly = user ? !canMutateInventory(user.role) : false;
   const warehouses = useWarehouses();
+  const readOnly = !user || !canMutateInventory(user.role) || !warehouses.data?.length;
   const [warehouseFilter, setWarehouseFilter] = useState("all");
   const stockWarehouseId = warehouseFilter === "all" ? undefined : warehouseFilter;
   const products = useProducts(stockWarehouseId);

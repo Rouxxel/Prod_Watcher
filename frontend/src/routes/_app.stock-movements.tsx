@@ -87,7 +87,7 @@ function MovementsPage() {
             )}
             {!readOnly && (
               <Button
-                disabled={!products.data || !warehouses.data}
+                disabled={!products.data?.length || !warehouses.data?.length}
                 onClick={() => setDialogOpen(true)}
               >
                 <Plus className="mr-2 h-4 w-4" /> {t("stock.movements.record")}
@@ -125,7 +125,7 @@ function MovementsPage() {
             action={
               !readOnly ? (
                 <Button
-                  disabled={!products.data || !warehouses.data}
+                  disabled={!products.data?.length || !warehouses.data?.length}
                   onClick={() => setDialogOpen(true)}
                 >
                   <Plus className="mr-2 h-4 w-4" /> {t("stock.movements.record")}
@@ -205,7 +205,7 @@ function MovementsPage() {
           products={products.data ?? []}
           warehouses={warehouses.data ?? []}
           location={current?.id ?? ""}
-          readOnly={readOnly}
+          readOnly={readOnly || !warehouses.data?.length}
         />
       )}
       <MovementDetailDialog

@@ -60,6 +60,7 @@
   "stock.warehouses.addFirst": "Agregar primera sede",
   "stock.warehouses.createFirst": "Crear sede",
   "stock.warehouses.firstReady": "Primera sede lista",
+  "stock.warehouses.noAssignment": "Sin sede asignada",
   "stock.warehouses.workingLocation": "Sede de trabajo",
   "stock.warehouses.loadFailed": "No se pudieron cargar las sedes.",
   "stock.movements.locationUnavailable": "Esta sede ya no está disponible. Selecciona una sede disponible.",

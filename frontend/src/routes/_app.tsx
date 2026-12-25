@@ -7,9 +7,10 @@ import {
   Navigate,
   redirect,
 } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/layout/AppSidebar";
+import { WorkingLocationContext, useLocationState } from "@/hooks/use-working-location";
 import { Topbar } from "@/components/layout/Topbar";
 import { ModeSelectScreen } from "@/components/layout/ModeSelectScreen";
 import { CRTOverlay } from "@/components/layout/CRTOverlay";
@@ -36,6 +37,13 @@ export const Route = createFileRoute("/_app")({
 const INVENTORY_PATHS = ["/", "/products", "/warehouses", "/stock-movements", "/audit"];
 const SELLING_PATHS = ["/cashier", "/cart", "/transactions"];
 const ADMIN_PATHS = ["/users", "/settings"];
+
+function WorkingLocationProvider({ children }: { children: ReactNode }) {
+  const location = useLocationState();
+  return (
+    <WorkingLocationContext.Provider value={location}>{children}</WorkingLocationContext.Provider>
+  );
+}
 
 function AppLayout() {
   const { t } = useI18n();
@@ -107,41 +115,43 @@ function AppLayout() {
   }
 
   return (
-    <SidebarProvider>
-      <div aria-hidden className="vw-ambient-grid" />
-      <div
-        aria-hidden
-        className="vw-ambient-glow"
-        style={{
-          top: "-10%",
-          left: "-10%",
-          width: "60vw",
-          height: "60vh",
-          background: "var(--gradient-sun)",
-        }}
-      />
-      <div
-        aria-hidden
-        className="vw-ambient-glow"
-        style={{
-          bottom: "-20%",
-          right: "-10%",
-          width: "55vw",
-          height: "55vh",
-          background: "var(--gradient-accent)",
-          opacity: 0.4,
-        }}
-      />
-      <div className="relative z-10 flex min-h-screen w-full">
-        <AppSidebar />
-        <SidebarInset className="flex flex-1 flex-col bg-transparent">
-          <Topbar />
-          <main className="flex-1 p-4 sm:p-6 lg:p-8">
-            <Outlet />
-          </main>
-        </SidebarInset>
-      </div>
-      <CRTOverlay />
-    </SidebarProvider>
+    <WorkingLocationProvider key={user.id + ":" + user.ecosystemId}>
+      <SidebarProvider>
+        <div aria-hidden className="vw-ambient-grid" />
+        <div
+          aria-hidden
+          className="vw-ambient-glow"
+          style={{
+            top: "-10%",
+            left: "-10%",
+            width: "60vw",
+            height: "60vh",
+            background: "var(--gradient-sun)",
+          }}
+        />
+        <div
+          aria-hidden
+          className="vw-ambient-glow"
+          style={{
+            bottom: "-20%",
+            right: "-10%",
+            width: "55vw",
+            height: "55vh",
+            background: "var(--gradient-accent)",
+            opacity: 0.4,
+          }}
+        />
+        <div className="relative z-10 flex min-h-screen w-full">
+          <AppSidebar />
+          <SidebarInset className="flex flex-1 flex-col bg-transparent">
+            <Topbar />
+            <main className="flex-1 p-4 sm:p-6 lg:p-8">
+              <Outlet />
+            </main>
+          </SidebarInset>
+        </div>
+        <CRTOverlay />
+      </SidebarProvider>
+    </WorkingLocationProvider>
   );
 }

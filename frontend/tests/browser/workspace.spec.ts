@@ -866,3 +866,58 @@ test("employees without assignments see administrator guidance in both languages
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Add first location" })).toHaveCount(0);
 });
+
+for (const language of ["en", "es"] as const) {
+  test(`worker switches active location and loses revoked actions after refresh in ${language}`, async ({
+    page,
+  }) => {
+    const annex = { ...warehouse, id: "warehouse-2", name: "Anexo" };
+    const { locations } = await mockWorkspace(page, "inventory", "warehouse_worker", [
+      warehouse,
+      annex,
+    ]);
+    await page.goto("/stock-movements");
+    if (language === "en")
+      await page.getByRole("combobox", { name: "Idioma", exact: true }).selectOption("en");
+    const label = language === "en" ? "Working location" : "Sede de trabajo";
+    const record = language === "en" ? "Record movement" : "Registrar movimiento";
+    const chooser = page.getByRole("banner").getByRole("combobox", { name: label });
+    await chooser.click();
+    await page.getByRole("option", { name: annex.name }).click();
+    await page.getByRole("button", { name: record, exact: true }).first().click();
+    await expect(
+      page.getByRole("dialog").getByRole("combobox", {
+        name: language === "en" ? "To warehouse" : "Almacén de destino",
+      }),
+    ).toHaveText(annex.name);
+    await page.keyboard.press("Escape");
+    locations.pop();
+    await page.reload();
+    await expect(page.getByRole("banner")).toContainText(warehouse.name);
+    expect(
+      await page.evaluate(() => localStorage.getItem("prodwatch:working-location::user-1")),
+    ).toBeNull();
+    locations.pop();
+    await page.reload();
+    await expect(page.getByRole("banner")).toContainText(
+      language === "en" ? "No assigned location" : "Sin sede asignada",
+    );
+    await expect(page.getByRole("button", { name: record, exact: true }).first()).toBeDisabled();
+  });
+}
+
+test("owner retains shared catalog and consolidated dashboard when switching sites", async ({
+  page,
+}) => {
+  const annex = { ...warehouse, id: "warehouse-2", name: "Anexo" };
+  const { product } = await mockWorkspace(page, "inventory", "admin", [warehouse, annex]);
+  product.stockByWarehouse = { [warehouse.id]: 4, [annex.id]: 6 };
+  await page.goto("/");
+  await page.getByRole("combobox", { name: "Idioma", exact: true }).selectOption("en");
+  await page.getByRole("banner").getByRole("combobox", { name: "Working location" }).click();
+  await page.getByRole("option", { name: annex.name }).click();
+  await expect(page.getByText("$100.00", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Products", exact: true }).click();
+  await expect(page.getByRole("row").filter({ hasText: product.sku })).toHaveCount(1);
+  await expect(page.getByRole("banner")).toContainText(annex.name);
+});
