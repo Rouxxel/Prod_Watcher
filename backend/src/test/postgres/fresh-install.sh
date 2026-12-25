@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Run after ./gradlew bootJar. Requires Docker Compose v2 or newer.
 set -euo pipefail
-if (( $# > 1 )) || [[ -n "${1:-}" && "$1" != "--check-pool-recovery" ]]; then
-    echo "Usage: $0 [--check-pool-recovery]" >&2
+if (( $# > 1 )) || [[ -n "${1:-}" && "$1" != "--check-pool-recovery" && "$1" != "--check-upgrade" ]]; then
+    echo "Usage: $0 [--check-upgrade|--check-pool-recovery]" >&2
     exit 2
 fi
 cd "$(dirname "$0")"
@@ -26,22 +26,56 @@ ALTER TABLE storage.objects OWNER TO postgres;
 SQL
 
 start_api() {
-    "${compose[@]}" up -d --force-recreate --wait --wait-timeout 150 api || {
-        "${compose[@]}" logs --tail 140 api >&2
+    "${compose[@]}" "$@" up -d --force-recreate --wait --wait-timeout 150 api || {
+        "${compose[@]}" "$@" logs --tail 140 api >&2
         return 1
     }
 }
 history() { sql -c "SELECT row_to_json(h) FROM public.flyway_schema_history h ORDER BY installed_rank"; }
 
+workspace_data() {
+    # Compare every pre-V27 field, including IDs, timestamps and tenant links.
+    sql -c "SELECT to_jsonb(w) - ARRAY['business_country','base_currency','business_time_zone','sales_enabled']
+            FROM public.workspace_settings w ORDER BY id"
+}
+legacy_history() {
+    sql -c "SELECT row_to_json(h) FROM public.flyway_schema_history h
+            WHERE installed_rank <= (SELECT installed_rank FROM public.flyway_schema_history WHERE version = '26')
+            ORDER BY installed_rank"
+}
+row_counts() {
+    sql <<'SQL'
+SELECT format('SELECT %L, count(*) FROM %I.%I', tablename, schemaname, tablename)
+FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename
+\gexec
+SQL
+}
+if [[ "${1:-}" == "--check-upgrade" ]]; then
+    start_api -f compose.v26.yaml
+    [[ "$(sql -c 'SELECT version FROM public.flyway_schema_history ORDER BY installed_rank DESC LIMIT 1')" == 26 ]]
+    sql < seed-workspace.sql
+    legacy_migrations=$(history)
+    legacy_rows=$(workspace_data)
+    start_api
+    migrated_history=$(legacy_history)
+    [[ "$legacy_migrations" == "$migrated_history" ]] || { echo 'Upgrade changed prior Flyway history' >&2; exit 1; }
+    migrated_rows=$(workspace_data)
+    [[ "$legacy_rows" == "$migrated_rows" ]] || { echo 'Upgrade changed pre-V27 workspace data' >&2; exit 1; }
+else
+    start_api
+    sql < seed-workspace.sql
+fi
+
+sql < assert-migrated.sql
+before_history=$(history)
+before_counts=$(row_counts)
 start_api
-[[ "$(sql -c "SELECT count(*) FROM public.flyway_schema_history WHERE version = '26' AND success")" == 1 ]]
-sql -c "SELECT entity_label FROM public.audit_entries LIMIT 0"
-sql -c "INSERT INTO public.ecosystems (id,name) VALUES ('00000000-0000-4000-a000-000000000001','Restart fixture')"
-before="$(history)"
-start_api
-[[ "$before" == "$(history)" ]]
-[[ "$(sql -c "SELECT name FROM public.ecosystems WHERE id='00000000-0000-4000-a000-000000000001'")" == 'Restart fixture' ]]
-echo 'Fresh migration, database health, history and data across restart passed.'
+sql < assert-migrated.sql
+after_history=$(history)
+after_counts=$(row_counts)
+[[ "$before_history" == "$after_history" ]] || { echo 'Restart changed Flyway history' >&2; exit 1; }
+[[ "$before_counts" == "$after_counts" ]] || { echo 'Restart changed table row counts' >&2; exit 1; }
+echo 'Migration, database health, Flyway history and row counts passed.'
 
 if [[ "${1:-}" == "--check-pool-recovery" ]]; then
     source ./pool-recovery.sh
