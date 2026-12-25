@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Run after ./gradlew bootJar. Requires Docker Compose v2 or newer.
 set -euo pipefail
-if (( $# > 1 )) || [[ -n "${1:-}" && "$1" != "--check-pool-recovery" && "$1" != "--check-upgrade" ]]; then
-    echo "Usage: $0 [--check-upgrade|--check-pool-recovery]" >&2
+if (( $# > 1 )) || [[ -n "${1:-}" && "$1" != "--check-pool-recovery" && "$1" != "--check-upgrade" && "$1" != "--benchmark-catalog" ]]; then
+    echo "Usage: $0 [--check-upgrade|--check-pool-recovery|--benchmark-catalog]" >&2
     exit 2
 fi
 cd "$(dirname "$0")"
@@ -121,7 +121,15 @@ source ./shipments.sh
 check_shipments
 echo 'Shipment dispatch, partial receipt, resolution, scope and concurrent replay checks passed.'
 
+source ./catalog-benchmark.sh
+check_shipment_catalog_page
+echo 'Warehouse-scoped catalog paging and shipment balances passed.'
+
 if [[ "${1:-}" == "--check-pool-recovery" ]]; then
     source ./pool-recovery.sh
     check_pool_recovery
+fi
+
+if [[ "${1:-}" == "--benchmark-catalog" ]]; then
+    check_catalog_benchmark
 fi
