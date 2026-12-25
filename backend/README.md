@@ -77,8 +77,7 @@ Optional:
 
 `bootRun` and the start scripts load `backend/.env` automatically.
 
-On a **new, empty database**, Flyway applies migrations `V1`–`V14` against Supabase Postgres.
-Startup runs `flyway.repair()` then `migrate()` to heal checksum drift from line-ending edits on already-applied migrations. **Never start this build against a database with legacy V1–V26 Flyway history:** reused version numbers have different descriptions and checksums. Keep existing databases on the pre-squash release or branch.
+On a **new Supabase project**, enable Auth and Storage and set `SPRING_FLYWAY_BASELINE_VERSION=0` for the first start so the complete historical migration chain runs from V1. On an existing installation with a Flyway history, keep the current migration location. Startup runs `repair()` then `migrate()` and uses the recorded history. See the [migration guide](src/main/resources/db/migration/README.md) for manually provisioned databases.
 
 ### 4. Seed dev users (optional)
 
@@ -221,7 +220,10 @@ The Dockerfile runs `./gradlew clean bootJar` and starts `java -jar app.jar` on 
 1. Create a **Web Service** pointing at the `backend/` directory (or connect the repo and set root directory to `backend`).
 2. **Build command:** `./gradlew clean bootJar -x test`
 3. **Start command:** `java -jar build/libs/app.jar`
-4. Set environment variables (same as `.env.example`). Use the **session pooler** JDBC URL for `DATABASE_URL` on Render.
+4. Set the full JDBC connection in `DATABASE_URL` as shown in `.env.example`. Use TLS and percent-encode reserved characters in the password.
+   - **Session pooler:** Copy the host and user from Supabase **Connect → Session pooler**. The default pooled user is `postgres.<project-ref>` on port 5432. The other connection references in the template do not override `DATABASE_URL`.
+   - **Direct:** The default direct user is `postgres`. Render uses IPv4 egress, so the direct endpoint requires the Supabase IPv4 add-on. [Render connection guide](https://render.com/articles/how-to-connect-a-render-service-to-supabase-postgres) · [Supabase connection modes](https://supabase.com/docs/guides/database/connecting-to-postgres)
+   - **Connection budget:** With the current defaults, each running backend process can hold 10 Hikari connections. Include all replicas, old and new instances during deployment, and other database clients when comparing demand with the project's session pool and Postgres connection limits.
 5. Set `CORS_ALLOWED_ORIGINS` to your Vercel URL + local dev origins.
 6. **Production security hardening:**
    - Set `SPRING_PROFILES_ACTIVE=prod` to activate production profile
@@ -233,6 +235,14 @@ The Dockerfile runs `./gradlew clean bootJar` and starts `java -jar app.jar` on 
    - Authenticated `GET /api/v1/products` from the hosted frontend
 
 Alternatively, deploy via Docker using the included `Dockerfile`.
+
+### Closed database connections
+
+When Hikari reports `Failed to validate connection`, record the UTC time and instance ID. Check whether the next `GET /api/v1/health` returns HTTP 200 with `database` set to `connected`. That endpoint performs a database read. Review latency and errors on inventory and checkout requests during the same interval.
+
+- **Single burst.** Compare its timestamp with Render restarts, Supabase maintenance, and pooler or database restarts. If reads resumed promptly, connection counts recovered, and requests stayed within their deadlines, record the event as a recovered disconnect.
+- **Recurring bursts or failed reads.** Record the interval between bursts and compare active, idle and waiting connections (when available) with replica count and the connection budget above. Check for connection acquisition timeouts, HTTP errors and elevated request latency. Hikari's configured acquisition timeout is 30 seconds. Overall request latency also includes database and application work.
+- **Lifetime changes.** Determine whether the selected database route enforces a maximum connection age or an idle timeout before adjusting Hikari settings. A restart can close connections of any age. Record timestamps, counts and timings without copying connection strings or credentials into incident reports.
 
 ---
 
@@ -258,23 +268,14 @@ backend/
 ├── API.md                 # REST contract
 ├── src/main/java/...      # com.prodwatch.api.*
 ├── src/main/resources/
-│   ├── db/migration/      # Greenfield Flyway V1–V14
+│   ├── db/migration/      # Active Flyway migrations
 │   └── core_specs/        # config_file.json, general_data.json
 ├── scripts/               # seed-auth-users.*
 └── .env.example
 ```
 
-### Greenfield Flyway migrations
+### PostgreSQL installation test
 
-| Version | Purpose |
-| --- | --- |
-| V1 | Extensions and final enums, including `void_` |
-| V2 | Auth helper functions |
-| V3–V4 | Ecosystems; profiles, roles, and auth triggers |
-| V5–V7 | Warehouses, products, and stock movements (including `provider` / `recipient`) |
-| V8–V10 | Ecosystem-scoped views, audit entries (including `entity_label`), and transactions |
-| V11–V12 | Per-ecosystem workspace settings and RLS |
-| V13 | Storage bucket with ecosystem-prefixed write policies |
-| V14 | Acme Demo ecosystem/catalog and ecosystem-aware demo activity seed |
+Build the JAR in `backend/` with `./gradlew bootJar`, then run `bash src/test/postgres/fresh-install.sh`. The test starts disposable Supabase PostgreSQL and Java containers, checks API database health, then restarts the API and verifies the migration history and a saved workspace. It requires Bash and Docker Compose with `up --wait` support.
 
-This catalog is **greenfield-only**. Existing V1–V26 databases must remain on the pre-squash release or branch. Full catalog: [`src/main/resources/db/migration/README.md`](src/main/resources/db/migration/README.md).
+Add `--check-pool-recovery` to the fresh-install command to close the disposable API’s idle sessions and check a subsequent database-backed read. The test reports HTTP latency, the acquisition timeout, and how long PostgreSQL took to replace all ten sessions.

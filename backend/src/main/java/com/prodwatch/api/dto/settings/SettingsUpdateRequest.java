@@ -18,4 +18,8 @@ public record SettingsUpdateRequest(
         @Pattern(regexp = "^(https?://).*$", message = "must be an http or https URL")
                 @Size(max = 2048)
                 String receiptLogoUrl,
-        @Pattern(regexp = "auto|single|multi", message = "must be auto, single, or multi") String businessMode) {}
+        @Pattern(regexp = "auto|single|multi", message = "must be auto, single, or multi") String businessMode,
+        @Pattern(regexp = "DE|VE", message = "must be DE or VE") String businessCountry,
+        @CurrencyCode String baseCurrency,
+        @BusinessZone String businessTimeZone,
+        Boolean salesEnabled) {}

@@ -1,3 +1,4 @@
+import { useI18n } from "@/hooks/use-i18n";
 import { useEffect, useState } from "react";
 import {
   Dialog,
@@ -16,7 +17,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { roleLabel } from "@/lib/format";
 import type { Role } from "@/types";
 
 const STEP_DOWN_ROLES: Role[] = ["warehouse_manager", "warehouse_worker", "inspector", "cashier"];
@@ -29,6 +29,7 @@ interface Props {
 }
 
 export function StepDownAdminDialog({ open, onOpenChange, onSubmit, pending }: Props) {
+  const { t } = useI18n();
   const [role, setRole] = useState<Role>("warehouse_manager");
 
   useEffect(() => {
@@ -39,11 +40,8 @@ export function StepDownAdminDialog({ open, onOpenChange, onSubmit, pending }: P
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Step down as admin</DialogTitle>
-          <DialogDescription>
-            Choose a new role for your account. You will lose admin access immediately, including
-            this users page. At least one other active admin must remain.
-          </DialogDescription>
+          <DialogTitle>{t("management.stepDown")}</DialogTitle>
+          <DialogDescription>{t("management.stepDownHint")}</DialogDescription>
         </DialogHeader>
         <form
           className="space-y-4"
@@ -53,7 +51,7 @@ export function StepDownAdminDialog({ open, onOpenChange, onSubmit, pending }: P
           }}
         >
           <div className="space-y-1.5">
-            <Label htmlFor="step-down-role">New role</Label>
+            <Label htmlFor="step-down-role">{t("management.newRole")}</Label>
             <Select value={role} onValueChange={(value) => setRole(value as Role)}>
               <SelectTrigger id="step-down-role">
                 <SelectValue />
@@ -61,7 +59,7 @@ export function StepDownAdminDialog({ open, onOpenChange, onSubmit, pending }: P
               <SelectContent>
                 {STEP_DOWN_ROLES.map((r) => (
                   <SelectItem key={r} value={r}>
-                    {roleLabel(r)}
+                    {t(`management.role.${r}`)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -69,10 +67,10 @@ export function StepDownAdminDialog({ open, onOpenChange, onSubmit, pending }: P
           </div>
           <DialogFooter className="pt-2">
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-              Cancel
+              {t("management.cancel")}
             </Button>
             <Button type="submit" variant="destructive" disabled={pending}>
-              Confirm step down
+              {t("management.confirmStepDown")}
             </Button>
           </DialogFooter>
         </form>

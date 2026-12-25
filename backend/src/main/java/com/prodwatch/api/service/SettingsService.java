@@ -107,6 +107,23 @@ public class SettingsService {
             settings.setBusinessMode(dto.businessMode());
         }
 
+        if (dto.businessCountry() != null && !dto.businessCountry().equals(settings.getBusinessCountry())) {
+            changes.add("businessCountry");
+            settings.setBusinessCountry(dto.businessCountry());
+        }
+        if (dto.baseCurrency() != null && !dto.baseCurrency().equals(settings.getBaseCurrency())) {
+            changes.add("baseCurrency");
+            settings.setBaseCurrency(dto.baseCurrency());
+        }
+        if (dto.businessTimeZone() != null && !dto.businessTimeZone().equals(settings.getBusinessTimeZone())) {
+            changes.add("businessTimeZone");
+            settings.setBusinessTimeZone(dto.businessTimeZone());
+        }
+        if (dto.salesEnabled() != null && !dto.salesEnabled().equals(settings.isSalesEnabled())) {
+            changes.add("salesEnabled");
+            settings.setSalesEnabled(dto.salesEnabled());
+        }
+
         Profile updater = profileRepository
                 .findById(admin.getUserId())
                 .orElseThrow(() -> new ResourceNotFoundException("Profile not found"));
@@ -156,6 +173,10 @@ public class SettingsService {
                 settings.getReceiptFooter(),
                 settings.getReceiptLogoUrl(),
                 settings.getBusinessMode(),
+                settings.getBusinessCountry(),
+                settings.getBaseCurrency(),
+                settings.getBusinessTimeZone(),
+                settings.isSalesEnabled(),
                 settings.getUpdatedAt());
     }
 

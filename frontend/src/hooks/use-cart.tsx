@@ -2,8 +2,8 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 import { useQueryClient } from "@tanstack/react-query";
 import { useSettingsContext } from "@/hooks/use-settings";
 import { toastApiError } from "@/lib/api-error";
-import { notify, validation } from "@/lib/notify";
-import { isApiError } from "@/services/api";
+import { validation } from "@/lib/notify";
+import { useI18n } from "@/hooks/use-i18n";
 import { transactionsService } from "@/services/transactions.service";
 import { cartLineKey, type CartItem, type Product, type Transaction } from "@/types";
 
@@ -37,6 +37,7 @@ function roundMoney(amount: number) {
 }
 
 export function CartProvider({ children }: { children: ReactNode }) {
+  const { t } = useI18n();
   const { taxRate, taxLabel } = useSettingsContext();
   const [items, setItems] = useState<CartItem[]>([]);
   const [isCheckingOut, setIsCheckingOut] = useState(false);
@@ -130,16 +131,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
       setItems([]);
       return { ok: true, transaction };
     } catch (err) {
-      if (isApiError(err) && err.status === 409) {
-        notify.error("Not enough stock", err.message);
-      } else {
-        toastApiError(err, "Checkout failed");
-      }
+      toastApiError(err, t("common.checkout"));
       return { ok: false };
     } finally {
       setIsCheckingOut(false);
     }
-  }, [items, subtotal, tax, total, qc]);
+  }, [items, subtotal, tax, total, qc, t]);
 
   const value = useMemo<CartCtx>(
     () => ({

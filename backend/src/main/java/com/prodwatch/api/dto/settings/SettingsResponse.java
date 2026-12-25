@@ -11,4 +11,16 @@ public record SettingsResponse(
         String receiptFooter,
         String receiptLogoUrl,
         String businessMode,
-        Instant updatedAt) {}
+        String businessCountry,
+        String baseCurrency,
+        String businessTimeZone,
+        Boolean salesEnabled,
+        Instant updatedAt) {
+
+    public SettingsResponse {
+        // Cached settings written before regional configuration had checkout enabled.
+        if (salesEnabled == null) {
+            salesEnabled = true;
+        }
+    }
+}

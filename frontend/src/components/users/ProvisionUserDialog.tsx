@@ -1,3 +1,4 @@
+import { useI18n } from "@/hooks/use-i18n";
 import { useEffect, useState } from "react";
 import {
   Dialog,
@@ -29,12 +30,7 @@ interface Props {
   pending?: boolean;
 }
 
-const ROLES: { value: Role; label: string }[] = [
-  { value: "warehouse_manager", label: "Warehouse manager" },
-  { value: "warehouse_worker", label: "Warehouse worker" },
-  { value: "inspector", label: "Inspector" },
-  { value: "cashier", label: "Cashier" },
-];
+const ROLES: Role[] = ["warehouse_manager", "warehouse_worker", "inspector", "cashier"];
 
 const empty: UserProvisionInput = {
   name: "",
@@ -45,6 +41,7 @@ const empty: UserProvisionInput = {
 };
 
 export function ProvisionUserDialog({ open, onOpenChange, onSubmit, pending }: Props) {
+  const { t } = useI18n();
   const [form, setForm] = useState<UserProvisionInput>(empty);
   const [confirmPassword, setConfirmPassword] = useState("");
 
@@ -62,18 +59,15 @@ export function ProvisionUserDialog({ open, onOpenChange, onSubmit, pending }: P
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Provision user</DialogTitle>
-          <DialogDescription>
-            Create a confirmed account — the employee can log in immediately with the password you
-            set.
-          </DialogDescription>
+          <DialogTitle>{t("management.provisionUser")}</DialogTitle>
+          <DialogDescription>{t("management.provisionInfo")}</DialogDescription>
         </DialogHeader>
         <form
           className="space-y-4"
           onSubmit={(e) => {
             e.preventDefault();
             if (form.password !== confirmPassword) {
-              notify.error("Passwords do not match");
+              notify.error(t("management.passwordMismatch"));
               return;
             }
             if (form.password.length < 8) {
@@ -88,28 +82,28 @@ export function ProvisionUserDialog({ open, onOpenChange, onSubmit, pending }: P
           }}
         >
           <div className="space-y-1.5">
-            <Label htmlFor="provision-name">Name</Label>
+            <Label htmlFor="provision-name">{t("management.name")}</Label>
             <Input
               id="provision-name"
               value={form.name}
               onChange={(e) => set("name", e.target.value)}
-              placeholder="Jane Doe"
+              placeholder={t("management.nameExample")}
               required
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="provision-email">Email</Label>
+            <Label htmlFor="provision-email">{t("management.email")}</Label>
             <Input
               id="provision-email"
               type="email"
               value={form.email}
               onChange={(e) => set("email", e.target.value)}
-              placeholder="jane@company.com"
+              placeholder={t("management.emailExample")}
               required
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="provision-password">Password</Label>
+            <Label htmlFor="provision-password">{t("management.password")}</Label>
             <PasswordInput
               id="provision-password"
               autoComplete="new-password"
@@ -119,7 +113,7 @@ export function ProvisionUserDialog({ open, onOpenChange, onSubmit, pending }: P
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="provision-confirm">Confirm password</Label>
+            <Label htmlFor="provision-confirm">{t("management.confirmPassword")}</Label>
             <PasswordInput
               id="provision-confirm"
               autoComplete="new-password"
@@ -129,15 +123,15 @@ export function ProvisionUserDialog({ open, onOpenChange, onSubmit, pending }: P
             />
           </div>
           <div className="space-y-1.5">
-            <Label>Role</Label>
+            <Label>{t("management.role")}</Label>
             <Select value={form.role} onValueChange={(v) => set("role", v as Role)}>
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 {ROLES.map((r) => (
-                  <SelectItem key={r.value} value={r.value}>
-                    {r.label}
+                  <SelectItem key={r} value={r}>
+                    {t(`management.role.${r}`)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -146,11 +140,9 @@ export function ProvisionUserDialog({ open, onOpenChange, onSubmit, pending }: P
           <div className="flex items-center justify-between rounded-md border border-border bg-muted/30 px-3 py-2">
             <div>
               <Label htmlFor="provision-active" className="cursor-pointer">
-                Active
+                {t("management.active")}
               </Label>
-              <p className="text-xs text-muted-foreground">
-                Inactive users cannot log in until reactivated.
-              </p>
+              <p className="text-xs text-muted-foreground">{t("management.inactiveHint")}</p>
             </div>
             <Switch
               id="provision-active"
@@ -160,10 +152,10 @@ export function ProvisionUserDialog({ open, onOpenChange, onSubmit, pending }: P
           </div>
           <DialogFooter className="pt-2">
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-              Cancel
+              {t("management.cancel")}
             </Button>
             <Button type="submit" disabled={pending}>
-              Create user
+              {t("management.createUser")}
             </Button>
           </DialogFooter>
         </form>

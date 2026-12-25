@@ -1,3 +1,4 @@
+import { useI18n } from "@/hooks/use-i18n";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { Search, Plus, Minus, Trash2, ShoppingCart, ScanBarcode } from "lucide-react";
@@ -36,6 +37,7 @@ export const Route = createFileRoute("/_app/cashier")({
 });
 
 function CashierPage() {
+  const { t, language } = useI18n();
   const { user } = useCurrentUser();
   const readOnly = user ? !canUsePosCheckout(user.role) : false;
   const warehouses = useWarehouses();
@@ -70,7 +72,7 @@ function CashierPage() {
       maxStock: product.stock,
     });
     if (added) {
-      toast.success(`Added ${product.name} from ${selectedWarehouse.name}`);
+      toast.success(t("shop.added", { product: product.name, warehouse: selectedWarehouse.name }));
     } else {
       validation.quantityExceedsStock(product.stock);
     }
@@ -82,23 +84,20 @@ function CashierPage() {
     if (!result.ok) return;
     setLastTransaction(result.transaction);
     setReceiptOpen(true);
-    toast.success("Sale completed");
+    toast.success(t("shop.saleComplete"));
   };
 
   return (
     <div>
       <PageHeader
-        title="Cashier"
-        description={
-          readOnly
-            ? "Read-only product catalog and pricing at each warehouse."
-            : "Scan or search products, build the cart, and complete the sale."
-        }
+        title={t("shop.cashier")}
+        description={readOnly ? t("shop.readOnlyDescription") : t("shop.cashierDescription")}
         actions={
           !readOnly ? (
             <Button asChild variant="outline">
               <Link to="/cart">
-                <ShoppingCart className="mr-2 h-4 w-4" /> View cart ({cart.items.length})
+                <ShoppingCart className="mr-2 h-4 w-4" />{" "}
+                {t("shop.viewCart", { count: cart.items.length })}
               </Link>
             </Button>
           ) : undefined
@@ -112,15 +111,16 @@ function CashierPage() {
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 autoFocus
-                placeholder="Scan SKU or search product…"
+                aria-label={t("shop.search")}
+                placeholder={t("shop.search")}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 className="pl-9"
               />
             </div>
             <Select value={warehouseId} onValueChange={setWarehouseId}>
-              <SelectTrigger className="w-[200px]">
-                <SelectValue placeholder="Warehouse" />
+              <SelectTrigger aria-label={t("shop.warehouse")} className="w-[200px]">
+                <SelectValue placeholder={t("shop.warehouse")} />
               </SelectTrigger>
               <SelectContent>
                 {warehouses.data?.map((w) => (
@@ -134,18 +134,9 @@ function CashierPage() {
 
           {selectedWarehouse && (
             <p className="mb-3 text-xs text-muted-foreground">
-              {readOnly ? (
-                <>
-                  Viewing stock at{" "}
-                  <span className="font-medium text-foreground">{selectedWarehouse.name}</span>.
-                </>
-              ) : (
-                <>
-                  Showing stock available at{" "}
-                  <span className="font-medium text-foreground">{selectedWarehouse.name}</span>.
-                  Switch warehouse to add items from another location.
-                </>
-              )}
+              {t(readOnly ? "shop.viewStock" : "shop.addFromWarehouse", {
+                warehouse: selectedWarehouse.name,
+              })}
             </p>
           )}
 
@@ -158,7 +149,7 @@ function CashierPage() {
           ) : filtered.length === 0 ? (
             <div className="grid place-items-center py-16 text-sm text-muted-foreground">
               <ScanBarcode className="mb-2 h-8 w-8" />
-              No in-stock products match at this warehouse.
+              {t("shop.noStock")}
             </div>
           ) : (
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -174,10 +165,10 @@ function CashierPage() {
                     </div>
                     <div className="mt-1 flex items-center justify-between">
                       <span className="text-sm font-semibold tabular-nums">
-                        {currency(p.price)}
+                        {currency(p.price, language)}
                       </span>
                       <Badge variant="outline" className="text-[10px]">
-                        {p.stock} in stock
+                        {t("shop.inStock", { count: p.stock })}
                       </Badge>
                     </div>
                   </div>
@@ -195,10 +186,10 @@ function CashierPage() {
                     </div>
                     <div className="mt-1 flex items-center justify-between">
                       <span className="text-sm font-semibold tabular-nums">
-                        {currency(p.price)}
+                        {currency(p.price, language)}
                       </span>
                       <Badge variant="outline" className="text-[10px]">
-                        {p.stock} in stock
+                        {t("shop.inStock", { count: p.stock })}
                       </Badge>
                     </div>
                   </button>
@@ -211,13 +202,13 @@ function CashierPage() {
         {!readOnly && (
           <Card className="flex flex-col p-4">
             <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-              Cart
+              {t("shop.cart")}
             </h2>
             {cart.items.length === 0 ? (
               <div className="grid flex-1 place-items-center py-10 text-center text-sm text-muted-foreground">
                 <div>
                   <ShoppingCart className="mx-auto mb-2 h-8 w-8" />
-                  Cart is empty
+                  {t("shop.emptyCart")}
                 </div>
               </div>
             ) : (
@@ -228,18 +219,19 @@ function CashierPage() {
                       <div className="min-w-0">
                         <div className="truncate text-sm font-medium">{i.name}</div>
                         <div className="text-xs text-muted-foreground">
-                          {i.sku} · {currency(i.unitPrice)}
+                          {i.sku} · {currency(i.unitPrice, language)}
                         </div>
                         {i.warehouseName && (
                           <div className="text-xs text-muted-foreground">{i.warehouseName}</div>
                         )}
                       </div>
                       <div className="text-right text-sm tabular-nums">
-                        {currency(i.qty * i.unitPrice)}
+                        {currency(i.qty * i.unitPrice, language)}
                       </div>
                     </div>
                     <div className="mt-2 flex items-center gap-1">
                       <Button
+                        aria-label={t("shop.decrease", { name: i.name })}
                         size="icon"
                         variant="outline"
                         className="h-7 w-7"
@@ -251,6 +243,7 @@ function CashierPage() {
                       </Button>
                       <span className="w-8 text-center text-sm tabular-nums">{i.qty}</span>
                       <Button
+                        aria-label={t("shop.increase", { name: i.name })}
                         size="icon"
                         variant="outline"
                         className="h-7 w-7"
@@ -267,6 +260,7 @@ function CashierPage() {
                         <Plus className="h-3 w-3" />
                       </Button>
                       <Button
+                        aria-label={t("shop.remove", { name: i.name })}
                         size="icon"
                         variant="ghost"
                         className="ml-auto h-7 w-7"
@@ -282,16 +276,16 @@ function CashierPage() {
 
             <div className="mt-4 space-y-1 border-t border-border pt-3 text-sm">
               <div className="flex justify-between text-muted-foreground">
-                <span>Subtotal</span>
-                <span className="tabular-nums">{currency(cart.subtotal)}</span>
+                <span>{t("shop.subtotal")}</span>
+                <span className="tabular-nums">{currency(cart.subtotal, language)}</span>
               </div>
               <div className="flex justify-between text-muted-foreground">
                 <span>{cart.taxLineLabel}</span>
-                <span className="tabular-nums">{currency(cart.tax)}</span>
+                <span className="tabular-nums">{currency(cart.tax, language)}</span>
               </div>
               <div className="flex justify-between pt-1 text-base font-semibold">
-                <span>Total</span>
-                <span className="tabular-nums">{currency(cart.total)}</span>
+                <span>{t("shop.total")}</span>
+                <span className="tabular-nums">{currency(cart.total, language)}</span>
               </div>
             </div>
 
@@ -300,16 +294,31 @@ function CashierPage() {
               disabled={cart.items.length === 0 || cart.isCheckingOut}
               onClick={handleCheckout}
             >
-              {cart.isCheckingOut ? "Processing…" : "Checkout"}
+              {cart.isCheckingOut ? t("shop.processing") : t("shop.checkout")}
             </Button>
           </Card>
         )}
       </div>
 
       <Dialog open={receiptOpen} onOpenChange={setReceiptOpen}>
-        <DialogContent className="sm:max-w-sm">
+        <DialogContent data-sale-receipt="" className="sm:max-w-sm">
+          <style media="print">{`
+            body > :not([data-sale-receipt]) { display: none !important; }
+            [data-sale-receipt] {
+              position: static !important;
+              transform: none !important;
+              width: 100% !important;
+              max-width: none !important;
+              color: black !important;
+              background: white !important;
+              box-shadow: none !important;
+              border: 0 !important;
+            }
+            [data-sale-receipt] * { color: black !important; }
+            [data-sale-receipt] button { display: none !important; }
+          `}</style>
           <DialogHeader>
-            <DialogTitle>Receipt</DialogTitle>
+            <DialogTitle>{t("shop.receipt")}</DialogTitle>
           </DialogHeader>
           {lastTransaction && (
             <div className="space-y-3 text-sm">
@@ -326,7 +335,7 @@ function CashierPage() {
                 </div>
               )}
               <div className="text-xs text-muted-foreground">
-                {dateTime(lastTransaction.timestamp)} · #
+                {dateTime(lastTransaction.timestamp, language)} · #
                 {lastTransaction.id.slice(0, 8).toUpperCase()}
               </div>
               <ul className="divide-y divide-border rounded-md border border-border">
@@ -339,39 +348,44 @@ function CashierPage() {
                       {item.name} × {item.qty}
                     </span>
                     <span className="shrink-0 tabular-nums">
-                      {currency(item.qty * item.unitPrice)}
+                      {currency(item.qty * item.unitPrice, language)}
                     </span>
                   </li>
                 ))}
               </ul>
               <div className="space-y-1 text-xs text-muted-foreground">
                 <div className="flex justify-between">
-                  <span>Subtotal</span>
-                  <span className="tabular-nums">{currency(lastTransaction.subtotal)}</span>
+                  <span>{t("shop.subtotal")}</span>
+                  <span className="tabular-nums">
+                    {currency(lastTransaction.subtotal, language)}
+                  </span>
                 </div>
                 <div className="flex justify-between">
                   <span>{taxLabel}</span>
-                  <span className="tabular-nums">{currency(lastTransaction.tax)}</span>
+                  <span className="tabular-nums">{currency(lastTransaction.tax, language)}</span>
                 </div>
               </div>
               <div className="rounded-md border border-border bg-muted/30 p-3 text-center">
                 <div className="text-xs uppercase tracking-wide text-muted-foreground">
-                  Total charged
+                  {t("shop.charged")}
                 </div>
                 <div className="mt-1 text-2xl font-semibold tabular-nums">
-                  {currency(lastTransaction.total)}
+                  {currency(lastTransaction.total, language)}
                 </div>
               </div>
               {receiptFooter && (
                 <p className="text-center text-xs text-muted-foreground">{receiptFooter}</p>
               )}
               <Badge variant="outline" className="uppercase">
-                {lastTransaction.status}
+                {t(`shop.status.${lastTransaction.status}`)}
               </Badge>
             </div>
           )}
           <DialogFooter>
-            <Button onClick={() => setReceiptOpen(false)}>Done</Button>
+            <Button variant="outline" onClick={() => window.print()}>
+              {t("shop.print")}
+            </Button>
+            <Button onClick={() => setReceiptOpen(false)}>{t("shop.done")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

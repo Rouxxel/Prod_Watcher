@@ -1,3 +1,4 @@
+import { useI18n } from "@/hooks/use-i18n";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ShoppingCart, Trash2, Plus, Minus } from "lucide-react";
 import { PageHeader } from "@/components/common/PageHeader";
@@ -13,19 +14,20 @@ export const Route = createFileRoute("/_app/cart")({
 });
 
 function CartPage() {
+  const { t, language } = useI18n();
   const cart = useCart();
 
   return (
     <div>
-      <PageHeader title="Cart" description="Review the active sale before checkout." />
+      <PageHeader title={t("shop.cart")} description={t("shop.review")} />
       {cart.items.length === 0 ? (
         <EmptyState
           icon={ShoppingCart}
-          title="Cart is empty"
-          description="Head to the cashier screen to add products."
+          title={t("shop.emptyCart")}
+          description={t("shop.goCashier")}
           action={
             <Button asChild>
-              <Link to="/cashier">Open cashier</Link>
+              <Link to="/cashier">{t("shop.openCashier")}</Link>
             </Button>
           }
         />
@@ -40,7 +42,7 @@ function CartPage() {
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-medium">{i.name}</div>
                   <div className="text-xs text-muted-foreground">
-                    {i.sku} · {currency(i.unitPrice)}
+                    {i.sku} · {currency(i.unitPrice, language)}
                   </div>
                   {i.warehouseName && (
                     <div className="text-xs text-muted-foreground">{i.warehouseName}</div>
@@ -48,6 +50,7 @@ function CartPage() {
                 </div>
                 <div className="flex items-center gap-1">
                   <Button
+                    aria-label={t("shop.decrease", { name: i.name })}
                     size="icon"
                     variant="outline"
                     className="h-7 w-7"
@@ -57,6 +60,7 @@ function CartPage() {
                   </Button>
                   <span className="w-8 text-center text-sm tabular-nums">{i.qty}</span>
                   <Button
+                    aria-label={t("shop.increase", { name: i.name })}
                     size="icon"
                     variant="outline"
                     className="h-7 w-7"
@@ -74,9 +78,10 @@ function CartPage() {
                   </Button>
                 </div>
                 <div className="w-24 text-right text-sm tabular-nums">
-                  {currency(i.qty * i.unitPrice)}
+                  {currency(i.qty * i.unitPrice, language)}
                 </div>
                 <Button
+                  aria-label={t("shop.remove", { name: i.name })}
                   size="icon"
                   variant="ghost"
                   onClick={() => cart.remove(i.productId, i.warehouseId)}
@@ -90,23 +95,23 @@ function CartPage() {
           <Card className="p-4">
             <div className="space-y-1 text-sm">
               <div className="flex justify-between text-muted-foreground">
-                <span>Subtotal</span>
-                <span className="tabular-nums">{currency(cart.subtotal)}</span>
+                <span>{t("shop.subtotal")}</span>
+                <span className="tabular-nums">{currency(cart.subtotal, language)}</span>
               </div>
               <div className="flex justify-between text-muted-foreground">
                 <span>{cart.taxLineLabel}</span>
-                <span className="tabular-nums">{currency(cart.tax)}</span>
+                <span className="tabular-nums">{currency(cart.tax, language)}</span>
               </div>
               <div className="flex justify-between pt-2 text-base font-semibold">
-                <span>Total</span>
-                <span className="tabular-nums">{currency(cart.total)}</span>
+                <span>{t("shop.total")}</span>
+                <span className="tabular-nums">{currency(cart.total, language)}</span>
               </div>
             </div>
             <Button asChild className="mt-4 w-full">
-              <Link to="/cashier">Continue to checkout</Link>
+              <Link to="/cashier">{t("shop.continue")}</Link>
             </Button>
             <Button variant="ghost" className="mt-2 w-full" onClick={cart.clear}>
-              Clear cart
+              {t("shop.clear")}
             </Button>
           </Card>
         </div>

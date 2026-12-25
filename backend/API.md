@@ -533,7 +533,7 @@ Read-only append-only log.
 
 ## Users
 
-Admin-only except `GET /users/me`.
+Admin-only except the authenticated self-service routes described below.
 
 ### `UserResponse`
 
@@ -567,6 +567,14 @@ Provisioning staff sets `ecosystemId` to the admin's ecosystem automatically.
 ### GET `/api/v1/users/me`
 
 **Roles:** any authenticated user.
+
+The profile includes a nullable `language` field. Existing and new employees start with no saved choice. Login and email confirmation return the same preference.
+
+---
+
+### PATCH `/api/v1/users/me/language`
+
+Any authenticated employee can save their own interface language. Send `{"language":"es"}` or `{"language":"en"}`. The response is the updated user profile. A missing, null or unsupported language returns HTTP 400.
 
 ---
 
@@ -682,6 +690,10 @@ Workspace configuration **per ecosystem** (tax, receipts, business mode). Persis
   "receiptFooter": "Thank you for your purchase!",
   "receiptLogoUrl": null,
   "businessMode": "auto",
+  "businessCountry": "VE",
+  "baseCurrency": "VES",
+  "businessTimeZone": "America/Caracas",
+  "salesEnabled": true,
   "updatedAt": "2026-07-15T12:00:00Z"
 }
 ```
@@ -690,6 +702,10 @@ Workspace configuration **per ecosystem** (tax, receipts, business mode). Persis
 | --- | --- |
 | `taxRate` | Decimal fraction `0`–`1` (e.g. `0.16` = 16%) |
 | `businessMode` | `auto` \| `single` \| `multi` — inventory/POS location UX preference |
+| `businessCountry` | Operating country (`DE` or `VE`). Defaults to `null` until selected. |
+| `baseCurrency` | Uppercase ISO 4217 currency with defined minor units (for example `EUR`, `VES` or `USD`). Defaults to `null`. Amounts on historical sales without a recorded currency retain an unknown denomination. |
+| `businessTimeZone` | IANA time zone ID such as `Europe/Berlin` or `America/Caracas`. Defaults to `null`. |
+| `salesEnabled` | Workspace sales preference. Defaults to `true` for new and existing workspaces. |
 
 ### PATCH `/api/v1/settings`
 

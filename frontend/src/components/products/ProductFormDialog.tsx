@@ -1,3 +1,4 @@
+import { useI18n } from "@/hooks/use-i18n";
 import { useEffect, useRef, useState } from "react";
 import { Plus, Upload, X } from "lucide-react";
 import {
@@ -28,6 +29,15 @@ import {
 } from "@/lib/storage";
 import { notify } from "@/lib/notify";
 
+const uploadErrors = new Map<
+  string,
+  "stock.photos.invalidType" | "stock.photos.tooLarge" | "stock.photos.signIn"
+>([
+  ["Use JPEG, PNG, WebP, or GIF images only.", "stock.photos.invalidType"],
+  ["Image must be 5 MB or smaller.", "stock.photos.tooLarge"],
+  ["You must be logged in to upload images.", "stock.photos.signIn"],
+] as const);
+
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -56,6 +66,7 @@ export function ProductFormDialog({
   onSubmit,
   pending,
 }: Props) {
+  const { t } = useI18n();
   const [form, setForm] = useState<ProductInput>(empty);
   const [imageUrl, setImageUrl] = useState("");
   const [uploadingImage, setUploadingImage] = useState(false);
@@ -102,7 +113,7 @@ export function ProductFormDialog({
 
   const handleFileUpload = async (file: File) => {
     if (!user?.ecosystemId) {
-      notify.error("Upload failed", "Your account is not assigned to a workspace yet.");
+      notify.error(t("stock.photos.uploadFailed"), t("stock.photos.noWorkspace"));
       return;
     }
 
@@ -115,9 +126,12 @@ export function ProductFormDialog({
       });
       const url = await uploadProductImage(file, path);
       set("images", [...form.images, url]);
-      notify.success("Image uploaded");
+      notify.success(t("stock.photos.uploaded"));
     } catch (err) {
-      notify.error("Upload failed", err instanceof Error ? err.message : "Could not upload image.");
+      notify.error(
+        t("stock.photos.uploadFailed"),
+        t(uploadErrors.get(err instanceof Error ? err.message : "") ?? "stock.photos.uploadError"),
+      );
     } finally {
       setUploadingImage(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -128,7 +142,7 @@ export function ProductFormDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{initial ? "Edit product" : "Add product"}</DialogTitle>
+          <DialogTitle>{initial ? t("stock.products.edit") : t("stock.products.add")}</DialogTitle>
         </DialogHeader>
         <form
           className="relative z-[1] space-y-3"
@@ -138,10 +152,10 @@ export function ProductFormDialog({
           }}
         >
           <div className="space-y-2 pb-6">
-            <Label>Photos</Label>
+            <Label>{t("stock.photos")}</Label>
             <ProductImageCarousel
               images={form.images}
-              alt={form.name || "Product"}
+              alt={form.name || t("stock.product")}
               aspect="aspect-[4/3]"
               className="w-full"
             />
@@ -159,7 +173,7 @@ export function ProductFormDialog({
             )}
             <div className="flex w-full flex-nowrap items-center gap-2">
               <Input
-                placeholder="Paste an image URL…"
+                placeholder={t("stock.photos.paste")}
                 value={imageUrl}
                 onChange={(e) => setImageUrl(e.target.value)}
                 onKeyDown={(e) => {
@@ -171,7 +185,7 @@ export function ProductFormDialog({
                 className="min-w-0 flex-1"
               />
               <Button type="button" variant="secondary" className="shrink-0" onClick={addImage}>
-                <Plus className="mr-1 h-4 w-4" /> Add URL
+                <Plus className="mr-1 h-4 w-4" /> {t("stock.photos.addUrl")}
               </Button>
               {uploadEnabled && (
                 <Button
@@ -182,16 +196,12 @@ export function ProductFormDialog({
                   onClick={() => fileInputRef.current?.click()}
                 >
                   <Upload className="mr-1 h-4 w-4" />
-                  {uploadingImage ? "Uploading…" : "Upload file"}
+                  {uploadingImage ? t("stock.photos.uploading") : t("stock.photos.upload")}
                 </Button>
               )}
             </div>
             {!uploadEnabled && (
-              <p className="text-xs text-muted-foreground">
-                Set <code className="text-foreground/80">VITE_SUPABASE_URL</code> and{" "}
-                <code className="text-foreground/80">VITE_SUPABASE_ANON_KEY</code> to enable file
-                uploads. URL paste works without them.
-              </p>
+              <p className="text-xs text-muted-foreground">{t("stock.photos.config")}</p>
             )}
             {form.images.length > 0 && (
               <div className="flex flex-wrap gap-2">
@@ -204,7 +214,7 @@ export function ProductFormDialog({
                     <button
                       type="button"
                       onClick={() => removeImage(idx)}
-                      aria-label="Remove image"
+                      aria-label={t("stock.photos.remove")}
                       className="absolute right-0 top-0 grid h-4 w-4 place-items-center rounded-bl-md bg-background/80 text-foreground hover:bg-destructive hover:text-destructive-foreground"
                     >
                       <X className="h-3 w-3" />
@@ -216,7 +226,7 @@ export function ProductFormDialog({
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="name">Name</Label>
+            <Label htmlFor="name">{t("stock.name")}</Label>
             <Input
               id="name"
               value={form.name}
@@ -226,7 +236,7 @@ export function ProductFormDialog({
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="sku">SKU</Label>
+              <Label htmlFor="sku">{t("stock.sku")}</Label>
               <Input
                 id="sku"
                 value={form.sku}
@@ -235,7 +245,7 @@ export function ProductFormDialog({
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="category">Category</Label>
+              <Label htmlFor="category">{t("stock.category")}</Label>
               <Input
                 id="category"
                 value={form.category}
@@ -246,7 +256,7 @@ export function ProductFormDialog({
           </div>
           <div className="grid grid-cols-3 gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="price">Price</Label>
+              <Label htmlFor="price">{t("stock.price")}</Label>
               <Input
                 id="price"
                 type="number"
@@ -256,7 +266,7 @@ export function ProductFormDialog({
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="stock">Stock</Label>
+              <Label htmlFor="stock">{t("stock.stock")}</Label>
               <Input
                 id="stock"
                 type="number"
@@ -265,10 +275,10 @@ export function ProductFormDialog({
                 readOnly
                 className="bg-muted/50"
               />
-              <p className="text-xs text-muted-foreground">Only editable in Stock Movements</p>
+              <p className="text-xs text-muted-foreground">{t("stock.products.stockHint")}</p>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="low">Low at</Label>
+              <Label htmlFor="low">{t("stock.level.threshold")}</Label>
               <Input
                 id="low"
                 type="number"
@@ -279,9 +289,9 @@ export function ProductFormDialog({
           </div>
           {!isSingleLocation && (
             <div className="space-y-1.5">
-              <Label>Warehouse</Label>
+              <Label>{t("stock.warehouse")}</Label>
               <Select value={form.warehouseId} onValueChange={(v) => set("warehouseId", v)}>
-                <SelectTrigger>
+                <SelectTrigger aria-label={t("stock.warehouse")}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -296,10 +306,10 @@ export function ProductFormDialog({
           )}
           <DialogFooter className="pt-2">
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-              Cancel
+              {t("stock.cancel")}
             </Button>
             <Button type="submit" disabled={pending || uploadingImage}>
-              {initial ? "Save changes" : "Create product"}
+              {initial ? t("stock.save") : t("stock.products.create")}
             </Button>
           </DialogFooter>
         </form>
