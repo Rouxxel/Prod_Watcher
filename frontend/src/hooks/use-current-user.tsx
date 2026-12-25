@@ -16,7 +16,7 @@ import type { User } from "@/types";
 
 interface LoginResult {
   ok: boolean;
-  error?: string;
+  code?: string;
   status?: number;
 }
 
@@ -81,9 +81,9 @@ export function CurrentUserProvider({ children }: { children: ReactNode }) {
         clearAccessToken();
         setUser(null);
         if (isApiError(err)) {
-          return { ok: false, error: err.message, status: err.status };
+          return { ok: false, code: err.code, status: err.status };
         }
-        return { ok: false, error: "Unable to log in." };
+        return { ok: false };
       }
     },
     [qc],

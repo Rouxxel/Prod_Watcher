@@ -199,3 +199,65 @@ for (const [role, mode, path, heading] of [
     await expect(page.getByRole("combobox", { name: "Language", exact: true })).toHaveValue("en");
   });
 }
+
+for (const language of ["en", "es"] as const) {
+  test(`shows localized API failures in ${language} after submitting a movement`, async ({
+    page,
+  }) => {
+    await mockWorkspace(page, "inventory");
+    await page.goto("/stock-movements");
+    const languageSelector = page.getByRole("combobox", { name: "Idioma", exact: true });
+    await expect(languageSelector).toHaveValue("es");
+    if (language === "en") await languageSelector.selectOption("en");
+
+    const english = language === "en";
+    const record = english ? "Record movement" : "Registrar movimiento";
+    await page.getByRole("button", { name: record, exact: true }).first().click();
+    const form = page.getByRole("dialog");
+    await form.getByLabel(english ? "Quantity" : "Cantidad", { exact: true }).fill("5");
+    await form.getByLabel(english ? "Provider" : "Proveedor", { exact: true }).fill("Test");
+    const message = "internal details must remain hidden";
+    const cases = [
+      {
+        status: 409,
+        body: { code: "INSUFFICIENT_STOCK", params: { requested: 5, available: 2 } },
+        expected: english ? "Requested 5, available 2." : "Cantidad solicitada: 5. Disponible: 2.",
+      },
+      {
+        status: 400,
+        body: { code: "INVALID_QUANTITY" },
+        expected: english
+          ? "Quantity must be greater than zero."
+          : "La cantidad debe ser mayor que cero.",
+      },
+      {
+        status: 409,
+        body: { code: "INSUFFICIENT_STOCK", params: { requested: 5, available: message } },
+        expected: english
+          ? "Refresh the data and check the available stock."
+          : "Actualiza los datos y revisa las existencias disponibles.",
+      },
+      {
+        status: 400,
+        body: {},
+        expected: english ? "Please check the information entered" : "Revisa los datos ingresados",
+      },
+      {
+        status: 409,
+        body: { code: "UNKNOWN_ERROR" },
+        expected: english ? "If the problem persists" : "Si el problema continúa",
+      },
+    ];
+    for (const { status, body, expected } of cases) {
+      await page.route(
+        "**/api/v1/stock-movements",
+        (route) =>
+          route.fulfill({ status, json: { status, error: message, detail: message, ...body } }),
+        { times: 1 },
+      );
+      await form.getByRole("button", { name: record, exact: true }).click();
+      await expect(page.getByText(expected, { exact: false }).last()).toBeVisible();
+      await expect(page.getByText(message, { exact: false })).toHaveCount(0);
+    }
+  });
+}
