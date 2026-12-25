@@ -28,6 +28,7 @@ export function isApiError(value: unknown): value is ApiError {
 type RequestOptions = {
   /** Attach Authorization header (default true). Set false for public auth routes. */
   auth?: boolean;
+  operationKey?: string;
 };
 
 function getBaseUrl(): string {
@@ -94,6 +95,8 @@ async function request<T>(
   const headers: Record<string, string> = {
     Accept: "application/json",
   };
+
+  if (options.operationKey) headers["Idempotency-Key"] = options.operationKey;
 
   if (body !== undefined) {
     headers["Content-Type"] = "application/json";

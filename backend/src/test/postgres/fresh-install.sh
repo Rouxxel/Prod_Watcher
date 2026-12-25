@@ -113,6 +113,10 @@ source ./warehouse-assignments.sh
 check_warehouse_assignments
 echo 'Employee warehouse assignment checks passed.'
 
+source ./posting.sh
+check_posting
+echo 'Atomic stock and checkout replay checks passed.'
+
 if [[ "${1:-}" == "--check-pool-recovery" ]]; then
     source ./pool-recovery.sh
     check_pool_recovery

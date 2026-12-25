@@ -102,6 +102,11 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.FORBIDDEN, ex.getMessage());
     }
 
+    @ExceptionHandler(OperationKeyConflictException.class)
+    public ResponseEntity<ErrorResponse> handleOperationConflict(OperationKeyConflictException ex) {
+        return build(HttpStatus.CONFLICT, ex.getMessage(), ex.getCode(), null);
+    }
+
     @ExceptionHandler(WarehouseAssignmentConflictException.class)
     public ResponseEntity<ErrorResponse> handleAssignmentConflict(WarehouseAssignmentConflictException ex) {
         return build(HttpStatus.CONFLICT, ex.getMessage(), ex.getCode(), null);

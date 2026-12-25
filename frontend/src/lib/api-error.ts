@@ -5,6 +5,8 @@ import { isApiError } from "@/services/api";
 
 export function validationMessageKey(code?: string) {
   switch (code) {
+    case "OPERATION_KEY_CONFLICT":
+      return "common.conflictHelp";
     case "INVALID_EMAIL":
       return "common.emailHelp";
     case "INVALID_QUANTITY":

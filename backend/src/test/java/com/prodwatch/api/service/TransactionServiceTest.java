@@ -40,6 +40,9 @@ class TransactionServiceTest extends AbstractIntegrationTest {
     private TransactionService transactionService;
 
     @Autowired
+    private PostingOperations posting;
+
+    @Autowired
     private StockMovementService stockMovementService;
 
     @Autowired
@@ -81,6 +84,19 @@ class TransactionServiceTest extends AbstractIntegrationTest {
         stockMovementService.create(
                 new StockMovementCreate(StockMovementType.IN, product.getId(), 10, null, warehouse.getId(), "Test Supplier", null, "seed"),
                 TestFixtures.currentUser(TestFixtures.WORKER_ID, AppRole.warehouse_worker));
+    }
+
+    @Test
+    void duplicateCheckoutReturnsSavedResultEvenAfterStockChanges() {
+        var key = java.util.UUID.randomUUID();
+        var user = TestFixtures.currentUser(TestFixtures.CASHIER_ID, AppRole.cashier);
+        var request = checkoutRequest(10, new BigDecimal("100.00"), new BigDecimal("16.00"), new BigDecimal("116.00"));
+        var saved = posting.checkout(key, request, user);
+        var replay = posting.checkout(key, request, user);
+        assertThat(replay.id()).isEqualTo(saved.id());
+        assertThat(replay.timestamp()).isEqualTo(saved.timestamp());
+        assertThat(replay.status()).isEqualTo(saved.status());
+        assertThat(inventoryBalanceService.getStockForCheckout(product.getId(), warehouse.getId())).isZero();
     }
 
     @Test

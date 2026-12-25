@@ -67,3 +67,7 @@ In **Stock movements → Physical counts** (**Movimientos de inventario → Cont
 Open **Users & Roles**, find the employee, and choose **Assigned locations** (**Usuarios y roles → Ubicaciones asignadas** in Spanish). Select one or more warehouses and save. Clear all checkboxes to remove the assignments. If another administrator edits the selection first, reload and review it before saving.
 
 Administrators manage the whole workspace. Existing employees and new hires start with an empty selection. Employees can work only at their assigned locations. An employee with an empty selection can still look up shared products, but has no warehouse balances, receipts or stock operations. Assign at least one site for receiving or selling. A manager can edit their assigned locations. Only an administrator creates new locations.
+
+### Retrying a receipt or sale
+
+If a stock movement or checkout loses its connection, retry the same entry in the same browser tab. ProdWatch reuses its posting identifier and returns the original result when the server already recorded it. A successful submission clears that identifier so a later identical receipt or sale can be posted separately.
