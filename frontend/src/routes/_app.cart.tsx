@@ -1,3 +1,4 @@
+import { MeasuredCartQuantity } from "@/components/products/QuantityDialog";
 import { useI18n } from "@/hooks/use-i18n";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ShoppingCart, Trash2, Plus, Minus } from "lucide-react";
@@ -59,33 +60,47 @@ function CartPage() {
                   )}
                 </div>
                 <div className="flex items-center gap-1">
-                  <Button
-                    aria-label={t("shop.decrease", { name: i.name })}
-                    size="icon"
-                    variant="outline"
-                    className="h-7 w-7"
-                    onClick={() => cart.setQty(i.productId, i.warehouseId, i.qty - 1, i.maxStock)}
-                  >
-                    <Minus className="h-3 w-3" />
-                  </Button>
-                  <span className="w-8 text-center text-sm tabular-nums">{i.qty}</span>
-                  <Button
-                    aria-label={t("shop.increase", { name: i.name })}
-                    size="icon"
-                    variant="outline"
-                    className="h-7 w-7"
-                    disabled={i.qty >= (i.maxStock ?? i.qty)}
-                    onClick={() => {
-                      const maxStock = i.maxStock ?? i.qty;
-                      if (i.qty >= maxStock) {
-                        validation.quantityExceedsStock(maxStock);
-                        return;
-                      }
-                      cart.setQty(i.productId, i.warehouseId, i.qty + 1, maxStock);
-                    }}
-                  >
-                    <Plus className="h-3 w-3" />
-                  </Button>
+                  {i.units && (i.units.baseUnit !== "PIECE" || i.units.unitsPerCase) ? (
+                    <MeasuredCartQuantity
+                      qty={i.qty}
+                      name={i.name}
+                      units={i.units}
+                      maxStock={i.maxStock ?? i.qty}
+                      onChange={(qty) => cart.setQty(i.productId, i.warehouseId, qty, i.maxStock)}
+                    />
+                  ) : (
+                    <>
+                      <Button
+                        aria-label={t("shop.decrease", { name: i.name })}
+                        size="icon"
+                        variant="outline"
+                        className="h-7 w-7"
+                        onClick={() =>
+                          cart.setQty(i.productId, i.warehouseId, i.qty - 1, i.maxStock)
+                        }
+                      >
+                        <Minus className="h-3 w-3" />
+                      </Button>
+                      <span className="w-8 text-center text-sm tabular-nums">{i.qty}</span>
+                      <Button
+                        aria-label={t("shop.increase", { name: i.name })}
+                        size="icon"
+                        variant="outline"
+                        className="h-7 w-7"
+                        disabled={i.qty >= (i.maxStock ?? i.qty)}
+                        onClick={() => {
+                          const maxStock = i.maxStock ?? i.qty;
+                          if (i.qty >= maxStock) {
+                            validation.quantityExceedsStock(maxStock);
+                            return;
+                          }
+                          cart.setQty(i.productId, i.warehouseId, i.qty + 1, maxStock);
+                        }}
+                      >
+                        <Plus className="h-3 w-3" />
+                      </Button>
+                    </>
+                  )}
                 </div>
                 <div className="w-24 text-right text-sm tabular-nums">
                   {currency(i.qty * i.unitPrice, language, i.priceCurrency, cart.minorUnits)}

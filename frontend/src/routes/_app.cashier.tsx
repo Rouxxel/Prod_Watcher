@@ -1,3 +1,7 @@
+import { BarcodeEntry } from "@/components/products/BarcodeEntry";
+import { QuantityDialog, MeasuredCartQuantity } from "@/components/products/QuantityDialog";
+import { formatQuantity, pieceUnits, type Pack } from "@/components/products/stock-quantity";
+import type { Product } from "@/types";
 import { useI18n } from "@/hooks/use-i18n";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
@@ -56,6 +60,7 @@ function CashierPage() {
   const [warehouseId, setWarehouseId] = useState<string>("");
   const products = useProducts(warehouseId || undefined);
   const cart = useCart();
+  const [entry, setEntry] = useState<{ product: Product; pack: Pack } | null>(null);
   const [query, setQuery] = useState("");
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [lastTransaction, setLastTransaction] = useState<Transaction | null>(null);
@@ -75,16 +80,28 @@ function CashierPage() {
       .filter((p) => !q || p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q));
   }, [products.data, query]);
 
-  const handleAdd = (product: (typeof filtered)[number]) => {
-    if (!selectedWarehouse || product.stock <= 0) return;
+  const handleAdd = (product: Product, quantity = 1) => {
+    if (!selectedWarehouse) return false;
+    if (product.stock <= 0) {
+      validation.quantityExceedsStock(product.stock);
+      return false;
+    }
     const added = cart.add(product, {
       warehouseId: selectedWarehouse.id,
       warehouseName: selectedWarehouse.name,
       maxStock: product.stock,
+      quantity,
     });
     if (added) {
       toast.success(t("shop.added", { product: product.name, warehouse: selectedWarehouse.name }));
     }
+    return added;
+  };
+
+  const selectProduct = (product: Product, pack: Pack) => {
+    if (product.units && (product.units.baseUnit !== "PIECE" || product.units.unitsPerCase))
+      setEntry({ product, pack });
+    else handleAdd(product);
   };
 
   const handleCheckout = async () => {
@@ -133,7 +150,13 @@ function CashierPage() {
                 className="pl-9"
               />
             </div>
-            <Select value={warehouseId} onValueChange={setWarehouseId}>
+            <Select
+              value={warehouseId}
+              onValueChange={(id) => {
+                setEntry(null);
+                setWarehouseId(id);
+              }}
+            >
               <SelectTrigger aria-label={t("shop.warehouse")} className="w-[200px]">
                 <SelectValue placeholder={t("shop.warehouse")} />
               </SelectTrigger>
@@ -147,6 +170,29 @@ function CashierPage() {
             </Select>
           </div>
 
+          {!readOnly && selectedWarehouse && (
+            <BarcodeEntry key={warehouseId} warehouseId={warehouseId} onMatch={selectProduct} />
+          )}
+          {entry && (
+            <QuantityDialog
+              name={entry.product.name}
+              units={entry.product.units ?? pieceUnits}
+              initial={1}
+              initialPack={entry.pack}
+              maxStock={
+                (Math.round(entry.product.stock * 1000) -
+                  Math.round(
+                    1000 *
+                      (cart.items.find(
+                        (i) => i.productId === entry.product.id && i.warehouseId === warehouseId,
+                      )?.qty ?? 0),
+                  )) /
+                1000
+              }
+              onApply={(qty) => handleAdd(entry.product, qty)}
+              onClose={() => setEntry(null)}
+            />
+          )}
           {selectedWarehouse && (
             <p className="mb-3 text-xs text-muted-foreground">
               {t(readOnly ? "shop.viewStock" : "shop.addFromWarehouse", {
@@ -188,7 +234,7 @@ function CashierPage() {
                         )}
                       </span>
                       <Badge variant="outline" className="text-[10px]">
-                        {t("shop.inStock", { count: p.stock })}
+                        {t("shop.inStock", { count: formatQuantity(p.stock, language) })}
                       </Badge>
                     </div>
                   </div>
@@ -197,7 +243,7 @@ function CashierPage() {
                     key={p.id}
                     type="button"
                     disabled={p.stock <= 0 || cart.isCheckingOut}
-                    onClick={() => handleAdd(p)}
+                    onClick={() => selectProduct(p, "BASE")}
                     className="group flex flex-col gap-1 rounded-md border border-border bg-card p-3 text-left transition hover:border-primary/50 hover:shadow-[var(--shadow-soft)] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <div className="text-sm font-medium">{p.name}</div>
@@ -214,7 +260,7 @@ function CashierPage() {
                         )}
                       </span>
                       <Badge variant="outline" className="text-[10px]">
-                        {t("shop.inStock", { count: p.stock })}
+                        {t("shop.inStock", { count: formatQuantity(p.stock, language) })}
                       </Badge>
                     </div>
                   </button>
@@ -256,35 +302,49 @@ function CashierPage() {
                       </div>
                     </div>
                     <div className="mt-2 flex items-center gap-1">
-                      <Button
-                        aria-label={t("shop.decrease", { name: i.name })}
-                        size="icon"
-                        variant="outline"
-                        className="h-7 w-7"
-                        onClick={() =>
-                          cart.setQty(i.productId, i.warehouseId, i.qty - 1, i.maxStock)
-                        }
-                      >
-                        <Minus className="h-3 w-3" />
-                      </Button>
-                      <span className="w-8 text-center text-sm tabular-nums">{i.qty}</span>
-                      <Button
-                        aria-label={t("shop.increase", { name: i.name })}
-                        size="icon"
-                        variant="outline"
-                        className="h-7 w-7"
-                        disabled={i.qty >= (i.maxStock ?? i.qty)}
-                        onClick={() => {
-                          const maxStock = i.maxStock ?? i.qty;
-                          if (i.qty >= maxStock) {
-                            validation.quantityExceedsStock(maxStock);
-                            return;
+                      {i.units && (i.units.baseUnit !== "PIECE" || i.units.unitsPerCase) ? (
+                        <MeasuredCartQuantity
+                          qty={i.qty}
+                          name={i.name}
+                          units={i.units}
+                          maxStock={i.maxStock ?? i.qty}
+                          onChange={(qty) =>
+                            cart.setQty(i.productId, i.warehouseId, qty, i.maxStock)
                           }
-                          cart.setQty(i.productId, i.warehouseId, i.qty + 1, maxStock);
-                        }}
-                      >
-                        <Plus className="h-3 w-3" />
-                      </Button>
+                        />
+                      ) : (
+                        <>
+                          <Button
+                            aria-label={t("shop.decrease", { name: i.name })}
+                            size="icon"
+                            variant="outline"
+                            className="h-7 w-7"
+                            onClick={() =>
+                              cart.setQty(i.productId, i.warehouseId, i.qty - 1, i.maxStock)
+                            }
+                          >
+                            <Minus className="h-3 w-3" />
+                          </Button>
+                          <span className="w-8 text-center text-sm tabular-nums">{i.qty}</span>
+                          <Button
+                            aria-label={t("shop.increase", { name: i.name })}
+                            size="icon"
+                            variant="outline"
+                            className="h-7 w-7"
+                            disabled={i.qty >= (i.maxStock ?? i.qty)}
+                            onClick={() => {
+                              const maxStock = i.maxStock ?? i.qty;
+                              if (i.qty >= maxStock) {
+                                validation.quantityExceedsStock(maxStock);
+                                return;
+                              }
+                              cart.setQty(i.productId, i.warehouseId, i.qty + 1, maxStock);
+                            }}
+                          >
+                            <Plus className="h-3 w-3" />
+                          </Button>
+                        </>
+                      )}
                       <Button
                         aria-label={t("shop.remove", { name: i.name })}
                         size="icon"
@@ -380,7 +440,7 @@ function CashierPage() {
                     className="flex justify-between gap-2 px-3 py-2"
                   >
                     <span className="min-w-0 truncate">
-                      {item.name} × {item.qty}
+                      {item.name} × {formatQuantity(item.qty, language)}
                     </span>
                     <span className="shrink-0 tabular-nums">
                       {historicalAmount(

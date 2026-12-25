@@ -56,8 +56,10 @@ public class ProductsController {
     @RateLimit("products_endpoint")
     @GetMapping("/by-barcode")
     public ProductBarcodeResponse getByBarcode(
-            @RequestParam(required = false) String barcode, @AuthenticationPrincipal CurrentUser user) {
-        return productService.getByBarcode(barcode, user);
+            @RequestParam(required = false) String barcode,
+            @RequestParam(required = false) UUID warehouseId,
+            @AuthenticationPrincipal CurrentUser user) {
+        return productService.getByBarcode(barcode, warehouseId, user);
     }
 
     @RateLimit("products_endpoint")

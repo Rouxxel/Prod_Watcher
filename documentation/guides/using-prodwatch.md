@@ -41,3 +41,11 @@ The top bar lets people with access to both modes switch between **Inventory** a
 Admins use **Settings** for business identity, contact details, the workspace tax rate, receipt presentation and the single- or multi-location display preference. The form accepts the tax rate as a percentage. The API uses a decimal fraction, so **16%** in the form corresponds to `0.16` on the API.
 
 The settings API also accepts a business country (`DE` or `VE`), a base currency, an IANA time zone and a sales-enabled preference. These are workspace settings shared by staff. The current web form covers the fields listed above. Prices in the web client currently display in USD and times use the browser's time zone. Saving regional settings alone does not change checkout availability or convert existing amounts. [Settings API](../../backend/API.md#settings) · [Regional requirements](../specs/PRD.md)
+
+### Receiving and selling by unit or case
+
+Choose a base unit when creating a product. Pieces use whole quantities. Kilograms and liters support up to three decimal places. For packaged stock, enter the base quantity in one case and optionally enter distinct barcodes for the individual unit and case. Keep leading zeroes when entering barcodes.
+
+In a stock movement, scan a barcode into the barcode field and press Enter, or select the product manually. Choose the unit or case, enter the quantity, and review the base-unit total before recording. Two cases of 24 pieces record 48 pieces. A code without a unique match requires a new scan or manual selection.
+
+At the cashier, choose the selling warehouse and scan or select the product. Confirm the measured or case quantity before adding it to the cart. Select the quantity on a measured or packaged cart line to change it. Use the decimal separator for the current language, such as `0.750` in English or `0,750` in Spanish.

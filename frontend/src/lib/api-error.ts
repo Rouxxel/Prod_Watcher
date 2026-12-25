@@ -1,4 +1,4 @@
-import { uiMessage as t } from "@/lib/i18n/language";
+import { browserLanguage, uiMessage as t } from "@/lib/i18n/language";
 import { captureApiError, type ApiErrorContext } from "@/lib/error-capture";
 import { notify, validation } from "@/lib/notify";
 import { isApiError } from "@/services/api";
@@ -38,9 +38,15 @@ export function toastApiError(
       return;
     }
     if (err.status === 409 && err.code === "INSUFFICIENT_STOCK") {
+      const numbers = new Intl.NumberFormat(browserLanguage(), { maximumFractionDigits: 3 });
       notify.error(
         t("common.stock"),
-        err.params ? t("common.stockShortfall", err.params) : t("common.conflictHelp"),
+        err.params
+          ? t("common.stockShortfall", {
+              requested: numbers.format(err.params.requested),
+              available: numbers.format(err.params.available),
+            })
+          : t("common.conflictHelp"),
       );
       return;
     }

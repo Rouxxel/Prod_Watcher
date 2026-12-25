@@ -1,3 +1,6 @@
+import { BarcodeEntry } from "@/components/products/BarcodeEntry";
+import { QuantityEntry } from "@/components/products/QuantityEntry";
+import { baseQuantity, pieceUnits, type Pack } from "@/components/products/stock-quantity";
 import { useI18n } from "@/hooks/use-i18n";
 import { useState, type FormEvent } from "react";
 import {
@@ -47,7 +50,7 @@ export function MovementFormDialog({
   onSubmit,
   pending,
 }: Props) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const [form, setForm] = useState<StockMovementInput>(() => ({
     type: "IN",
     productId: products[0]?.id ?? "",
@@ -64,6 +67,14 @@ export function MovementFormDialog({
   const [locationError, setLocationError] = useState<
     "stock.movements.locationUnavailable" | "stock.movements.locationCheckFailed" | null
   >(null);
+  const [pack, setPack] = useState<Pack>("BASE");
+  const [quantityText, setQuantityText] = useState("1");
+  const [scanPending, setScanPending] = useState(false);
+  const [scanKey, setScanKey] = useState(0);
+  const [scanned, setScanned] = useState<Product | null>(null);
+  const options = scanned ? [scanned, ...products.filter((p) => p.id !== scanned.id)] : products;
+  const units = options.find((p) => p.id === form.productId)?.units ?? pieceUnits;
+  const quantity = baseQuantity(quantityText, units, pack, language);
   const busy = checking || pending;
 
   const visibleLocation = (id: string | null | undefined) =>
@@ -77,7 +88,7 @@ export function MovementFormDialog({
       notify.error(t("stock.movements.selectProduct"));
       return false;
     }
-    if (form.qty <= 0) {
+    if (quantity === null) {
       notify.error(t("stock.movements.invalidQty"), t("stock.movements.positiveQty"));
       return false;
     }
@@ -121,7 +132,7 @@ export function MovementFormDialog({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || !validate()) return;
+    if (busy || scanPending || !validate() || quantity === null) return;
     setChecking(true);
     setLocationError(null);
     const from =
@@ -161,6 +172,7 @@ export function MovementFormDialog({
 
     onSubmit({
       ...form,
+      qty: quantity,
       fromWarehouseId: from,
       toWarehouseId: to,
       provider: form.type === "IN" ? form.provider?.trim() || null : null,
@@ -225,32 +237,50 @@ export function MovementFormDialog({
               </SelectContent>
             </Select>
           </div>
+          <BarcodeEntry
+            key={scanKey}
+            onPending={(pending) => {
+              setScanPending(pending);
+              if (pending) set("productId", "");
+            }}
+            onMatch={(p, kind) => {
+              setScanned(p);
+              set("productId", p.id);
+              setPack(kind);
+              setQuantityText("1");
+            }}
+          />
           <div className="space-y-1.5">
-            <Label>{t("stock.product")}</Label>
-            <Select value={form.productId} onValueChange={(v) => set("productId", v)}>
-              <SelectTrigger aria-label={t("stock.product")}>
-                <SelectValue placeholder={t("stock.movements.productPlaceholder")} />
-              </SelectTrigger>
-              <SelectContent>
-                {products.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.name} ({p.sku})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <Label htmlFor="movement-product">{t("stock.product")}</Label>
+            <select
+              id="movement-product"
+              className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+              value={form.productId}
+              onChange={(e) => {
+                set("productId", e.target.value);
+                setPack("BASE");
+                setQuantityText("1");
+                setScanPending(false);
+                setScanKey((k) => k + 1);
+              }}
+            >
+              <option value="" disabled>
+                {t("stock.movements.productPlaceholder")}
+              </option>
+              {options.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} ({p.sku})
+                </option>
+              ))}
+            </select>
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="movement-qty">{t("stock.quantity")}</Label>
-            <Input
-              id="movement-qty"
-              type="number"
-              min={1}
-              value={form.qty}
-              onChange={(e) => set("qty", Number(e.target.value))}
-              required
-            />
-          </div>
+          <QuantityEntry
+            raw={quantityText}
+            onChange={setQuantityText}
+            units={units}
+            pack={pack}
+            onPack={setPack}
+          />
           {form.type === "IN" && (
             <div className="space-y-1.5">
               <Label htmlFor="movement-provider">{t("stock.provider")}</Label>
@@ -370,7 +400,10 @@ export function MovementFormDialog({
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
               {t("stock.cancel")}
             </Button>
-            <Button type="submit" disabled={busy}>
+            <Button
+              type="submit"
+              disabled={busy || scanPending || !form.productId || quantity === null}
+            >
               {t("stock.movements.record")}
             </Button>
           </DialogFooter>

@@ -109,7 +109,7 @@ public class ProductService {
     }
 
     @Transactional(readOnly = true)
-    public ProductBarcodeResponse getByBarcode(String barcode, CurrentUser user) {
+    public ProductBarcodeResponse getByBarcode(String barcode, UUID stockWarehouseId, CurrentUser user) {
         UUID ecosystemId = TenantContext.requireEcosystemId(user);
         if (barcode == null) {
             throw new BusinessRuleException("A barcode is required");
@@ -122,7 +122,7 @@ public class ProductService {
         if (baseUnitsPerScan == null) {
             throw new BusinessRuleException("Case barcode requires a case conversion");
         }
-        return new ProductBarcodeResponse(toResponse(product, null, ecosystemId), kind, baseUnitsPerScan);
+        return new ProductBarcodeResponse(toResponse(product, stockWarehouseId, ecosystemId), kind, baseUnitsPerScan);
     }
 
     @Transactional
