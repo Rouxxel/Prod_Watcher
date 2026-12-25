@@ -550,3 +550,129 @@ test("sells measured quantities and edits a Spanish decimal in the cart", async 
   expect(transactions).toMatchObject([{ items: [{ qty: 0.75 }], subtotal: 7.5 }]);
   expect(scans).toEqual([{ code: "000750", location: warehouse.id }]);
 });
+
+for (const language of ["en", "es"] as const) {
+  test(
+    "imports opening stock in " + language + " with sales disabled and recovers a lost response",
+    async ({ page }) => {
+      const es = language === "es";
+      await mockWorkspace(page, "inventory", "admin", [warehouse], {
+        businessMode: "single",
+        salesEnabled: false,
+      });
+      const keys: string[] = [];
+      let quantity = "",
+        previewSheet = "";
+      let posted: { importKey: string; previewId: string; postedRows: number } | null = null;
+      await page.route("**/opening-imports/**", async (route) => {
+        const req = route.request();
+        if (req.url().endsWith("/preview")) {
+          const data = req.postDataJSON();
+          expect(data.columns).toEqual({
+            sku: "Código",
+            warehouseId: "Lugar",
+            unit: "Unidad",
+            quantity: "Cantidad",
+          });
+          previewSheet = data.sheet;
+          quantity = previewSheet.split("\t").at(-1)!;
+          const valid = quantity === "2";
+          return route.fulfill({
+            json: {
+              previewId: valid ? "approved" : "invalid",
+              valid,
+              rows: [
+                {
+                  rowNumber: 3,
+                  sku: "0007",
+                  barcode: "",
+                  warehouse: warehouse.id,
+                  unit: "PIECE",
+                  quantity,
+                  resolvedSku: "0007",
+                  warehouseId: warehouse.id,
+                  warehouseName: warehouse.name,
+                  baseUnit: "PIECE",
+                  baseQuantity: valid ? 2 : null,
+                  errors: valid ? [] : ["INVALID_QUANTITY"],
+                },
+              ],
+            },
+          });
+        }
+        if (req.url().endsWith("/apply")) {
+          const data = req.postDataJSON();
+          expect(data.source.sheet).toBe(previewSheet);
+          keys.push(data.importKey);
+          posted = { importKey: data.importKey, previewId: "approved", postedRows: 1 };
+          if (keys.length === 1) return route.abort("failed");
+          return route.fulfill({ json: posted });
+        }
+        expect(req.url()).toContain(posted!.importKey);
+        return route.fulfill({ json: posted });
+      });
+      await page.goto("/products");
+      if (!es) await page.getByRole("combobox", { name: "Idioma", exact: true }).selectOption("en");
+      const title = es ? "Importar inventario inicial" : "Import opening stock";
+      await page.getByRole("button", { name: title }).click();
+      const dialog = page.getByRole("dialog");
+      const download = page.waitForEvent("download");
+      await dialog
+        .getByRole("button", { name: es ? "Descargar plantilla" : "Download template" })
+        .click();
+      expect((await download).suggestedFilename()).toBe("opening-stock.tsv");
+      const sheet = "Código\tLugar\tUnidad\tCantidad\n\n0007\t" + warehouse.id + "\tPIECE\t";
+      await dialog.getByLabel(es ? "Cargar archivo TSV" : "Upload TSV file").setInputFiles({
+        name: "shop.tsv",
+        mimeType: "text/tab-separated-values",
+        buffer: Buffer.from(sheet + "0"),
+      });
+      for (const [name, header] of [
+        ["SKU", "Código"],
+        [es ? "Sede" : "Location", "Lugar"],
+        [es ? "Unidad" : "Unit", "Unidad"],
+        [es ? "Cantidad" : "Quantity", "Cantidad"],
+      ]) {
+        await dialog.getByRole("combobox", { name, exact: true }).selectOption(header);
+      }
+      const preview = dialog.getByRole("button", {
+        name: es ? "Revisar inventario" : "Preview stock",
+      });
+      await preview.click();
+      await expect(dialog.getByRole("row").filter({ hasText: "0007" })).toContainText(
+        es ? "Revisa la cantidad" : "Check the quantity",
+      );
+      await expect(dialog.getByRole("cell", { name: "3", exact: true })).toBeVisible();
+      const apply = dialog.getByRole("button", {
+        name: es ? "Registrar inventario inicial" : "Post opening stock",
+      });
+      await expect(apply).toHaveCount(0);
+      await dialog
+        .getByRole("textbox", { name: es ? "Pegar o editar hoja" : "Paste or edit spreadsheet" })
+        .fill(sheet + "2");
+      await preview.click();
+      await expect(apply).toBeDisabled();
+      await dialog.getByRole("checkbox", { name: /Depósito Norte/ }).check();
+      await apply.click();
+      await expect(dialog.getByRole("alert")).toContainText(
+        es ? "No se pudo confirmar" : "could not be confirmed",
+      );
+      if (es) {
+        await apply.click();
+        expect(keys[1]).toBe(keys[0]);
+      } else {
+        await page.reload();
+        await page.getByRole("button", { name: title }).click();
+        await dialog.getByRole("button", { name: "Check last import receipt" }).click();
+      }
+      await expect(dialog.getByRole("status")).toContainText(
+        es ? "Filas registradas: 1" : "Rows posted: 1",
+      );
+      const stored = await page.evaluate(() =>
+        Object.entries(sessionStorage).filter(([k]) => k.startsWith("prodwatch:opening-import:")),
+      );
+      expect(stored).toHaveLength(1);
+      expect(JSON.parse(stored[0][1])).toEqual({ importKey: keys[0], previewId: "approved" });
+    },
+  );
+}
