@@ -1,8 +1,8 @@
 DO $$
 BEGIN
     IF (SELECT count(*) FROM public.flyway_schema_history
-        WHERE version IN ('26', '27', '28', '29', '30', '31', '32', '33', '34', '34.1', '35', '36', '37') AND success AND checksum IS NOT NULL) <> 13 THEN
-        RAISE EXCEPTION 'Expected successful V26 through V37 migrations';
+        WHERE version IN ('26', '27', '28', '29', '30', '31', '32', '33', '34', '34.1', '35', '36', '37', '37.1') AND success AND checksum IS NOT NULL) <> 14 THEN
+        RAISE EXCEPTION 'Expected successful V26 through V37.1 migrations';
     END IF;
 
     IF (SELECT installed_rank FROM public.flyway_schema_history WHERE version = '37') <=
@@ -10,6 +10,12 @@ BEGIN
        to_regclass('public.idx_products_workspace_name_id') IS NULL OR
        to_regclass('public.idx_products_workspace_sku_id') IS NULL THEN
         RAISE EXCEPTION 'Expected catalog indexes to follow shipment migration';
+    END IF;
+
+    IF (SELECT installed_rank FROM public.flyway_schema_history WHERE version = '37.1') <=
+       (SELECT installed_rank FROM public.flyway_schema_history WHERE version = '37') OR
+       to_regclass('public.inventory_report_cutoffs_expiry') IS NULL THEN
+        RAISE EXCEPTION 'Expected report cutoffs to follow catalog indexes';
     END IF;
 
     IF EXISTS (SELECT FROM public.warehouse_assignments) THEN

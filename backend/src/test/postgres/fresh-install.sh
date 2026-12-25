@@ -73,7 +73,7 @@ if [[ "${1:-}" == "--check-upgrade" ]]; then
     migrated_history=$(legacy_history)
     [[ "$legacy_migrations" == "$migrated_history" ]] || { echo 'Upgrade changed prior Flyway history' >&2; exit 1; }
     [[ "$legacy_money" == "$(financial_data)" ]] || { echo 'Upgrade changed financial records' >&2; exit 1; }
-    [[ "$legacy_movements" == "$(sql -c "SELECT to_jsonb(m) - 'ledger_position' FROM public.stock_movements m ORDER BY id")" ]] \
+    [[ "$legacy_movements" == "$(sql -c "SELECT to_jsonb(m) - ARRAY['ledger_position','report_xid'] FROM public.stock_movements m ORDER BY id")" ]] \
         || { echo 'Upgrade changed historical stock movements' >&2; exit 1; }
     migrated_rows=$(workspace_data)
     [[ "$legacy_rows" == "$migrated_rows" ]] || { echo 'Upgrade changed pre-V27 workspace data' >&2; exit 1; }
@@ -124,6 +124,10 @@ echo 'Shipment dispatch, partial receipt, resolution, scope and concurrent repla
 source ./catalog-benchmark.sh
 check_shipment_catalog_page
 echo 'Warehouse-scoped catalog paging and shipment balances passed.'
+
+source ./inventory-report.sh
+check_inventory_report
+echo 'Scoped ledger reports, snapshot cutoffs and CSV checks passed.'
 
 if [[ "${1:-}" == "--check-pool-recovery" ]]; then
     source ./pool-recovery.sh
