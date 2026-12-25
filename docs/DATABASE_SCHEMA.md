@@ -2,9 +2,7 @@
 
 PostgreSQL schema on **Supabase** for ProdWatch inventory + POS. **Multi-tenant:** business data is scoped by `ecosystem_id`.
 
-Migrations live in `backend/src/main/resources/db/migration/` (the greenfield Flyway V1–V14 chain). Frontend domain types: `frontend/src/types/index.ts`.
-
-> **Legacy safety:** V1–V14 is only for a new, empty database. A database with the historical V1–V26 Flyway history must stay on a pre-squash release or branch; do not apply this chain, repair, or baseline it in place.
+The active [Flyway migrations](../backend/src/main/resources/db/migration/README.md) maintain the same version history for new and existing databases. Frontend domain types live in `frontend/src/types/index.ts`.
 
 **Demo ecosystem id:** `33333333-3333-4333-8333-333333333301` (`Acme Demo`).
 
@@ -142,7 +140,7 @@ erDiagram
 
 **Uniqueness (per ecosystem):** `UNIQUE (ecosystem_id, sku)` on `products`; `UNIQUE (ecosystem_id)` on `workspace_settings`. Email remains globally unique on `profiles`.
 
-**Views (computed and ecosystem-aware in V8):**
+**Views (computed and ecosystem-aware in V23):**
 
 - `inventory_balances` — `(ecosystem_id, product_id, warehouse_id, quantity)` from `stock_movements`
 - `product_stock_summary` — product stock at `default_warehouse_id` within matching ecosystem
@@ -150,7 +148,7 @@ erDiagram
 **External (Supabase managed):**
 
 - `auth.users` — login identities; trigger creates `profiles` on insert (`ecosystem_id` null until bootstrap)
-- `storage.buckets` / `storage.objects` — `product-images` bucket and ecosystem-scoped writes (`V13`)
+- `storage.buckets` / `storage.objects` — `product-images` bucket and ecosystem-scoped writes (`V26`)
 
 ---
 
@@ -329,7 +327,7 @@ Per-ecosystem workspace configuration.
 | `updated_at` | `timestamptz` | NOT NULL, DEFAULT `now()` |
 | `updated_by` | `uuid` | FK → `profiles(id)` ON DELETE SET NULL |
 
-Demo row id `00000000-0000-4000-8000-000000000001` is seeded for Acme Demo in `V14`.
+Demo row id `00000000-0000-4000-8000-000000000001` is created in V18 and assigned to Acme Demo in V21.
 
 ---
 
@@ -388,7 +386,7 @@ Tenant tables use `ecosystem_id = current_user_ecosystem_id()` (plus role checks
 | **transactions** | Per ecosystem | POS scoped |
 | **workspace_settings** | Per ecosystem | One row per `ecosystem_id` |
 
-**Storage** (`product-images`, V13): public read; inventory-role **writes** require path prefix `split_part(name,'/',1) = current_user_ecosystem_id()::text`.
+**Storage** (`product-images`, V26): public read; inventory-role **writes** require path prefix `split_part(name,'/',1) = current_user_ecosystem_id()::text`.
 
 ---
 
@@ -455,23 +453,6 @@ Tenant tables use `ecosystem_id = current_user_ecosystem_id()` (plus role checks
 
 ---
 
-## Migration index (greenfield V1–V14)
+## Migration index
 
-| Version | File | Contents |
-| --- | --- | --- |
-| V1 | `V1__extensions_and_enums.sql` | Extensions and final enum types |
-| V2 | `V2__auth_helpers.sql` | `has_role`, `current_user_role`, `is_active_user` |
-| V3 | `V3__ecosystems.sql` | `ecosystems` table and update trigger |
-| V4 | `V4__profiles_and_roles.sql` | `profiles`, `user_roles`, auth trigger, bootstrap admin |
-| V5 | `V5__warehouses.sql` | Ecosystem-scoped warehouses |
-| V6 | `V6__products.sql` | Ecosystem-scoped products and per-ecosystem SKU uniqueness |
-| V7 | `V7__stock_movements.sql` | Final stock ledger, including `provider` and `recipient` |
-| V8 | `V8__inventory_balances_view.sql` | Ecosystem-aware `inventory_balances` and `product_stock_summary` |
-| V9 | `V9__audit_entries.sql` | Ecosystem audit entries with `entity_label` |
-| V10 | `V10__transactions.sql` | Ecosystem-scoped POS transactions |
-| V11 | `V11__workspace_settings.sql` | Per-ecosystem workspace settings |
-| V12 | `V12__rls_policies.sql` | Ecosystem helper, final RLS policies, and view security |
-| V13 | `V13__storage_product_images.sql` | Product-images bucket and ecosystem-prefixed writes |
-| V14 | `V14__seed_data.sql` | Acme Demo ecosystem, catalog/settings, and activity seed |
-
-The V1–V14 chain is greenfield-only. The prior V1–V26 files are retained outside the Flyway location under `backend/src/main/resources/db/migration_archive/pre_squash_V1-V26/`.
+The [migration guide](../backend/src/main/resources/db/migration/README.md) lists the active versions and explains migration history handling on fresh and existing Supabase projects.

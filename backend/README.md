@@ -77,8 +77,7 @@ Optional:
 
 `bootRun` and the start scripts load `backend/.env` automatically.
 
-On a **new, empty database**, Flyway applies migrations `V1`–`V14` against Supabase Postgres.
-Startup runs `flyway.repair()` then `migrate()` to heal checksum drift from line-ending edits on already-applied migrations. **Never start this build against a database with legacy V1–V26 Flyway history:** reused version numbers have different descriptions and checksums. Keep existing databases on the pre-squash release or branch.
+On a **new Supabase project**, enable Auth and Storage and set `SPRING_FLYWAY_BASELINE_VERSION=0` for the first start so the complete historical migration chain runs from V1. On an existing installation with a Flyway history, keep the current migration location. Startup runs `repair()` then `migrate()` and uses the recorded history. See the [migration guide](src/main/resources/db/migration/README.md) for manually provisioned databases.
 
 ### 4. Seed dev users (optional)
 
@@ -258,23 +257,12 @@ backend/
 ├── API.md                 # REST contract
 ├── src/main/java/...      # com.prodwatch.api.*
 ├── src/main/resources/
-│   ├── db/migration/      # Greenfield Flyway V1–V14
+│   ├── db/migration/      # Active Flyway migrations
 │   └── core_specs/        # config_file.json, general_data.json
 ├── scripts/               # seed-auth-users.*
 └── .env.example
 ```
 
-### Greenfield Flyway migrations
+### PostgreSQL installation test
 
-| Version | Purpose |
-| --- | --- |
-| V1 | Extensions and final enums, including `void_` |
-| V2 | Auth helper functions |
-| V3–V4 | Ecosystems; profiles, roles, and auth triggers |
-| V5–V7 | Warehouses, products, and stock movements (including `provider` / `recipient`) |
-| V8–V10 | Ecosystem-scoped views, audit entries (including `entity_label`), and transactions |
-| V11–V12 | Per-ecosystem workspace settings and RLS |
-| V13 | Storage bucket with ecosystem-prefixed write policies |
-| V14 | Acme Demo ecosystem/catalog and ecosystem-aware demo activity seed |
-
-This catalog is **greenfield-only**. Existing V1–V26 databases must remain on the pre-squash release or branch. Full catalog: [`src/main/resources/db/migration/README.md`](src/main/resources/db/migration/README.md).
+Build the JAR in `backend/` with `./gradlew bootJar`, then run `bash src/test/postgres/fresh-install.sh`. The test starts disposable Supabase PostgreSQL and Java containers, checks API database health, then restarts the API and verifies the migration history and a saved workspace. It requires Bash and Docker Compose with `up --wait` support.
