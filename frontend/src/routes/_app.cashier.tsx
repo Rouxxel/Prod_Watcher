@@ -24,10 +24,10 @@ import {
 } from "@/components/ui/dialog";
 import { useProducts, useWarehouses } from "@/hooks/queries";
 import { cartLineKey, useCart } from "@/hooks/use-cart";
-import { useSettingsContext } from "@/hooks/use-settings";
+import { useCurrencies, useSettingsContext } from "@/hooks/use-settings";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { canUsePosCheckout } from "@/lib/role-access";
-import { currency, dateTime } from "@/lib/format";
+import { currency, dateTime, historicalAmount } from "@/lib/format";
 import { validation } from "@/lib/notify";
 import { toast } from "sonner";
 import type { Transaction } from "@/types";
@@ -39,12 +39,23 @@ export const Route = createFileRoute("/_app/cashier")({
 function CashierPage() {
   const { t, language } = useI18n();
   const { user } = useCurrentUser();
-  const readOnly = user ? !canUsePosCheckout(user.role) : false;
+  const {
+    settings,
+    businessName,
+    receiptLogoUrl,
+    receiptFooter,
+    taxLabel,
+    salesEnabled,
+    businessTimeZone,
+  } = useSettingsContext();
+  const readOnly = !settings || !salesEnabled || !user || !canUsePosCheckout(user.role);
+  const registry = useCurrencies();
+  const digits = (code?: string | null) =>
+    registry.data?.find((entry) => entry.code === code)?.minorUnits;
   const warehouses = useWarehouses();
   const [warehouseId, setWarehouseId] = useState<string>("");
   const products = useProducts(warehouseId || undefined);
   const cart = useCart();
-  const { businessName, receiptLogoUrl, receiptFooter, taxLabel } = useSettingsContext();
   const [query, setQuery] = useState("");
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [lastTransaction, setLastTransaction] = useState<Transaction | null>(null);
@@ -73,8 +84,6 @@ function CashierPage() {
     });
     if (added) {
       toast.success(t("shop.added", { product: product.name, warehouse: selectedWarehouse.name }));
-    } else {
-      validation.quantityExceedsStock(product.stock);
     }
   };
 
@@ -91,7 +100,13 @@ function CashierPage() {
     <div>
       <PageHeader
         title={t("shop.cashier")}
-        description={readOnly ? t("shop.readOnlyDescription") : t("shop.cashierDescription")}
+        description={
+          !salesEnabled
+            ? t("money.salesDisabled")
+            : readOnly
+              ? t("shop.readOnlyDescription")
+              : t("shop.cashierDescription")
+        }
         actions={
           !readOnly ? (
             <Button asChild variant="outline">
@@ -165,7 +180,12 @@ function CashierPage() {
                     </div>
                     <div className="mt-1 flex items-center justify-between">
                       <span className="text-sm font-semibold tabular-nums">
-                        {currency(p.price, language)}
+                        {currency(
+                          p.price,
+                          language,
+                          p.priceCurrency ?? "USD",
+                          digits(p.priceCurrency ?? "USD"),
+                        )}
                       </span>
                       <Badge variant="outline" className="text-[10px]">
                         {t("shop.inStock", { count: p.stock })}
@@ -176,7 +196,7 @@ function CashierPage() {
                   <button
                     key={p.id}
                     type="button"
-                    disabled={p.stock <= 0}
+                    disabled={p.stock <= 0 || cart.isCheckingOut}
                     onClick={() => handleAdd(p)}
                     className="group flex flex-col gap-1 rounded-md border border-border bg-card p-3 text-left transition hover:border-primary/50 hover:shadow-[var(--shadow-soft)] disabled:cursor-not-allowed disabled:opacity-50"
                   >
@@ -186,7 +206,12 @@ function CashierPage() {
                     </div>
                     <div className="mt-1 flex items-center justify-between">
                       <span className="text-sm font-semibold tabular-nums">
-                        {currency(p.price, language)}
+                        {currency(
+                          p.price,
+                          language,
+                          p.priceCurrency ?? "USD",
+                          digits(p.priceCurrency ?? "USD"),
+                        )}
                       </span>
                       <Badge variant="outline" className="text-[10px]">
                         {t("shop.inStock", { count: p.stock })}
@@ -219,14 +244,15 @@ function CashierPage() {
                       <div className="min-w-0">
                         <div className="truncate text-sm font-medium">{i.name}</div>
                         <div className="text-xs text-muted-foreground">
-                          {i.sku} · {currency(i.unitPrice, language)}
+                          {i.sku} ·{" "}
+                          {currency(i.unitPrice, language, i.priceCurrency, cart.minorUnits)}
                         </div>
                         {i.warehouseName && (
                           <div className="text-xs text-muted-foreground">{i.warehouseName}</div>
                         )}
                       </div>
                       <div className="text-right text-sm tabular-nums">
-                        {currency(i.qty * i.unitPrice, language)}
+                        {currency(i.qty * i.unitPrice, language, i.priceCurrency, cart.minorUnits)}
                       </div>
                     </div>
                     <div className="mt-2 flex items-center gap-1">
@@ -277,23 +303,32 @@ function CashierPage() {
             <div className="mt-4 space-y-1 border-t border-border pt-3 text-sm">
               <div className="flex justify-between text-muted-foreground">
                 <span>{t("shop.subtotal")}</span>
-                <span className="tabular-nums">{currency(cart.subtotal, language)}</span>
+                <span className="tabular-nums">
+                  {cart.preview
+                    ? currency(cart.preview.subtotal, language, cart.currencyCode, cart.minorUnits)
+                    : "—"}
+                </span>
               </div>
               <div className="flex justify-between text-muted-foreground">
                 <span>{cart.taxLineLabel}</span>
-                <span className="tabular-nums">{currency(cart.tax, language)}</span>
+                <span className="tabular-nums">
+                  {cart.preview
+                    ? currency(cart.preview.tax, language, cart.currencyCode, cart.minorUnits)
+                    : "—"}
+                </span>
               </div>
               <div className="flex justify-between pt-1 text-base font-semibold">
                 <span>{t("shop.total")}</span>
-                <span className="tabular-nums">{currency(cart.total, language)}</span>
+                <span className="tabular-nums">
+                  {cart.preview
+                    ? currency(cart.preview.total, language, cart.currencyCode, cart.minorUnits)
+                    : "—"}
+                </span>
               </div>
             </div>
 
-            <Button
-              className="mt-4 w-full"
-              disabled={cart.items.length === 0 || cart.isCheckingOut}
-              onClick={handleCheckout}
-            >
+            {registry.isError && <p role="alert">{t("money.currencyUnavailable")}</p>}
+            <Button className="mt-4 w-full" disabled={!cart.canCheckout} onClick={handleCheckout}>
               {cart.isCheckingOut ? t("shop.processing") : t("shop.checkout")}
             </Button>
           </Card>
@@ -335,7 +370,7 @@ function CashierPage() {
                 </div>
               )}
               <div className="text-xs text-muted-foreground">
-                {dateTime(lastTransaction.timestamp, language)} · #
+                {dateTime(lastTransaction.timestamp, language, businessTimeZone)} · #
                 {lastTransaction.id.slice(0, 8).toUpperCase()}
               </div>
               <ul className="divide-y divide-border rounded-md border border-border">
@@ -348,7 +383,12 @@ function CashierPage() {
                       {item.name} × {item.qty}
                     </span>
                     <span className="shrink-0 tabular-nums">
-                      {currency(item.qty * item.unitPrice, language)}
+                      {historicalAmount(
+                        item.qty * item.unitPrice,
+                        language,
+                        lastTransaction.currency,
+                        digits(lastTransaction.currency),
+                      )}
                     </span>
                   </li>
                 ))}
@@ -357,12 +397,24 @@ function CashierPage() {
                 <div className="flex justify-between">
                   <span>{t("shop.subtotal")}</span>
                   <span className="tabular-nums">
-                    {currency(lastTransaction.subtotal, language)}
+                    {historicalAmount(
+                      lastTransaction.subtotal,
+                      language,
+                      lastTransaction.currency,
+                      digits(lastTransaction.currency),
+                    )}
                   </span>
                 </div>
                 <div className="flex justify-between">
                   <span>{taxLabel}</span>
-                  <span className="tabular-nums">{currency(lastTransaction.tax, language)}</span>
+                  <span className="tabular-nums">
+                    {historicalAmount(
+                      lastTransaction.tax,
+                      language,
+                      lastTransaction.currency,
+                      digits(lastTransaction.currency),
+                    )}
+                  </span>
                 </div>
               </div>
               <div className="rounded-md border border-border bg-muted/30 p-3 text-center">
@@ -370,7 +422,12 @@ function CashierPage() {
                   {t("shop.charged")}
                 </div>
                 <div className="mt-1 text-2xl font-semibold tabular-nums">
-                  {currency(lastTransaction.total, language)}
+                  {historicalAmount(
+                    lastTransaction.total,
+                    language,
+                    lastTransaction.currency,
+                    digits(lastTransaction.currency),
+                  )}
                 </div>
               </div>
               {receiptFooter && (

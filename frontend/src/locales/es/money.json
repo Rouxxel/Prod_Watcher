@@ -1,0 +1,8 @@
+{
+  "money.currency": "Moneda del precio",
+  "money.unknownAmount": "{amount} (moneda desconocida)",
+  "money.mixedCart": "Este carrito usa {code}. Inicia otra venta para los productos en otra moneda.",
+  "money.priceChanged": "Cambió un precio o una moneda del catálogo. Quita el producto afectado y vuelve a agregarlo para revisar su nuevo precio.",
+  "money.salesDisabled": "Las ventas están desactivadas para este espacio de trabajo.",
+  "money.currencyUnavailable": "No se pudo cargar la información de monedas. Recarga la página para volver a intentarlo."
+}

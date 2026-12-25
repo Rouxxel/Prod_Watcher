@@ -26,6 +26,7 @@ import { TableSkeleton } from "@/components/common/TableSkeleton";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ProductFormDialog } from "@/components/products/ProductFormDialog";
 import { ProductImageCarousel } from "@/components/products/ProductImageCarousel";
+import { useCurrencies, useSettingsContext } from "@/hooks/use-settings";
 import { useBusinessMode } from "@/hooks/use-business-mode";
 import {
   useProducts,
@@ -57,6 +58,8 @@ export const Route = createFileRoute("/_app/products")({
 function ProductsPage() {
   const { t, language } = useI18n();
   const { user } = useCurrentUser();
+  const registry = useCurrencies();
+  const { settings } = useSettingsContext();
   const readOnly = user ? !canMutateInventory(user.role) : false;
   const warehouses = useWarehouses();
   const [warehouseFilter, setWarehouseFilter] = useState("all");
@@ -155,6 +158,7 @@ function ProductsPage() {
         actions={
           !readOnly ? (
             <Button
+              disabled={!settings}
               onClick={() => {
                 setEditing(null);
                 setDialogOpen(true);
@@ -278,7 +282,13 @@ function ProductsPage() {
                     <TableCell className="text-muted-foreground">{p.sku}</TableCell>
                     <TableCell>{p.category}</TableCell>
                     <TableCell className="text-right tabular-nums">
-                      {currency(p.price, language)}
+                      {currency(
+                        p.price,
+                        language,
+                        p.priceCurrency ?? "USD",
+                        registry.data?.find((c) => c.code === (p.priceCurrency ?? "USD"))
+                          ?.minorUnits,
+                      )}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">{p.stock}</TableCell>
                     <TableCell>{stockBadge(p)}</TableCell>
@@ -322,17 +332,19 @@ function ProductsPage() {
 
       {!readOnly && (
         <>
-          <ProductFormDialog
-            open={dialogOpen}
-            onOpenChange={(o) => {
-              setDialogOpen(o);
-              if (!o) setEditing(null);
-            }}
-            initial={editing}
-            warehouses={warehouses.data ?? []}
-            onSubmit={handleSubmit}
-            pending={createMut.isPending || updateMut.isPending}
-          />
+          {dialogOpen && (
+            <ProductFormDialog
+              open={dialogOpen}
+              onOpenChange={(o) => {
+                setDialogOpen(o);
+                if (!o) setEditing(null);
+              }}
+              initial={editing}
+              warehouses={warehouses.data ?? []}
+              onSubmit={handleSubmit}
+              pending={createMut.isPending || updateMut.isPending}
+            />
+          )}
 
           <AlertDialog open={!!toDelete} onOpenChange={(o) => !o && setToDelete(null)}>
             <AlertDialogContent>

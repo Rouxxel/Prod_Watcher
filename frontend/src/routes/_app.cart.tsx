@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/common/EmptyState";
 import { cartLineKey, useCart } from "@/hooks/use-cart";
 import { currency } from "@/lib/format";
+import { useSettingsContext } from "@/hooks/use-settings";
 import { validation } from "@/lib/notify";
 
 export const Route = createFileRoute("/_app/cart")({
@@ -16,6 +17,15 @@ export const Route = createFileRoute("/_app/cart")({
 function CartPage() {
   const { t, language } = useI18n();
   const cart = useCart();
+  const { salesEnabled, settings } = useSettingsContext();
+  if (!settings || !salesEnabled) {
+    return (
+      <PageHeader
+        title={t("shop.cart")}
+        description={t(settings ? "money.salesDisabled" : "management.loading")}
+      />
+    );
+  }
 
   return (
     <div>
@@ -42,7 +52,7 @@ function CartPage() {
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-medium">{i.name}</div>
                   <div className="text-xs text-muted-foreground">
-                    {i.sku} · {currency(i.unitPrice, language)}
+                    {i.sku} · {currency(i.unitPrice, language, i.priceCurrency, cart.minorUnits)}
                   </div>
                   {i.warehouseName && (
                     <div className="text-xs text-muted-foreground">{i.warehouseName}</div>
@@ -78,7 +88,7 @@ function CartPage() {
                   </Button>
                 </div>
                 <div className="w-24 text-right text-sm tabular-nums">
-                  {currency(i.qty * i.unitPrice, language)}
+                  {currency(i.qty * i.unitPrice, language, i.priceCurrency, cart.minorUnits)}
                 </div>
                 <Button
                   aria-label={t("shop.remove", { name: i.name })}
@@ -96,15 +106,27 @@ function CartPage() {
             <div className="space-y-1 text-sm">
               <div className="flex justify-between text-muted-foreground">
                 <span>{t("shop.subtotal")}</span>
-                <span className="tabular-nums">{currency(cart.subtotal, language)}</span>
+                <span className="tabular-nums">
+                  {cart.preview
+                    ? currency(cart.preview.subtotal, language, cart.currencyCode, cart.minorUnits)
+                    : "—"}
+                </span>
               </div>
               <div className="flex justify-between text-muted-foreground">
                 <span>{cart.taxLineLabel}</span>
-                <span className="tabular-nums">{currency(cart.tax, language)}</span>
+                <span className="tabular-nums">
+                  {cart.preview
+                    ? currency(cart.preview.tax, language, cart.currencyCode, cart.minorUnits)
+                    : "—"}
+                </span>
               </div>
               <div className="flex justify-between pt-2 text-base font-semibold">
                 <span>{t("shop.total")}</span>
-                <span className="tabular-nums">{currency(cart.total, language)}</span>
+                <span className="tabular-nums">
+                  {cart.preview
+                    ? currency(cart.preview.total, language, cart.currencyCode, cart.minorUnits)
+                    : "—"}
+                </span>
               </div>
             </div>
             <Button asChild className="mt-4 w-full">

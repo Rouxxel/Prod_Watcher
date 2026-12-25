@@ -1,5 +1,6 @@
 import { useI18n } from "@/hooks/use-i18n";
-import { useEffect, useRef, useState } from "react";
+import { useCurrencies, useSettingsContext } from "@/hooks/use-settings";
+import { useRef, useState } from "react";
 import { Plus, Upload, X } from "lucide-react";
 import {
   Dialog,
@@ -67,33 +68,32 @@ export function ProductFormDialog({
   pending,
 }: Props) {
   const { t } = useI18n();
-  const [form, setForm] = useState<ProductInput>(empty);
+  const { baseCurrency } = useSettingsContext();
+  const registry = useCurrencies();
+  const [form, setForm] = useState<ProductInput>(() =>
+    initial
+      ? {
+          name: initial.name,
+          sku: initial.sku,
+          category: initial.category,
+          stock: initial.stock,
+          warehouseId: initial.warehouseId,
+          lowStockThreshold: initial.lowStockThreshold,
+          price: initial.price,
+          images: [...initial.images],
+          priceCurrency: initial.priceCurrency ?? "USD",
+        }
+      : { ...empty, priceCurrency: baseCurrency },
+  );
+  const [price, setPrice] = useState(initial ? String(initial.price) : "0");
+  const minorUnits = registry.data?.find((c) => c.code === form.priceCurrency)?.minorUnits;
+  const warehouseId = form.warehouseId || warehouses[0]?.id || "";
   const [imageUrl, setImageUrl] = useState("");
   const [uploadingImage, setUploadingImage] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const uploadEnabled = isProductImageUploadEnabled();
   const { isSingleLocation } = useBusinessMode();
   const { user } = useCurrentUser();
-
-  useEffect(() => {
-    if (open) {
-      setImageUrl("");
-      setForm(
-        initial
-          ? {
-              name: initial.name,
-              sku: initial.sku,
-              category: initial.category,
-              price: initial.price,
-              stock: initial.stock,
-              warehouseId: initial.warehouseId,
-              lowStockThreshold: initial.lowStockThreshold,
-              images: [...initial.images],
-            }
-          : { ...empty, warehouseId: warehouses[0]?.id ?? "" },
-      );
-    }
-  }, [open, initial, warehouses]);
 
   const set = <K extends keyof ProductInput>(key: K, value: ProductInput[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
@@ -148,7 +148,8 @@ export function ProductFormDialog({
           className="relative z-[1] space-y-3"
           onSubmit={(e) => {
             e.preventDefault();
-            onSubmit(form);
+            if (minorUnits === undefined) return;
+            onSubmit({ ...form, price: Number(price), warehouseId });
           }}
         >
           <div className="space-y-2 pb-6">
@@ -254,15 +255,40 @@ export function ProductFormDialog({
               />
             </div>
           </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="price-currency">{t("money.currency")}</Label>
+            <select
+              id="price-currency"
+              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+              value={form.priceCurrency}
+              onChange={(e) => {
+                set("priceCurrency", e.target.value);
+                setPrice("");
+              }}
+            >
+              {(registry.data ?? [{ code: form.priceCurrency }]).map(({ code }) => (
+                <option key={code} value={code}>
+                  {code}
+                </option>
+              ))}
+            </select>
+            {registry.isError && (
+              <p role="alert" className="text-sm text-destructive">
+                {t("money.currencyUnavailable")}
+              </p>
+            )}
+          </div>
           <div className="grid grid-cols-3 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="price">{t("stock.price")}</Label>
               <Input
                 id="price"
                 type="number"
-                step="0.01"
-                value={form.price}
-                onChange={(e) => set("price", parseFloat(e.target.value) || 0)}
+                required
+                min="0"
+                step={minorUnits === undefined ? "any" : 1 / 10 ** minorUnits}
+                value={price}
+                onChange={(e) => setPrice(e.target.value)}
               />
             </div>
             <div className="space-y-1.5">
@@ -290,7 +316,7 @@ export function ProductFormDialog({
           {!isSingleLocation && (
             <div className="space-y-1.5">
               <Label>{t("stock.warehouse")}</Label>
-              <Select value={form.warehouseId} onValueChange={(v) => set("warehouseId", v)}>
+              <Select value={warehouseId} onValueChange={(v) => set("warehouseId", v)}>
                 <SelectTrigger aria-label={t("stock.warehouse")}>
                   <SelectValue />
                 </SelectTrigger>
@@ -308,7 +334,7 @@ export function ProductFormDialog({
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
               {t("stock.cancel")}
             </Button>
-            <Button type="submit" disabled={pending || uploadingImage}>
+            <Button type="submit" disabled={pending || uploadingImage || minorUnits === undefined}>
               {initial ? t("stock.save") : t("stock.products.create")}
             </Button>
           </DialogFooter>
