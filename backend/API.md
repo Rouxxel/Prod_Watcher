@@ -875,6 +875,24 @@ A single checkout may include lines from **multiple warehouses**. `warehouseId` 
 
 ---
 
+## Opening stock preview
+
+`POST /api/v1/opening-imports/preview` accepts an authenticated admin, warehouse manager or warehouse worker. Preview reads the caller's workspace catalog and locations and calculates the stock each row represents. Repeating a preview creates no stock movements.
+
+Send a JSON object with a `sheet` string containing UTF-8 tab-separated text. The first line names the columns. Use a header for at least one product identifier (`sku` or `barcode`) and headers for `warehouseId`, `unit` and `quantity`. A row can contain both identifiers when they resolve to the same product. Identifiers match exact text, including leading zeroes. Extra columns are ignored. Keep each cell on one line without embedded tabs. The service supports LF or CRLF and an optional byte order mark. Each file can contain up to 5,000 physical data lines and 2,000,000 characters.
+
+```json
+{
+  "sheet": "sku\tbarcode\twarehouseId\tunit\tquantity\n00123\t0008\t11111111-1111-4111-8111-111111111111\tCASE\t2"
+}
+```
+
+Replace the example ID with a warehouse ID from the current workspace. Use the product's base unit (`PIECE`, `KG` or `L`) or `CASE` for a configured case conversion. A barcode must identify the specified base or case unit. Enter positive decimal quantities with a dot, no grouping, and up to the SKU's configured precision. Cases use whole counts. When exporting a spreadsheet, format SKU and barcode columns as text before entering their values.
+
+Custom headers can be mapped by providing a `columns` object, for example `{"sku":"Artículo","barcode":"Código","warehouseId":"Almacén","unit":"Unidad","quantity":"Cantidad"}`. Omit an unused product identifier from the mapping. Map every required column when sending a custom mapping.
+
+HTTP 200 returns `previewId`, `valid`, and ordered `rows`. Each row includes its one-based physical `rowNumber`, original input values, resolved product and warehouse IDs, `resolvedSku`, `warehouseName`, `baseUnit`, `baseQuantity`, and `errors`. For two cases containing 2.250 kg each, `baseQuantity` is 4.500. An invalid row has no base quantity. Errors include `COLUMN_COUNT`, `PRODUCT_REQUIRED`, `UNKNOWN_SKU`, `UNKNOWN_BARCODE`, `PRODUCT_MISMATCH`, `UNKNOWN_WAREHOUSE`, `INVALID_UNIT`, `BARCODE_UNIT_MISMATCH` and `INVALID_QUANTITY`. Empty lines retain their place in subsequent row numbers. Malformed headers, mappings or sheet dimensions return HTTP 422 with `INVALID_OPENING_SHEET`; request-body validation can return HTTP 400. The opaque preview ID identifies the workspace, submitted sheet, mapping and resolved rows.
+
 ## Rate limiting
 
 Per-endpoint limits are defined in `src/main/resources/core_specs/configuration/config_file.json` (e.g. products: 60/min). Exceeded limits return **429**.
