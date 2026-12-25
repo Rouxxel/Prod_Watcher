@@ -8,6 +8,16 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
+import {
+  Command,
+  CommandEmpty,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { countryCurrencies } from "@/lib/country-currencies";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
@@ -18,17 +28,21 @@ import {
 } from "@/components/ui/select";
 import { useBusinessMode, type BusinessMode } from "@/hooks/use-business-mode";
 import { useWarehouses } from "@/hooks/queries";
-import { useSettings, useUpdateSettings } from "@/hooks/use-settings";
+import { useCurrencies, useSettings, useUpdateSettings } from "@/hooks/use-settings";
 import { toastApiError } from "@/lib/api-error";
 import { dateTime } from "@/lib/format";
 import { isValidEmail, notify, validation } from "@/lib/notify";
-import type { WorkspaceSettings, WorkspaceSettingsUpdate } from "@/types";
+import type { BusinessCountry, WorkspaceSettings, WorkspaceSettingsUpdate } from "@/types";
 
 export const Route = createFileRoute("/_app/settings")({
   component: SettingsPage,
 });
 
 interface SettingsForm {
+  businessCountry: BusinessCountry | "";
+  baseCurrency: string;
+  businessTimeZone: string;
+  salesEnabled: boolean;
   businessName: string;
   contactEmail: string;
   taxRatePercent: string;
@@ -39,9 +53,13 @@ interface SettingsForm {
 
 function settingsToForm(settings: WorkspaceSettings): SettingsForm {
   return {
+    businessCountry: settings.businessCountry ?? "",
+    baseCurrency: settings.baseCurrency ?? "",
+    businessTimeZone: settings.businessTimeZone ?? "",
+    salesEnabled: settings.salesEnabled ?? true,
     businessName: settings.businessName,
     contactEmail: settings.contactEmail,
-    taxRatePercent: String(Math.round(settings.taxRate * 100)),
+    taxRatePercent: String(Number((settings.taxRate * 100).toFixed(4))),
     taxLabel: settings.taxLabel,
     receiptFooter: settings.receiptFooter ?? "",
     receiptLogoUrl: settings.receiptLogoUrl ?? "",
@@ -58,6 +76,17 @@ function buildPatch(
   const footer = form.receiptFooter.trim() || null;
   const logoUrl = form.receiptLogoUrl.trim() || null;
   const taxRate = Number(form.taxRatePercent) / 100;
+
+  if (form.businessCountry && form.businessCountry !== settings.businessCountry) {
+    patch.businessCountry = form.businessCountry;
+  }
+  if (form.baseCurrency && form.baseCurrency !== settings.baseCurrency) {
+    patch.baseCurrency = form.baseCurrency;
+  }
+  if (form.businessTimeZone && form.businessTimeZone !== settings.businessTimeZone) {
+    patch.businessTimeZone = form.businessTimeZone;
+  }
+  if (form.salesEnabled !== (settings.salesEnabled ?? true)) patch.salesEnabled = form.salesEnabled;
 
   if (name !== settings.businessName) patch.businessName = name;
   if (email !== settings.contactEmail) patch.contactEmail = email;
@@ -114,13 +143,14 @@ function SettingsPage() {
     if (!form || !settings) return;
 
     const name = form.businessName.trim();
-    if (!name) {
+    if (name !== settings.businessName && !name) {
       validation.requiredField(t("management.businessName"));
       return;
     }
 
     const email = form.contactEmail.trim();
-    if (!email || !isValidEmail(email)) {
+    // A newly created workspace can have an empty email until an admin enters one.
+    if (email !== settings.contactEmail && (!email || !isValidEmail(email))) {
       validation.invalidEmail();
       return;
     }
@@ -165,7 +195,7 @@ function SettingsPage() {
         title={t("management.settings")}
         description={
           settings.updatedAt
-            ? `${t("management.settingsDesc")} ${t("management.settingsUpdatedAt", { date: dateTime(settings.updatedAt, language) })}`
+            ? `${t("management.settingsDesc")} ${t("management.settingsUpdatedAt", { date: dateTime(settings.updatedAt, language, settings.businessTimeZone) })}`
             : t("management.settingsDesc")
         }
       />
@@ -222,6 +252,8 @@ function SettingsPage() {
             />
           </div>
         </SettingsCard>
+
+        <RegionalSettings form={form} onChange={(changes) => setForm({ ...form, ...changes })} />
 
         <SettingsCard title={t("management.tax")}>
           <div className="space-y-1.5">
@@ -306,6 +338,139 @@ function SettingsPage() {
         </Button>
       </div>
     </div>
+  );
+}
+
+function RegionalSettings({
+  form,
+  onChange,
+}: {
+  form: SettingsForm;
+  onChange: (changes: Partial<SettingsForm>) => void;
+}) {
+  const { t, language } = useI18n();
+  const currencies = useCurrencies();
+  const [currencyOpen, setCurrencyOpen] = useState(false);
+  const names = useMemo(() => new Intl.DisplayNames(language, { type: "currency" }), [language]);
+  const countries = useMemo(() => new Intl.DisplayNames(language, { type: "region" }), [language]);
+  const zones = useMemo(
+    () =>
+      [
+        ...new Set([
+          "UTC",
+          ...Intl.supportedValuesOf("timeZone"),
+          ...(form.businessTimeZone ? [form.businessTimeZone] : []),
+        ]),
+      ].sort(),
+    [form.businessTimeZone],
+  );
+  const currencyLabel = (code: string) => `${code} · ${names.of(code) ?? code}`;
+  const suggested = form.businessCountry ? countryCurrencies[form.businessCountry] : undefined;
+  return (
+    <SettingsCard title={t("regional.settings")}>
+      <div className="space-y-1.5">
+        <Label htmlFor="business-country">{t("regional.country")}</Label>
+        <Select
+          value={form.businessCountry}
+          onValueChange={(value: BusinessCountry) => onChange({ businessCountry: value })}
+        >
+          <SelectTrigger id="business-country">
+            <SelectValue placeholder={t("regional.chooseCountry")} />
+          </SelectTrigger>
+          <SelectContent>
+            {(["DE", "VE"] as const).map((code) => (
+              <SelectItem key={code} value={code}>
+                {countries.of(code)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="base-currency">{t("regional.currency")}</Label>
+        <Popover open={currencyOpen} onOpenChange={setCurrencyOpen}>
+          <PopoverTrigger asChild>
+            <Button
+              id="base-currency"
+              variant="outline"
+              className="w-full justify-start"
+              disabled={!currencies.data?.length}
+            >
+              {form.baseCurrency ? currencyLabel(form.baseCurrency) : t("regional.chooseCurrency")}
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] p-0">
+            <Command label={t("regional.currency")}>
+              <CommandInput
+                aria-label={t("regional.searchCurrency")}
+                placeholder={t("regional.searchCurrency")}
+              />
+              <CommandList>
+                <CommandEmpty>{t("regional.noCurrencies")}</CommandEmpty>
+                {currencies.data?.map(({ code }) => (
+                  <CommandItem
+                    key={code}
+                    value={currencyLabel(code)}
+                    onSelect={() => {
+                      onChange({ baseCurrency: code });
+                      setCurrencyOpen(false);
+                    }}
+                  >
+                    {currencyLabel(code)}
+                  </CommandItem>
+                ))}
+              </CommandList>
+            </Command>
+          </PopoverContent>
+        </Popover>
+        {currencies.isError && (
+          <Button variant="link" onClick={() => currencies.refetch()}>
+            {t("regional.currencyError")}
+          </Button>
+        )}
+        {suggested &&
+          suggested !== form.baseCurrency &&
+          currencies.data?.some(({ code }) => code === suggested) && (
+            <Button
+              variant="link"
+              className="h-auto p-0"
+              onClick={() => onChange({ baseCurrency: suggested })}
+            >
+              {t("regional.suggestion", { code: suggested })}
+            </Button>
+          )}
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="business-zone">{t("regional.zone")}</Label>
+        <Select
+          value={form.businessTimeZone}
+          onValueChange={(businessTimeZone) => onChange({ businessTimeZone })}
+        >
+          <SelectTrigger id="business-zone">
+            <SelectValue placeholder={t("regional.chooseZone")} />
+          </SelectTrigger>
+          <SelectContent>
+            {zones.map((zone) => (
+              <SelectItem key={zone} value={zone}>
+                {zone}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="flex items-center justify-between gap-4">
+        <Label htmlFor="sales-enabled">{t("regional.sales")}</Label>
+        <Switch
+          id="sales-enabled"
+          checked={form.salesEnabled}
+          onCheckedChange={(salesEnabled) => onChange({ salesEnabled })}
+          aria-describedby="sales-info"
+        />
+      </div>
+      <p id="sales-info" className="text-xs text-muted-foreground">
+        {t("regional.salesInfo")}
+      </p>
+    </SettingsCard>
   );
 }
 

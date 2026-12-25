@@ -1,0 +1,15 @@
+{
+  "regional.settings": "Region and sales",
+  "regional.country": "Business country",
+  "regional.chooseCountry": "Choose country",
+  "regional.currency": "Base currency",
+  "regional.chooseCurrency": "Choose currency",
+  "regional.searchCurrency": "Search currencies by name or code",
+  "regional.noCurrencies": "No matching currencies",
+  "regional.currencyError": "Couldn’t load currencies. Try again.",
+  "regional.suggestion": "Use suggested currency ({code})",
+  "regional.zone": "Business time zone",
+  "regional.chooseZone": "Choose time zone",
+  "regional.sales": "Enable sales",
+  "regional.salesInfo": "Turn off sales to use this workspace for inventory only."
+}

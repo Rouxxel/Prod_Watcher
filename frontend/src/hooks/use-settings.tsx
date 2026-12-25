@@ -17,11 +17,19 @@ export const useSettings = (enabled = true) =>
     enabled,
   });
 
+export const useCurrencies = (enabled = true) =>
+  useQuery({
+    queryKey: ["currencies"],
+    queryFn: () => settingsService.currencies(),
+    staleTime: Infinity,
+    enabled,
+  });
+
 export const useUpdateSettings = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: WorkspaceSettingsUpdate) => settingsService.update(input),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["settings"] }),
+    onSuccess: (settings) => qc.setQueryData(["settings"], settings),
   });
 };
 
@@ -33,6 +41,9 @@ interface SettingsCtx {
   receiptFooter: string | null;
   receiptLogoUrl: string | null;
   businessName: string;
+  baseCurrency: string;
+  businessTimeZone?: string;
+  salesEnabled: boolean;
 }
 
 const Ctx = createContext<SettingsCtx | null>(null);
@@ -54,6 +65,9 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       receiptFooter: settings?.receiptFooter ?? null,
       receiptLogoUrl: settings?.receiptLogoUrl ?? null,
       businessName: settings?.businessName ?? "",
+      baseCurrency: settings?.baseCurrency ?? "USD",
+      businessTimeZone: settings?.businessTimeZone ?? undefined,
+      salesEnabled: settings?.salesEnabled ?? true,
     }),
     [settings, isLoading, user, t],
   );

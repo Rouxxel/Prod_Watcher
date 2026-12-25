@@ -9,13 +9,34 @@ import esManagement from "../../locales/es/management.json" with { type: "json" 
 import englishInventory from "../../locales/en/inventory.json" with { type: "json" };
 import spanishInventory from "../../locales/es/inventory.json" with { type: "json" };
 
+import enRegional from "../../locales/en/regional.json" with { type: "json" };
+import esRegional from "../../locales/es/regional.json" with { type: "json" };
+import enMoney from "../../locales/en/money.json" with { type: "json" };
+import esMoney from "../../locales/es/money.json" with { type: "json" };
+
 type PluralMessage = Partial<Record<Intl.LDMLPluralRule, string>> & { other: string };
 export type Catalog = Readonly<Record<string, string | PluralMessage>>;
 export type MessageValues = Readonly<Record<string, string | number>>;
 
 export const catalogs = {
-  en: { ...englishInventory, ...enCommon, ...enStock, ...enShop, ...enManagement },
-  es: { ...spanishInventory, ...esCommon, ...esStock, ...esShop, ...esManagement },
+  en: {
+    ...englishInventory,
+    ...enCommon,
+    ...enStock,
+    ...enShop,
+    ...enManagement,
+    ...enRegional,
+    ...enMoney,
+  },
+  es: {
+    ...spanishInventory,
+    ...esCommon,
+    ...esStock,
+    ...esShop,
+    ...esManagement,
+    ...esRegional,
+    ...esMoney,
+  },
 } satisfies Record<string, Catalog>;
 
 export type Language = keyof typeof catalogs;
