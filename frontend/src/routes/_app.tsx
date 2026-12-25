@@ -1,3 +1,4 @@
+import { useSettingsContext } from "@/hooks/use-settings";
 import { useI18n } from "@/hooks/use-i18n";
 import {
   Outlet,
@@ -39,11 +40,16 @@ const ADMIN_PATHS = ["/users", "/settings"];
 function AppLayout() {
   const { t } = useI18n();
   const { user, isLoading } = useCurrentUser();
+  const { salesEnabled, isLoading: settingsLoading } = useSettingsContext();
   const { mode, setMode } = useAppMode();
   const path = useRouterState({ select: (s) => s.location.pathname });
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || settingsLoading) return;
+    if (!salesEnabled && canUseAppMode(user.role, "inventory")) {
+      if (mode !== "inventory") setMode("inventory");
+      return;
+    }
     const allowed = allowedModesForRole(user.role);
     if (allowed.length === 1) {
       if (mode !== allowed[0]) setMode(allowed[0]);
@@ -52,9 +58,9 @@ function AppLayout() {
     if (mode && !canUseAppMode(user.role, mode)) {
       setMode(defaultAppModeForRole(user.role));
     }
-  }, [user, mode, setMode]);
+  }, [user, mode, setMode, salesEnabled, settingsLoading]);
 
-  if (isLoading) {
+  if (isLoading || settingsLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <p className="text-sm text-muted-foreground">{t("management.loading")}</p>
@@ -65,7 +71,7 @@ function AppLayout() {
   if (!user) return <Navigate to="/login" />;
   if (!mode) {
     const allowed = allowedModesForRole(user.role);
-    if (allowed.length === 1) {
+    if (allowed.length === 1 || !salesEnabled) {
       return (
         <div className="flex min-h-screen items-center justify-center bg-background">
           <p className="text-sm text-muted-foreground">{t("management.loading")}</p>

@@ -38,6 +38,14 @@ workspace_data() {
     sql -c "SELECT to_jsonb(w) - ARRAY['business_country','base_currency','business_time_zone','sales_enabled']
             FROM public.workspace_settings w ORDER BY id"
 }
+financial_data() {
+    # Compare all legacy fields. Cast widened numeric values to their original scale for text comparison.
+    sql -c "SELECT (to_jsonb(p) - 'price_currency') || jsonb_build_object('price', price::numeric(12,2))
+            FROM public.products p ORDER BY id"
+    sql -c "SELECT (to_jsonb(t) - 'currency') || jsonb_build_object(
+            'subtotal', subtotal::numeric(12,2), 'tax', tax::numeric(12,2), 'total', total::numeric(12,2))
+            FROM public.transactions t ORDER BY id"
+}
 legacy_history() {
     sql -c "SELECT row_to_json(h) FROM public.flyway_schema_history h
             WHERE installed_rank <= (SELECT installed_rank FROM public.flyway_schema_history WHERE version = '26')
@@ -56,9 +64,11 @@ if [[ "${1:-}" == "--check-upgrade" ]]; then
     sql < seed-workspace.sql
     legacy_migrations=$(history)
     legacy_rows=$(workspace_data)
+    legacy_money=$(financial_data)
     start_api
     migrated_history=$(legacy_history)
     [[ "$legacy_migrations" == "$migrated_history" ]] || { echo 'Upgrade changed prior Flyway history' >&2; exit 1; }
+    [[ "$legacy_money" == "$(financial_data)" ]] || { echo 'Upgrade changed financial records' >&2; exit 1; }
     migrated_rows=$(workspace_data)
     [[ "$legacy_rows" == "$migrated_rows" ]] || { echo 'Upgrade changed pre-V27 workspace data' >&2; exit 1; }
 else

@@ -10,7 +10,7 @@ An owner signup creates an isolated workspace and admin account. Admins provisio
 
 Cashiers build a cart across warehouses and record a sale. The API checks prices and stock, applies the workspace tax rate and posts a stock movement for each line. A receipt can be printed immediately after checkout and the sale appears in transaction history. Admins can configure tax and receipt details and use the API to refund or void an eligible sale. [Walkthrough and roles](../guides/using-prodwatch.md)
 
-The workspace settings API stores the operating country, base currency, business time zone and sales preference. Its initial regional values are unset and sales default to enabled. The UI currently displays amounts in USD and dates in browser-local time. The current transaction contract records line items and totals without a currency, exchange rate or tender breakdown. Treat past amounts as having an unknown denomination. [Settings and transaction contracts](../../backend/API.md#settings)
+Owners can set the shop's country, base currency, business time zone and sales preference. Existing catalog prices retain their USD denomination. New prices default to the chosen base currency and can be explicitly repriced. Checkout accepts a cart in one currency, records the denomination on the sale, and uses the currency's minor-unit precision. Older transactions have an unknown denomination. Exchange rates and payments in a different currency are planned. [Settings and transaction contracts](../../backend/API.md#settings)
 
 ## 3. Regional expansion requirements
 

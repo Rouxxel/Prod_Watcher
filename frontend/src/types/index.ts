@@ -24,6 +24,7 @@ export interface Product {
   sku: string;
   category: string;
   price: number;
+  priceCurrency?: string;
   stock: number;
   warehouseId: string;
   lowStockThreshold: number;
@@ -95,6 +96,7 @@ export interface CartItem {
   sku: string;
   qty: number;
   unitPrice: number;
+  priceCurrency?: string;
   warehouseId: string;
   warehouseName?: string;
   /** Present while building a cart in the cashier UI. */
@@ -108,6 +110,7 @@ export function cartLineKey(productId: string, warehouseId: string) {
 export type TransactionStatus = "completed" | "refunded" | "void";
 
 export interface Transaction {
+  currency?: string | null;
   id: string;
   items: CartItem[];
   subtotal: number;
@@ -120,6 +123,7 @@ export interface Transaction {
 }
 
 export interface TransactionCreateInput {
+  currency?: string;
   items: CartItem[];
   subtotal: number;
   tax: number;
@@ -128,7 +132,18 @@ export interface TransactionCreateInput {
 
 export type BusinessModePreference = "auto" | "single" | "multi";
 
+export type BusinessCountry = "DE" | "VE";
+
+export interface MonetaryCurrency {
+  code: string;
+  minorUnits: number;
+}
+
 export interface WorkspaceSettings {
+  businessCountry: BusinessCountry | null;
+  baseCurrency: string | null;
+  businessTimeZone: string | null;
+  salesEnabled: boolean;
   businessName: string;
   contactEmail: string;
   taxRate: number;
@@ -142,6 +157,10 @@ export interface WorkspaceSettings {
 export type WorkspaceSettingsUpdate = Partial<
   Pick<
     WorkspaceSettings,
+    | "businessCountry"
+    | "baseCurrency"
+    | "businessTimeZone"
+    | "salesEnabled"
     | "businessName"
     | "contactEmail"
     | "taxRate"

@@ -1,7 +1,11 @@
 package com.prodwatch.api.service;
 
+import java.math.BigDecimal;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
+
+import com.prodwatch.api.dto.settings.CurrencyUnit;
 
 import com.prodwatch.api.dto.product.ProductCreate;
 import com.prodwatch.api.dto.product.ProductMeta;
@@ -31,6 +35,7 @@ public class ProductService {
     private final AuditService auditService;
     private final RedisCacheService cacheService;
     private final RedisCacheTtls cacheTtls;
+    private final SettingsService settingsService;
 
     public ProductService(
             ProductRepository productRepository,
@@ -38,13 +43,15 @@ public class ProductService {
             InventoryBalanceService inventoryBalanceService,
             AuditService auditService,
             RedisCacheService cacheService,
-            RedisCacheTtls cacheTtls) {
+            RedisCacheTtls cacheTtls,
+            SettingsService settingsService) {
         this.productRepository = productRepository;
         this.warehouseRepository = warehouseRepository;
         this.inventoryBalanceService = inventoryBalanceService;
         this.auditService = auditService;
         this.cacheService = cacheService;
         this.cacheTtls = cacheTtls;
+        this.settingsService = settingsService;
     }
 
     public List<ProductResponse> list(
@@ -90,14 +97,19 @@ public class ProductService {
                 .findByIdAndEcosystem_Id(dto.warehouseId(), ecosystemId)
                 .orElseThrow(() -> new ResourceNotFoundException("Warehouse not found"));
 
-        Product product = productRepository.save(Product.create(
+        String currency = dto.priceCurrency() != null ? dto.priceCurrency()
+                : Objects.requireNonNullElse(settingsService.forPricing(ecosystemId).baseCurrency(), "USD");
+        validatePrice(dto.price(), currency);
+        Product product = Product.create(
                 dto.name(),
                 dto.sku(),
                 dto.category(),
                 dto.price(),
                 warehouse,
                 dto.lowStockThreshold(),
-                dto.images().toArray(String[]::new)));
+                dto.images().toArray(String[]::new));
+        product.setPriceCurrency(currency);
+        product = productRepository.save(product);
 
         auditService.log(user.getUserId(), "PRODUCT_CREATED", "product", product.getId(), product.getSku());
         return toResponse(product, null, ecosystemId);
@@ -106,7 +118,8 @@ public class ProductService {
     @Transactional
     public ProductResponse update(UUID id, ProductUpdate dto, CurrentUser user) {
         UUID ecosystemId = TenantContext.requireEcosystemId(user);
-        Product product = load(id, user);
+        Product product = productRepository.findForUpdateByIdAndEcosystem_Id(id, ecosystemId)
+                .orElseThrow(() -> new ResourceNotFoundException("Product not found"));
 
         if (dto.sku() != null && !dto.sku().equals(product.getSku())) {
             if (productRepository.existsByEcosystem_IdAndSku(ecosystemId, dto.sku())) {
@@ -120,7 +133,13 @@ public class ProductService {
         if (dto.category() != null) {
             product.setCategory(dto.category());
         }
+        String currency = Objects.requireNonNullElse(dto.priceCurrency(), product.getPriceCurrency());
+        if (!currency.equals(product.getPriceCurrency()) && dto.price() == null) {
+            throw new BusinessRuleException("Changing price currency requires an explicit price");
+        }
         if (dto.price() != null) {
+            validatePrice(dto.price(), currency);
+            product.setPriceCurrency(currency);
             product.setPrice(dto.price());
         }
         if (dto.warehouseId() != null) {
@@ -158,6 +177,13 @@ public class ProductService {
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found"));
     }
 
+    private void validatePrice(BigDecimal price, String currency) {
+        int digits = CurrencyUnit.find(currency).minorUnits();
+        if (price.stripTrailingZeros().scale() > digits || price.compareTo(BigDecimal.TEN.pow(10)) >= 0) {
+            throw new BusinessRuleException("Price exceeds supported precision for " + currency);
+        }
+    }
+
     private void evictProductMeta(UUID ecosystemId, UUID productId) {
         cacheService.cacheDelete(RedisCacheKeys.productMeta(ecosystemId, productId));
     }
@@ -169,6 +195,7 @@ public class ProductService {
                 product.getSku(),
                 product.getCategory(),
                 product.getPrice(),
+                product.getPriceCurrency(),
                 product.getDefaultWarehouse().getId(),
                 product.getLowStockThreshold(),
                 List.of(product.getImages()));
@@ -188,6 +215,7 @@ public class ProductService {
                 meta.sku(),
                 meta.category(),
                 meta.price(),
+                meta.priceCurrency(),
                 stock,
                 meta.defaultWarehouseId(),
                 meta.lowStockThreshold(),

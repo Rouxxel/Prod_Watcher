@@ -37,7 +37,10 @@ class RedisCacheServiceTest {
 
         assertThat(RedisCacheKeys.settings(ecosystemId)).isEqualTo("settings:" + ecosystemId);
         assertThat(RedisCacheKeys.productMeta(ecosystemId, productId))
-                .isEqualTo("product:meta:" + ecosystemId + ":" + productId);
+                .isEqualTo("product:meta:v2:" + ecosystemId + ":" + productId);
+        var transactionId = java.util.UUID.randomUUID();
+        assertThat(RedisCacheKeys.transaction(ecosystemId, transactionId))
+                .isEqualTo("txn:" + ecosystemId + ":" + transactionId);
         assertThat(RedisCacheKeys.stockDisplay(ecosystemId, productId, warehouseId))
                 .isEqualTo("stock:" + ecosystemId + ":" + productId + ":" + warehouseId);
     }

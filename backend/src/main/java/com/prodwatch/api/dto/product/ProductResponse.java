@@ -10,6 +10,7 @@ public record ProductResponse(
         String sku,
         String category,
         BigDecimal price,
+        String priceCurrency,
         int stock,
         UUID warehouseId,
         int lowStockThreshold,

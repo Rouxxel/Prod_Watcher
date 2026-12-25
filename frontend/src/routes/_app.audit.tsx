@@ -1,3 +1,4 @@
+import { useSettingsContext } from "@/hooks/use-settings";
 import { useI18n } from "@/hooks/use-i18n";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
@@ -27,6 +28,7 @@ export const Route = createFileRoute("/_app/audit")({
 
 function AuditPage() {
   const { t, language } = useI18n();
+  const { businessTimeZone } = useSettingsContext();
   const audit = useAudit();
   const [selected, setSelected] = useState<AuditEntry | null>(null);
 
@@ -75,7 +77,7 @@ function AuditPage() {
                         {labels.details || "—"}
                       </TableCell>
                       <TableCell className="text-muted-foreground">
-                        {dateTime(a.timestamp, language)}
+                        {dateTime(a.timestamp, language, businessTimeZone)}
                       </TableCell>
                     </TableRow>
                   );

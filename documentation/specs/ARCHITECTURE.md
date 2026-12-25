@@ -60,6 +60,6 @@ The server selects the initial page language from the language cookie and then t
 
 The following design requirements extend the current application. [Regional product requirements](PRD.md)
 
-- **Regional presentation.** Extend current USD and browser-local date formatting to use explicit transaction currency and workspace time zone. Historical transactions need their own denomination and tax evidence before a later settings change can be reflected accurately in a reprint.
+- **Regional presentation.** The settings API exposes the currency registry and the workspace stores an independent base currency and IANA time zone. Catalog rows and new sales carry their denomination. The app groups totals by currency and labels historical sales whose denomination is unknown. Business-day filtering uses the configured time zone.
 - **Warehouse operations.** Keep one catalog per workspace as locations are added. Scope staff operations and reports by both role and assigned locations. Record dispatch and receipt as linked events so a partial delivery leaves a measurable in-transit balance. Repeated import, receipt or checkout requests must preserve the original posting.
 - **Sales records.** Store each line's unit, price, applied tax and currency at checkout. Record payment method, tender currency, amount and change. When conversion applies, retain the rate, its source and effective date. Reprints use the issued document's stored language and values.

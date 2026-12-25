@@ -1,3 +1,4 @@
+import { useSettingsContext } from "@/hooks/use-settings";
 import { useI18n } from "@/hooks/use-i18n";
 import {
   Dialog,
@@ -37,6 +38,7 @@ function DetailField({
 
 export function AuditDetailDialog({ entry, open, onOpenChange }: Props) {
   const { t, language } = useI18n();
+  const { businessTimeZone } = useSettingsContext();
   if (!entry) return null;
 
   const labels = auditLabels(entry, t);
@@ -60,7 +62,7 @@ export function AuditDetailDialog({ entry, open, onOpenChange }: Props) {
           <DetailField label={t("management.entity")}>{entityDisplay}</DetailField>
           <DetailField label={t("management.user")}>{labels.actor}</DetailField>
           <DetailField label={t("management.when")}>
-            {dateTime(entry.timestamp, language)}
+            {dateTime(entry.timestamp, language, businessTimeZone)}
           </DetailField>
           {labels.details && (
             <DetailField label={t("management.details")} className="col-span-2">
