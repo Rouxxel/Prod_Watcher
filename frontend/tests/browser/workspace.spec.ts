@@ -21,7 +21,7 @@ const settings = {
   updatedAt: timestamp,
 };
 
-async function mockWorkspace(page: Page, mode: "inventory" | "selling") {
+async function mockWorkspace(page: Page, mode: "inventory" | "selling", role = "admin") {
   await page.addInitScript((initialMode) => {
     sessionStorage.setItem("prodwatch:access-token", "test-session");
     localStorage.setItem("prodwatch:app-mode", initialMode);
@@ -37,7 +37,7 @@ async function mockWorkspace(page: Page, mode: "inventory" | "selling") {
     lowStockThreshold: 1,
     images: [],
   };
-  const account = { ...operator, language: "es" };
+  const account = { ...operator, role, language: "es" };
   const movements: StockMovement[] = [];
   const transactions: Transaction[] = [];
   await page.route("**/api/v1/**", async (route) => {
@@ -171,3 +171,31 @@ test("receives inventory, switches a populated cart, and completes a sale in Spa
   await expect(sale.getByRole("cell", { name: "2", exact: true })).toBeVisible();
   await expect(sale).toContainText(amount("es-VE"));
 });
+
+for (const [role, mode, path, heading] of [
+  ["warehouse_worker", "inventory", "/stock-movements", "Movimientos de inventario"],
+  ["cashier", "selling", "/cashier", "Caja"],
+] as const) {
+  test(`a ${role} can navigate and keep a language preference on mobile`, async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mockWorkspace(page, mode, role);
+    await page.goto(path);
+    await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+    const control = page.getByRole("combobox", { name: "Idioma", exact: true });
+    await expect(control).toBeInViewport();
+    const saved = page.waitForResponse(
+      (response) =>
+        response.request().method() === "PATCH" &&
+        response.url().endsWith("/users/me/language") &&
+        response.ok(),
+    );
+    await control.selectOption("en");
+    await saved;
+    await context.clearCookies();
+    await page.reload();
+    await expect(page.getByRole("combobox", { name: "Language", exact: true })).toHaveValue("en");
+  });
+}
