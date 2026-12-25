@@ -10,7 +10,14 @@ check_physical_count() {
     token=$(fixture_token "$actor")
     sql -c "insert into products(id, ecosystem_id, default_warehouse_id, name, sku, category, price)
             values ('$product','$tenant','$site','Count fixture','COUNT-TEST','General',1)"
-    fixture_request 201 "http://127.0.0.1:8080/api/v1/stock-movements" --data "$(printf '{"type":"IN","productId":"%s","qty":48,"toWarehouseId":"%s","provider":"Fixture"}' "$product" "$site")"
+    [[ "$(sql -c "update workspace_settings set sales_enabled=false where ecosystem_id='$tenant' returning sales_enabled")" == f ]]
+    local source preview
+    source=$(printf '{"sheet":"sku\\twarehouseId\\tunit\\tquantity\\nCOUNT-TEST\\t%s\\tPIECE\\t46"}' "$site")
+    fixture_request 200 "http://127.0.0.1:8080/api/v1/opening-imports/preview" --data "$source"
+    preview=$(sed -nE 's/.*"previewId":"([0-9a-f]{64})".*/\1/p' <<<"$body")
+    [[ -n "$preview" ]]
+    fixture_request 200 "http://127.0.0.1:8080/api/v1/opening-imports/apply" --data "$(printf '{"importKey":"00000000-0000-4000-a000-000000000031","previewId":"%s","source":%s}' "$preview" "$source")"
+    fixture_request 201 "http://127.0.0.1:8080/api/v1/stock-movements" --data "$(printf '{"type":"IN","productId":"%s","qty":2,"toWarehouseId":"%s","provider":"Fixture"}' "$product" "$site")"
     fixture_request 200 "$url" --data "$(printf '{"productId":"%s","warehouseId":"%s"}' "$product" "$site")"
     count=$(sql -c "select id from stock_counts where product_id='$product'")
     cutoff=$(sql -c "select baseline_cutoff from stock_counts where id='$count' and baseline_quantity=48")
@@ -52,6 +59,9 @@ SQL
     [[ "$(sql -c "select quantity=47 from inventory_balances where warehouse_id='$site' and product_id='$product'")" == t ]]
     fixture_request 200 "$url/$count/movements"
     grep -Fq '"total":2' <<<"$body"
+    fixture_request 200 "$url"
+    grep -Fq '"reason":"Damaged piece"' <<<"$body"
+    grep -Fq "\"finishedBy\":\"$actor\"" <<<"$body"
     # Allocate the lower receipt position first but commit the higher position first.
     # A review must wait for both transactions before returning the higher cutoff.
     fixture_request 200 "$url" --data "$(printf '{"productId":"%s","warehouseId":"%s"}' "$product" "$site")"
