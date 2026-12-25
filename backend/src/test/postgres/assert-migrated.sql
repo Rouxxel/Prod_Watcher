@@ -1,8 +1,8 @@
 DO $$
 BEGIN
     IF (SELECT count(*) FROM public.flyway_schema_history
-        WHERE version IN ('26', '27', '28', '29') AND success AND checksum IS NOT NULL) <> 4 THEN
-        RAISE EXCEPTION 'Expected successful V26, V27, V28 and V29 migrations';
+        WHERE version IN ('26', '27', '28', '29', '30') AND success AND checksum IS NOT NULL) <> 5 THEN
+        RAISE EXCEPTION 'Expected successful V26 through V30 migrations';
     END IF;
 
     IF NOT EXISTS (SELECT FROM public.workspace_settings w JOIN public.ecosystems e ON e.id = w.ecosystem_id
@@ -18,6 +18,13 @@ BEGIN
                       AND currency IS NULL AND subtotal = 9.87 AND tax = 1.58 AND total = 11.45
                       AND items = '[{"sku":"MIGRATION-FIXTURE","qty":1,"unitPrice":9.87}]'::jsonb) THEN
         RAISE EXCEPTION 'Legacy monetary data changed';
+    END IF;
+    IF NOT EXISTS (SELECT FROM public.products WHERE id = '00000000-0000-4000-a000-000000000005'
+                   AND base_unit = 'PIECE' AND quantity_precision = 0 AND units_per_case IS NULL)
+       OR EXISTS (SELECT FROM public.product_barcodes WHERE product_id = '00000000-0000-4000-a000-000000000005')
+       OR NOT EXISTS (SELECT FROM public.inventory_balances WHERE product_id = '00000000-0000-4000-a000-000000000005'
+                      AND warehouse_id = '00000000-0000-4000-a000-000000000004' AND quantity = 8) THEN
+        RAISE EXCEPTION 'Legacy catalog or stock changed';
     END IF;
 END $$;
 

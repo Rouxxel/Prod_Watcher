@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.prodwatch.api.config.RateLimit;
+import com.prodwatch.api.dto.product.ProductBarcodeResponse;
 import com.prodwatch.api.dto.product.ProductCreate;
 import com.prodwatch.api.dto.product.ProductResponse;
 import com.prodwatch.api.dto.product.ProductUpdate;
@@ -50,6 +51,13 @@ public class ProductsController {
             @RequestParam(required = false) UUID warehouseId,
             @AuthenticationPrincipal CurrentUser user) {
         return productService.list(category, search, lowStock, warehouseId, user);
+    }
+
+    @RateLimit("products_endpoint")
+    @GetMapping("/by-barcode")
+    public ProductBarcodeResponse getByBarcode(
+            @RequestParam(required = false) String barcode, @AuthenticationPrincipal CurrentUser user) {
+        return productService.getByBarcode(barcode, user);
     }
 
     @RateLimit("products_endpoint")

@@ -19,4 +19,12 @@ public record ProductUpdate(
         @CurrencyCode String priceCurrency,
         UUID warehouseId,
         @Min(0) Integer lowStockThreshold,
-        List<@Size(max = 2048) String> images) {}
+        List<@Size(max = 2048) String> images,
+        ProductUnits units) {
+
+    public ProductUpdate(
+            String name, String sku, String category, BigDecimal price, String priceCurrency,
+            UUID warehouseId, Integer lowStockThreshold, List<String> images) {
+        this(name, sku, category, price, priceCurrency, warehouseId, lowStockThreshold, images, null);
+    }
+}

@@ -2,13 +2,20 @@ package com.prodwatch.api.entity;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -44,6 +51,21 @@ public class Product {
 
     @Column(name = "price_currency", nullable = false, length = 3)
     private String priceCurrency = "USD";
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "base_unit", nullable = false, updatable = false, length = 5)
+    private ProductUnit baseUnit = ProductUnit.PIECE;
+
+    @Column(name = "quantity_precision", nullable = false)
+    private int quantityPrecision;
+
+    @Column(name = "units_per_case")
+    private BigDecimal unitsPerCase;
+
+    @ElementCollection
+    @CollectionTable(name = "product_barcodes", joinColumns = @JoinColumn(name = "product_id"))
+    @BatchSize(size = 50)
+    private List<ProductBarcode> barcodes = new ArrayList<>();
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "default_warehouse_id", nullable = false)
@@ -147,6 +169,40 @@ public class Product {
 
     public void setPrice(BigDecimal price) {
         this.price = price;
+    }
+
+    public ProductUnit getBaseUnit() {
+        return baseUnit;
+    }
+
+    public int getQuantityPrecision() {
+        return quantityPrecision;
+    }
+
+    public BigDecimal getUnitsPerCase() {
+        return unitsPerCase;
+    }
+
+    public String getBarcode(ProductBarcode.Kind kind) {
+        return barcodes.stream()
+                .filter(barcode -> barcode.getKind() == kind)
+                .map(ProductBarcode::getBarcode)
+                .findFirst()
+                .orElse(null);
+    }
+
+    public void setUnits(
+            ProductUnit baseUnit, int quantityPrecision, BigDecimal unitsPerCase, String baseBarcode, String caseBarcode) {
+        this.baseUnit = baseUnit;
+        this.quantityPrecision = quantityPrecision;
+        this.unitsPerCase = unitsPerCase;
+        barcodes.clear();
+        if (baseBarcode != null) {
+            barcodes.add(new ProductBarcode(getEcosystemId(), ProductBarcode.Kind.BASE, baseBarcode));
+        }
+        if (caseBarcode != null) {
+            barcodes.add(new ProductBarcode(getEcosystemId(), ProductBarcode.Kind.CASE, caseBarcode));
+        }
     }
 
     public Warehouse getDefaultWarehouse() {

@@ -40,7 +40,8 @@ workspace_data() {
 }
 financial_data() {
     # Compare all legacy fields. Cast widened numeric values to their original scale for text comparison.
-    sql -c "SELECT (to_jsonb(p) - 'price_currency') || jsonb_build_object('price', price::numeric(12,2))
+    sql -c "SELECT (to_jsonb(p) - ARRAY['price_currency','base_unit','quantity_precision','units_per_case'])
+            || jsonb_build_object('price', price::numeric(12,2))
             FROM public.products p ORDER BY id"
     sql -c "SELECT (to_jsonb(t) - 'currency') || jsonb_build_object(
             'subtotal', subtotal::numeric(12,2), 'tax', tax::numeric(12,2), 'total', total::numeric(12,2))

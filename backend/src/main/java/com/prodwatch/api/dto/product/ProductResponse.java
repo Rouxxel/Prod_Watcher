@@ -14,4 +14,13 @@ public record ProductResponse(
         int stock,
         UUID warehouseId,
         int lowStockThreshold,
-        List<String> images) {}
+        List<String> images,
+        ProductUnits units) {
+
+    public ProductResponse(
+            UUID id, String name, String sku, String category, BigDecimal price, String priceCurrency,
+            int stock, UUID warehouseId, int lowStockThreshold, List<String> images) {
+        this(id, name, sku, category, price, priceCurrency, stock, warehouseId, lowStockThreshold, images,
+                ProductUnits.PIECES);
+    }
+}

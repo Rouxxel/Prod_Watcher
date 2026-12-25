@@ -29,7 +29,7 @@ bash src/test/postgres/fresh-install.sh
 bash src/test/postgres/fresh-install.sh --check-upgrade
 ```
 
-The first command migrates a fresh database. The second targets V26, inserts synthetic workspace data, then starts the current application and compares every legacy workspace field and the original migration history through V26. Both check V27 regional defaults and the V28 profile language column, restart the application, and compare Flyway history (including checksums) and all public table row counts. SQL errors return a failing exit status. The fixture supplies its own Auth schema and Storage tables, uses local test credentials and removes its containers and volumes on exit.
+The first command migrates a fresh database. The second targets V26, inserts synthetic workspace data, then starts the current application and compares every legacy workspace field and the original migration history through V26. Both check regional defaults, the profile language column, monetary denominations, and the catalog unit defaults for whole-piece stock. The regional fixture also checks tenant-scoped barcode identities and conversion constraints. Both paths restart the application and compare Flyway history (including checksums) and all public table row counts. SQL errors return a failing exit status. The fixture supplies its own Auth schema and Storage tables, uses local test credentials and removes its containers and volumes on exit.
 
 For PostgreSQL connection recovery, run `bash src/test/postgres/fresh-install.sh --check-pool-recovery` after building the JAR. See the [operator guide](../../backend/README.md#closed-database-connections) for interpreting validation warnings.
 

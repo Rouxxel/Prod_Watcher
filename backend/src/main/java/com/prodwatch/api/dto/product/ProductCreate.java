@@ -20,4 +20,12 @@ public record ProductCreate(
         @CurrencyCode String priceCurrency,
         @NotNull UUID warehouseId,
         @Min(0) int lowStockThreshold,
-        @NotNull List<@NotBlank String> images) {}
+        @NotNull List<@NotBlank String> images,
+        ProductUnits units) {
+
+    public ProductCreate(
+            String name, String sku, String category, BigDecimal price, String priceCurrency,
+            UUID warehouseId, int lowStockThreshold, List<String> images) {
+        this(name, sku, category, price, priceCurrency, warehouseId, lowStockThreshold, images, null);
+    }
+}
