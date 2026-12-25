@@ -893,6 +893,14 @@ Custom headers can be mapped by providing a `columns` object, for example `{"sku
 
 HTTP 200 returns `previewId`, `valid`, and ordered `rows`. Each row includes its one-based physical `rowNumber`, original input values, resolved product and warehouse IDs, `resolvedSku`, `warehouseName`, `baseUnit`, `baseQuantity`, and `errors`. For two cases containing 2.250 kg each, `baseQuantity` is 4.500. An invalid row has no base quantity. Errors include `COLUMN_COUNT`, `PRODUCT_REQUIRED`, `UNKNOWN_SKU`, `UNKNOWN_BARCODE`, `PRODUCT_MISMATCH`, `UNKNOWN_WAREHOUSE`, `INVALID_UNIT`, `BARCODE_UNIT_MISMATCH` and `INVALID_QUANTITY`. Empty lines retain their place in subsequent row numbers. Malformed headers, mappings or sheet dimensions return HTTP 422 with `INVALID_OPENING_SHEET`; request-body validation can return HTTP 400. The opaque preview ID identifies the workspace, submitted sheet, mapping and resolved rows.
 
+### Confirm or retrieve opening stock
+
+`POST /api/v1/opening-imports/apply` accepts the same inventory roles as preview. Supply `importKey` (a UUID chosen once by the client), `previewId`, and `source` (the original preview request including any mapped columns). Confirming a valid preview posts one positive adjustment per row, including the warehouse, measured base quantity and submitting user. The receipt, adjustments and source-row links commit together.
+
+A successful submission or identical retry returns HTTP 200 with `{"importKey":"…","previewId":"…","postedRows":2}`. Retain the key through network retries. `GET /api/v1/opening-imports/{importKey}` returns the same receipt within its workspace and returns 404 for an unknown key. A completed retry can retrieve its receipt after catalog changes.
+
+HTTP 409 codes include `IMPORT_KEY_CONFLICT` for a key reused with different input, `STALE_OPENING_PREVIEW` when the reviewed sheet or its catalog resolution has changed, and `PREVIEW_ALREADY_APPLIED` when another key already posted the same preview. A preview with row errors returns HTTP 422 and leaves balances unchanged.
+
 ## Rate limiting
 
 Per-endpoint limits are defined in `src/main/resources/core_specs/configuration/config_file.json` (e.g. products: 60/min). Exceeded limits return **429**.
