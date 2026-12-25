@@ -13,20 +13,14 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   Dialog,
   DialogContent,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { useProducts, useWarehouses } from "@/hooks/queries";
+import { useProducts } from "@/hooks/queries";
+import { useWorkingLocation } from "@/hooks/use-working-location";
 import { cartLineKey, useCart } from "@/hooks/use-cart";
 import { useCurrencies, useSettingsContext } from "@/hooks/use-settings";
 import { useCurrentUser } from "@/hooks/use-current-user";
@@ -52,12 +46,13 @@ function CashierPage() {
     salesEnabled,
     businessTimeZone,
   } = useSettingsContext();
-  const readOnly = !settings || !salesEnabled || !user || !canUsePosCheckout(user.role);
+  const { current: selectedWarehouse, warehouses } = useWorkingLocation();
+  const readOnly =
+    !selectedWarehouse || !settings || !salesEnabled || !user || !canUsePosCheckout(user.role);
   const registry = useCurrencies();
   const digits = (code?: string | null) =>
     registry.data?.find((entry) => entry.code === code)?.minorUnits;
-  const warehouses = useWarehouses();
-  const [warehouseId, setWarehouseId] = useState<string>("");
+  const warehouseId = selectedWarehouse?.id ?? "";
   const products = useProducts(warehouseId || undefined);
   const cart = useCart();
   const [entry, setEntry] = useState<{ product: Product; pack: Pack } | null>(null);
@@ -66,12 +61,8 @@ function CashierPage() {
   const [lastTransaction, setLastTransaction] = useState<Transaction | null>(null);
 
   useEffect(() => {
-    if (!warehouseId && warehouses.data?.length) {
-      setWarehouseId(warehouses.data[0].id);
-    }
-  }, [warehouseId, warehouses.data]);
-
-  const selectedWarehouse = warehouses.data?.find((w) => w.id === warehouseId);
+    setEntry(null);
+  }, [warehouseId]);
 
   const filtered = useMemo(() => {
     const q = query.toLowerCase().trim();
@@ -150,24 +141,6 @@ function CashierPage() {
                 className="pl-9"
               />
             </div>
-            <Select
-              value={warehouseId}
-              onValueChange={(id) => {
-                setEntry(null);
-                setWarehouseId(id);
-              }}
-            >
-              <SelectTrigger aria-label={t("shop.warehouse")} className="w-[200px]">
-                <SelectValue placeholder={t("shop.warehouse")} />
-              </SelectTrigger>
-              <SelectContent>
-                {warehouses.data?.map((w) => (
-                  <SelectItem key={w.id} value={w.id}>
-                    {w.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
           </div>
 
           {!readOnly && selectedWarehouse && (

@@ -27,7 +27,7 @@ The top bar lets people with access to both modes switch between **Inventory** a
 3. In **Products**, filter by *Main shop*. The example item now has **12** available there. Without a warehouse filter the product list shows stock at the item's default warehouse.
 4. To move stock internally, choose **Transfer**, a source and a different destination. To record an external dispatch, use **Out** and supply the recipient. For a shelf count, follow the [physical count workflow](#physical-count-history). **Stock movements** shows the postings behind the balance.
 
-**Warehouses** displays your working location. With one available location, the movement form selects it automatically. With several locations, choose your working location on **Warehouses** or record a movement to remember the location you used in this browser. Transfers remember the source. Check the location in the movement form before recording it. If a selected location becomes unavailable, the form keeps your draft and asks you to select an available location.
+The workspace header shows your **Working location**. With one available site, receiving and checkout use it automatically. With several sites, choose one in the header. Switching pages keeps the selection. Recording a movement remembers its source or receiving location. Dashboard totals still cover all permitted sites, and products use the shared workspace catalog. If an administrator revokes a location, refreshing removes the saved selection. With no assignments, an employee sees **No assigned location** until an administrator updates **Users & Roles**. A movement form also rechecks the location before posting and preserves the draft if the location is no longer available.
 
 ## Sell an item and check the result
 

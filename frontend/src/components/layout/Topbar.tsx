@@ -10,7 +10,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
-import { LogOut } from "lucide-react";
+import { useWorkingLocation } from "@/hooks/use-working-location";
+import { LogOut, MapPin } from "lucide-react";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { useAppMode, type AppMode } from "@/hooks/use-app-mode";
 import { useNavigate } from "@tanstack/react-router";
@@ -21,6 +22,7 @@ export function Topbar() {
   const { user, logout } = useCurrentUser();
   const { salesEnabled } = useSettingsContext();
   const { mode, setMode } = useAppMode();
+  const { warehouses, current, remember } = useWorkingLocation();
   const navigate = useNavigate();
 
   if (!user) return null;
@@ -38,7 +40,7 @@ export function Topbar() {
   };
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-background/80 px-3 backdrop-blur sm:px-5">
+    <header className="sticky top-0 z-30 flex min-h-14 flex-wrap items-center justify-between py-2 gap-3 border-b border-border bg-background/80 px-3 backdrop-blur sm:px-5">
       <div className="flex items-center gap-2">
         <SidebarTrigger />
         <div className="hidden text-sm text-muted-foreground sm:block">
@@ -47,6 +49,35 @@ export function Topbar() {
           <span>{modeLabel}</span>
         </div>
       </div>
+      {warehouses.data && (warehouses.data.length > 0 || user.role !== "admin") && (
+        <div className="order-last flex w-full min-w-0 items-center gap-2 text-sm sm:order-none sm:w-auto">
+          <MapPin aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
+          <span className="shrink-0 text-muted-foreground">
+            {t("stock.warehouses.workingLocation")}
+          </span>
+          {warehouses.data.length > 1 ? (
+            <Select value={current?.id ?? ""} onValueChange={remember}>
+              <SelectTrigger
+                aria-label={t("stock.warehouses.workingLocation")}
+                className="h-8 w-auto min-w-0 max-w-48"
+              >
+                <SelectValue placeholder={t("stock.movements.warehousePlaceholder")} />
+              </SelectTrigger>
+              <SelectContent>
+                {warehouses.data.map(({ id, name }) => (
+                  <SelectItem key={id} value={id}>
+                    {name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : (
+            <span className="truncate font-medium">
+              {current?.name ?? t("stock.warehouses.noAssignment")}
+            </span>
+          )}
+        </div>
+      )}
       <div className="flex items-center gap-3">
         <LanguageSwitch />
         {salesEnabled && canSwitchAppMode(user.role) && (
