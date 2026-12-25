@@ -87,6 +87,9 @@ after_counts=$(row_counts)
 [[ "$before_counts" == "$after_counts" ]] || { echo 'Restart changed table row counts' >&2; exit 1; }
 echo 'Migration, database health, Flyway history and row counts passed.'
 
+sql < regional-shop-fixtures.sql
+echo 'Regional shop fixture checks passed.'
+
 if [[ "${1:-}" == "--check-pool-recovery" ]]; then
     source ./pool-recovery.sh
     check_pool_recovery

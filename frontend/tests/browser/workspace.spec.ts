@@ -4,6 +4,7 @@ import type {
   Transaction,
   TransactionCreateInput,
   Warehouse,
+  WorkspaceSettings,
 } from "../../src/types";
 
 const operator = {
@@ -31,6 +32,7 @@ async function mockWorkspace(
   mode: "inventory" | "selling",
   role = "admin",
   locations = [warehouse],
+  regionalSettings: Partial<WorkspaceSettings> = {},
 ) {
   await page.addInitScript((initialMode) => {
     sessionStorage.setItem("prodwatch:access-token", "test-session");
@@ -98,7 +100,7 @@ async function mockWorkspace(
       "/users": [operator],
       "/products": [product],
       "/warehouses": locations,
-      "/settings": settings,
+      "/settings": { ...settings, ...regionalSettings },
       "/settings/currencies": [
         { code: "USD", minorUnits: 2 },
         { code: "VES", minorUnits: 2 },
@@ -117,7 +119,7 @@ async function mockWorkspace(
     }
     throw new Error(`Unexpected workspace API request: ${request.method()} ${path}`);
   });
-  return { movements, locations };
+  return { movements, locations, transactions };
 }
 
 const routes = [
@@ -363,3 +365,84 @@ for (const language of ["en", "es"] as const) {
     }
   });
 }
+
+test.describe("synthetic regional shops", () => {
+  test.use({ timezoneId: "Pacific/Honolulu" });
+
+  for (const shop of [
+    {
+      country: "DE",
+      site: "Berlin Fixture Shop",
+      city: "Berlin",
+      timeZone: "Europe/Berlin",
+      baseCurrency: "EUR",
+      currency: "EUR",
+      beforeMidnight: "2026-03-29T21:59:59Z",
+      midnight: "2026-03-29T22:00:00Z",
+      total: 22.6,
+      tax: 2.6,
+    },
+    {
+      country: "VE",
+      site: "Tienda de prueba Caracas",
+      city: "Caracas",
+      timeZone: "America/Caracas",
+      baseCurrency: "VES",
+      currency: "USD",
+      beforeMidnight: "2026-12-25T03:59:59Z",
+      midnight: "2026-12-25T04:00:00Z",
+      total: 10,
+      tax: 0,
+    },
+  ] as const) {
+    test(`${shop.country} shop names its first site and reports sales by business day`, async ({
+      page,
+    }) => {
+      const { locations, transactions } = await mockWorkspace(page, "inventory", "admin", [], {
+        businessCountry: shop.country,
+        businessTimeZone: shop.timeZone,
+        baseCurrency: shop.baseCurrency,
+      });
+      await page.goto("/warehouses");
+      await page.getByRole("button", { name: "Agregar primera sede" }).click();
+      const setup = page.getByRole("dialog", { name: "Agregar primera sede" });
+      await setup.getByLabel("Nombre", { exact: true }).fill(shop.site);
+      await setup.getByLabel("Ubicación", { exact: true }).fill(shop.city);
+      await setup.getByRole("button", { name: "Crear sede" }).click();
+      await expect(page.getByRole("heading", { name: shop.site })).toBeVisible();
+      await expect(page.getByText("Sede de trabajo", { exact: true }).locator("..")).toContainText(
+        shop.site,
+      );
+      expect(locations).toEqual([{ id: "warehouse-1", name: shop.site, location: shop.city }]);
+
+      for (const [id, time, amount, tax] of [
+        ["previous-day", shop.beforeMidnight, 5, 0],
+        ["new-day", shop.midnight, shop.total, shop.tax],
+      ] as const) {
+        transactions.push({
+          id,
+          timestamp: time,
+          currency: shop.currency,
+          subtotal: amount - tax,
+          tax,
+          total: amount,
+          items: [],
+          cashierId: operator.id,
+          status: "completed",
+        });
+      }
+      const formatted = (total: number, locale: string) =>
+        new Intl.NumberFormat(locale, { style: "currency", currency: shop.currency }).format(total);
+      const dailyTotal = (label: string) => page.getByText(label, { exact: true }).locator("..");
+
+      await page.clock.setFixedTime(new Date(shop.beforeMidnight));
+      await page.goto("/");
+      await expect(dailyTotal("Ventas de hoy")).toContainText(formatted(5, "es-VE"));
+      await page.clock.setFixedTime(new Date(shop.midnight));
+      await page.reload();
+      await expect(dailyTotal("Ventas de hoy")).toContainText(formatted(shop.total, "es-VE"));
+      await page.getByRole("combobox", { name: "Idioma", exact: true }).selectOption("en");
+      await expect(dailyTotal("Sales Today")).toContainText(formatted(shop.total, "en-US"));
+    });
+  }
+});
