@@ -69,21 +69,21 @@ class StockMovementRepositoryTest {
                 StockMovementType.IN, product, 20, null, source, user, "Acme Supply", null, "opening"));
         entityManager.flush();
         assertThat(inventoryBalanceRepository.getStockForProduct(product.getId(), source.getId()))
-                .isEqualTo(20);
+                .isEqualByComparingTo("20");
 
         stockMovementRepository.save(StockMovement.create(
                 StockMovementType.OUT, product, 5, source, null, user, null, "Customer Co", "issue"));
         entityManager.flush();
         assertThat(inventoryBalanceRepository.getStockForProduct(product.getId(), source.getId()))
-                .isEqualTo(15);
+                .isEqualByComparingTo("15");
 
         stockMovementRepository.save(StockMovement.create(
                 StockMovementType.TRANSFER, product, 3, source, destination, user, null, null, "move"));
         entityManager.flush();
         assertThat(inventoryBalanceRepository.getStockForProduct(product.getId(), source.getId()))
-                .isEqualTo(12);
+                .isEqualByComparingTo("12");
         assertThat(inventoryBalanceRepository.getStockForProduct(product.getId(), destination.getId()))
-                .isEqualTo(3);
+                .isEqualByComparingTo("3");
     }
 
     @Test
@@ -95,12 +95,12 @@ class StockMovementRepositoryTest {
                 StockMovementType.ADJUSTMENT, product, 4, null, source, user, null, null, "found extra"));
         entityManager.flush();
         assertThat(inventoryBalanceRepository.getStockForProduct(product.getId(), source.getId()))
-                .isEqualTo(14);
+                .isEqualByComparingTo("14");
 
         stockMovementRepository.save(StockMovement.create(
                 StockMovementType.ADJUSTMENT, product, 2, source, null, user, null, null, "shrinkage"));
         entityManager.flush();
         assertThat(inventoryBalanceRepository.getStockForProduct(product.getId(), source.getId()))
-                .isEqualTo(12);
+                .isEqualByComparingTo("12");
     }
 }

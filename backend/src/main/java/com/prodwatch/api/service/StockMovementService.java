@@ -1,5 +1,6 @@
 package com.prodwatch.api.service;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -91,6 +92,7 @@ public class StockMovementService {
         Product product = productRepository
                 .findByIdAndEcosystem_Id(dto.productId(), ecosystemId)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found"));
+        BigDecimal quantity = StockQuantity.validate(product, dto.qty());
         Profile profile = profileRepository
                 .findByIdAndEcosystem_Id(user.getUserId(), ecosystemId)
                 .orElseThrow(() -> new ResourceNotFoundException("Profile not found"));
@@ -122,7 +124,7 @@ public class StockMovementService {
                     throw new BusinessRuleException("Provider is only allowed for IN movements");
                 }
                 fromWarehouse = loadWarehouse(dto.fromWarehouseId(), ecosystemId);
-                inventoryBalanceService.assertSufficientStock(product.getId(), fromWarehouse.getId(), dto.qty());
+                inventoryBalanceService.assertSufficientStock(product.getId(), fromWarehouse.getId(), quantity);
             }
             case TRANSFER -> {
                 if (dto.fromWarehouseId() == null || dto.toWarehouseId() == null) {
@@ -133,7 +135,7 @@ public class StockMovementService {
                 }
                 fromWarehouse = loadWarehouse(dto.fromWarehouseId(), ecosystemId);
                 toWarehouse = loadWarehouse(dto.toWarehouseId(), ecosystemId);
-                inventoryBalanceService.assertSufficientStock(product.getId(), fromWarehouse.getId(), dto.qty());
+                inventoryBalanceService.assertSufficientStock(product.getId(), fromWarehouse.getId(), quantity);
             }
             case ADJUSTMENT -> {
                 if (dto.fromWarehouseId() != null && dto.toWarehouseId() != null) {
@@ -145,7 +147,7 @@ public class StockMovementService {
                 if (dto.fromWarehouseId() != null) {
                     fromWarehouse = loadWarehouse(dto.fromWarehouseId(), ecosystemId);
                     inventoryBalanceService.assertSufficientStock(
-                            product.getId(), fromWarehouse.getId(), dto.qty());
+                            product.getId(), fromWarehouse.getId(), quantity);
                 } else {
                     toWarehouse = loadWarehouse(dto.toWarehouseId(), ecosystemId);
                 }
@@ -155,7 +157,7 @@ public class StockMovementService {
         StockMovement movement = stockMovementRepository.save(StockMovement.create(
                 dto.type(),
                 product,
-                dto.qty(),
+                quantity,
                 fromWarehouse,
                 toWarehouse,
                 profile,

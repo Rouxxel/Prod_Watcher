@@ -4,7 +4,9 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import com.prodwatch.api.dto.settings.CurrencyUnit;
@@ -15,6 +17,7 @@ import com.prodwatch.api.dto.transaction.TransactionResponse;
 import com.prodwatch.api.cache.RedisCacheKeys;
 import com.prodwatch.api.cache.RedisCacheService;
 import com.prodwatch.api.cache.RedisCacheTtls;
+import com.prodwatch.api.entity.InventoryBalanceId;
 import com.prodwatch.api.entity.Product;
 import com.prodwatch.api.entity.Profile;
 import com.prodwatch.api.entity.StockMovementType;
@@ -148,7 +151,7 @@ public class TransactionService {
             stockMovementRepository.save(com.prodwatch.api.entity.StockMovement.create(
                     StockMovementType.OUT,
                     line.product(),
-                    line.item().qty(),
+                    line.quantity(),
                     line.warehouse(),
                     null,
                     cashierProfile,
@@ -229,6 +232,7 @@ public class TransactionService {
     private List<ValidatedLine> validateAndResolveLines(
             List<CartItemDto> items, Warehouse posWarehouse, UUID ecosystemId) {
         List<ValidatedLine> lines = new ArrayList<>();
+        Map<InventoryBalanceId, BigDecimal> requestedByStock = new HashMap<>();
         for (CartItemDto item : items) {
             Product product = productRepository
                     .findByIdAndEcosystem_Id(item.productId(), ecosystemId)
@@ -241,11 +245,13 @@ public class TransactionService {
             }
 
             Warehouse warehouse = resolveWarehouse(item, product, posWarehouse, ecosystemId);
-            inventoryBalanceService.assertSufficientStock(product.getId(), warehouse.getId(), item.qty());
+            BigDecimal quantity = StockQuantity.validate(product, item.qty());
+            InventoryBalanceId stock = new InventoryBalanceId(product.getId(), warehouse.getId());
+            BigDecimal requested = requestedByStock.merge(stock, quantity, BigDecimal::add);
+            inventoryBalanceService.assertSufficientStock(product.getId(), warehouse.getId(), requested);
 
-            BigDecimal lineTotal = item.unitPrice()
-                    .multiply(BigDecimal.valueOf(item.qty()));
-            lines.add(new ValidatedLine(item, product, warehouse, lineTotal));
+            BigDecimal lineTotal = product.getPrice().multiply(quantity);
+            lines.add(new ValidatedLine(product, warehouse, quantity, lineTotal));
         }
         return lines;
     }
@@ -307,14 +313,14 @@ public class TransactionService {
                 transaction.getCreatedAt());
     }
 
-    private record ValidatedLine(CartItemDto item, Product product, Warehouse warehouse, BigDecimal lineTotal) {
+    private record ValidatedLine(Product product, Warehouse warehouse, BigDecimal quantity, BigDecimal lineTotal) {
         TransactionLineItem toLineItem() {
             return new TransactionLineItem(
-                    item.productId(),
+                    product.getId(),
                     product.getName(),
                     product.getSku(),
-                    item.qty(),
-                    item.unitPrice(),
+                    quantity,
+                    product.getPrice(),
                     warehouse.getId());
         }
     }

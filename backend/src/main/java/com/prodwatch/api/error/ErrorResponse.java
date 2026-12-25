@@ -16,13 +16,20 @@
  */
 package com.prodwatch.api.error;
 
+import java.math.BigDecimal;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 public record ErrorResponse(int status, String error, String detail,
         @JsonInclude(JsonInclude.Include.NON_NULL) String code,
         @JsonInclude(JsonInclude.Include.NON_NULL) StockParameters params) {
 
-    public record StockParameters(int requested, int available) {}
+    public record StockParameters(BigDecimal requested, BigDecimal available) {
+
+        public StockParameters(int requested, int available) {
+            this(BigDecimal.valueOf(requested), BigDecimal.valueOf(available));
+        }
+    }
 
     public ErrorResponse(int status, String error, String detail) {
         this(status, error, detail, null, null);

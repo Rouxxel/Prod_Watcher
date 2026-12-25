@@ -1,5 +1,6 @@
 package com.prodwatch.api.dto.movement;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -10,7 +11,7 @@ public record StockMovementResponse(
         StockMovementType type,
         UUID productId,
         String productName,
-        int qty,
+        BigDecimal qty,
         UUID fromWarehouseId,
         UUID toWarehouseId,
         String provider,

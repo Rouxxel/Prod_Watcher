@@ -5,10 +5,12 @@ export function cartTotals(
   taxRate: number,
 ) {
   const scale = 10 ** minorUnits;
-  const subtotal = items.reduce((sum, line) => {
+  const subtotalThousandths = items.reduce((sum, line) => {
     const unitPrice = BigInt(line.unitPrice.toFixed(minorUnits).replace(".", ""));
-    return sum + unitPrice * BigInt(line.qty);
+    const quantityThousandths = BigInt(line.qty.toFixed(3).replace(".", ""));
+    return sum + unitPrice * quantityThousandths;
   }, 0n);
+  const subtotal = (subtotalThousandths + 500n) / 1000n;
   const rate = BigInt(taxRate.toFixed(4).replace(".", ""));
   const tax = (subtotal * rate + 5000n) / 10000n;
   return {

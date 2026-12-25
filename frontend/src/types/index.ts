@@ -18,6 +18,14 @@ export interface Warehouse {
   location: string;
 }
 
+export interface ProductUnits {
+  baseUnit: "PIECE" | "KG" | "L";
+  quantityPrecision: number;
+  unitsPerCase?: number | null;
+  baseBarcode?: string | null;
+  caseBarcode?: string | null;
+}
+
 export interface Product {
   id: string;
   name: string;
@@ -25,10 +33,12 @@ export interface Product {
   category: string;
   price: number;
   priceCurrency?: string;
+  /** On-hand stock in the SKU's base unit. */
   stock: number;
   warehouseId: string;
   lowStockThreshold: number;
   images: string[];
+  units?: ProductUnits;
 }
 
 export type ProductInput = Omit<Product, "id">;
@@ -39,6 +49,7 @@ export interface StockMovement {
   id: string;
   type: StockMovementType;
   productId: string;
+  /** Quantity in the SKU's base unit. */
   qty: number;
   fromWarehouseId?: string;
   toWarehouseId?: string;
@@ -55,6 +66,7 @@ export interface StockMovement {
 export interface StockMovementInput {
   type: StockMovementType;
   productId: string;
+  /** Quantity in the SKU's base unit. */
   qty: number;
   fromWarehouseId?: string | null;
   toWarehouseId?: string | null;
@@ -94,6 +106,7 @@ export interface CartItem {
   productId: string;
   name: string;
   sku: string;
+  /** Quantity in the SKU's base unit. */
   qty: number;
   unitPrice: number;
   priceCurrency?: string;

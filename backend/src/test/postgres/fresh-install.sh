@@ -9,6 +9,8 @@ cd "$(dirname "$0")"
 [[ -f ../../../build/libs/app.jar ]] || { echo "Build backend/build/libs/app.jar first" >&2; exit 1; }
 compose=(docker compose -p "prodwatch-test-$$-$RANDOM" -f compose.yaml)
 trap '"${compose[@]}" down -v >/dev/null' EXIT
+export PRODWATCH_FIXTURE_JWT_SECRET
+PRODWATCH_FIXTURE_JWT_SECRET=$(openssl rand -hex 32)
 sql() { "${compose[@]}" exec -T db psql -XAtq -v ON_ERROR_STOP=1 -U postgres -d postgres "$@"; }
 
 "${compose[@]}" up -d --wait db
@@ -66,10 +68,13 @@ if [[ "${1:-}" == "--check-upgrade" ]]; then
     legacy_migrations=$(history)
     legacy_rows=$(workspace_data)
     legacy_money=$(financial_data)
+    legacy_movements=$(sql -c 'SELECT row_to_json(m) FROM public.stock_movements m ORDER BY id')
     start_api
     migrated_history=$(legacy_history)
     [[ "$legacy_migrations" == "$migrated_history" ]] || { echo 'Upgrade changed prior Flyway history' >&2; exit 1; }
     [[ "$legacy_money" == "$(financial_data)" ]] || { echo 'Upgrade changed financial records' >&2; exit 1; }
+    [[ "$legacy_movements" == "$(sql -c 'SELECT row_to_json(m) FROM public.stock_movements m ORDER BY id')" ]] \
+        || { echo 'Upgrade changed historical stock movements' >&2; exit 1; }
     migrated_rows=$(workspace_data)
     [[ "$legacy_rows" == "$migrated_rows" ]] || { echo 'Upgrade changed pre-V27 workspace data' >&2; exit 1; }
 else
@@ -90,6 +95,10 @@ echo 'Migration, database health, Flyway history and row counts passed.'
 
 sql < regional-shop-fixtures.sql
 echo 'Regional shop fixture checks passed.'
+
+source ./measured-stock.sh
+check_measured_stock
+echo 'Measured stock and checkout fixture checks passed.'
 
 if [[ "${1:-}" == "--check-pool-recovery" ]]; then
     source ./pool-recovery.sh

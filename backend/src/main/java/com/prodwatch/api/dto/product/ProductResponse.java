@@ -11,7 +11,7 @@ public record ProductResponse(
         String category,
         BigDecimal price,
         String priceCurrency,
-        int stock,
+        BigDecimal stock,
         UUID warehouseId,
         int lowStockThreshold,
         List<String> images,
@@ -20,7 +20,7 @@ public record ProductResponse(
     public ProductResponse(
             UUID id, String name, String sku, String category, BigDecimal price, String priceCurrency,
             int stock, UUID warehouseId, int lowStockThreshold, List<String> images) {
-        this(id, name, sku, category, price, priceCurrency, stock, warehouseId, lowStockThreshold, images,
+        this(id, name, sku, category, price, priceCurrency, BigDecimal.valueOf(stock), warehouseId, lowStockThreshold, images,
                 ProductUnits.PIECES);
     }
 }

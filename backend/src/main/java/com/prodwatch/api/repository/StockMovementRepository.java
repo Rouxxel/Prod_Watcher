@@ -56,6 +56,17 @@ public interface StockMovementRepository extends JpaRepository<StockMovement, UU
     boolean existsByEcosystemIdAndWarehouseId(
             @Param("ecosystemId") UUID ecosystemId, @Param("warehouseId") UUID warehouseId);
 
+    @Query(value = """
+            SELECT EXISTS (
+                SELECT 1 FROM stock_movements
+                WHERE ecosystem_id = :ecosystemId AND product_id = :productId
+                  AND qty <> trunc(qty, :precision)
+            )
+            """, nativeQuery = true)
+    boolean hasMovementsExceedingPrecision(
+            @Param("ecosystemId") UUID ecosystemId, @Param("productId") UUID productId,
+            @Param("precision") int precision);
+
     @Query("SELECT sm FROM StockMovement sm JOIN FETCH sm.product WHERE sm.id IN :ids")
     List<StockMovement> findAllWithProductByIdIn(@Param("ids") Collection<UUID> ids);
 }

@@ -274,7 +274,7 @@ When **`warehouseId`** is omitted, `stock` is the on-hand quantity at the produc
 }
 ```
 
-`stock` is computed from the `inventory_balances` view (ledger-derived, not a stored column).
+`stock` is a JSON number in the SKU base unit. It is computed from the `inventory_balances` ledger view.
 
 ---
 
@@ -327,7 +327,7 @@ Opening stock is **not** set on create; record an `IN` stock movement separately
 
 **Roles:** admin, warehouse_manager, warehouse_worker.
 
-Partial update — all fields optional in body (same fields as create). Omitting `units` or sending `null` preserves its current values. Sending a `units` object replaces the complete configuration and requires the original `baseUnit` and an explicit `quantityPrecision`. Omit `unitsPerCase`, `baseBarcode`, or `caseBarcode`, or set any of them to `null`, to clear that field. Clearing `unitsPerCase` also requires omitting or clearing `caseBarcode` in the same request.
+Partial update — all fields optional in body (same fields as create). Omitting `units` or sending `null` preserves its current values. Sending a `units` object replaces the complete configuration and requires the original `baseUnit` and an explicit `quantityPrecision`. Omit `unitsPerCase`, `baseBarcode`, or `caseBarcode`, or set any of them to `null`, to clear that field. Clearing `unitsPerCase` also requires omitting or clearing `caseBarcode` in the same request. A lower `quantityPrecision` is accepted only when it can represent all past movements for the SKU.
 
 ---
 
@@ -413,6 +413,8 @@ Movements are **immutable** (no update/delete). Corrections use a new `ADJUSTMEN
 | `ADJUSTMENT` | exactly one of from/to | `provider` and `recipient` must be null | Increase (to) or decrease (from) |
 
 `provider` and `recipient` are free-text columns on `stock_movements` (not warehouse FKs). POS checkout creates `OUT` rows with `recipient = "POS customer"`.
+
+Send `qty` as a positive JSON number below 10,000,000,000, in the SKU's base unit. Pieces use whole quantities. A measured SKU accepts up to its configured number of fractional digits. For example, a SKU with `baseUnit: "KG"` and `quantityPrecision: 3` can receive `1.000` and issue `0.750`, leaving `0.250` on hand. A quantity that would need rounding returns HTTP 422 with `INVALID_QUANTITY`. Insufficient stock returns HTTP 409 with numeric `params.requested` and `params.available` in base units.
 
 ### GET `/api/v1/stock-movements`
 
@@ -771,7 +773,9 @@ Authenticated users receive the supported denominations sorted by code, for exam
 
 Tax rate comes from **workspace settings** (`GET /api/v1/settings`). `POS_TAX_RATE` seeds the row on first bootstrap only. Server validates line prices against the product catalog and recalculates tax/total.
 
-Checkout creates one **`OUT`** stock movement per line. Stock is deducted from **`warehouseId` on each cart item** when present; otherwise from `POS_WAREHOUSE_ID` (if configured) or the product's default warehouse. Each persisted line item stores `warehouseId` in transaction JSON so refunds/voids restore stock to the correct warehouse.
+Checkout creates one **`OUT`** stock movement per line. Stock is deducted from **`warehouseId` on each cart item** when present; otherwise from `POS_WAREHOUSE_ID` (if configured) or the product's default warehouse. Each persisted line item stores `warehouseId` in transaction JSON so refunds and voids restore stock to the correct warehouse.
+
+Cart quantities use the same base-unit and SKU precision rules as stock movements. Existing integer cart lines remain readable. Checkout multiplies exact quantities by the current prices, rounds the combined subtotal to the currency's minor units using half-up rounding, then computes and rounds tax on that subtotal.
 
 ### GET `/api/v1/transactions`
 

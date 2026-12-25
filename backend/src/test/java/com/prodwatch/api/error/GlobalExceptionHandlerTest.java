@@ -2,6 +2,8 @@ package com.prodwatch.api.error;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.math.BigDecimal;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.prodwatch.api.support.AbstractIntegrationTest;
@@ -49,7 +51,13 @@ class GlobalExceptionHandlerTest extends AbstractIntegrationTest {
         assertThat(stock.path("code").asText()).isEqualTo("INSUFFICIENT_STOCK");
         assertThat(stock.path("params").size()).isEqualTo(2);
         assertThat(stock.at("/params/requested").intValue()).isEqualTo(4);
-        assertThat(stock.at("/params/available").isInt()).isTrue();
+        assertThat(stock.at("/params/available").isNumber()).isTrue();
+        assertThat(stock.at("/params/available").decimalValue()).isZero();
+
+        JsonNode measured = mapper.valueToTree(handler.handleInsufficientStock(
+                new InsufficientStockException(new BigDecimal("0.251"), new BigDecimal("0.250"))).getBody());
+        assertThat(measured.at("/params/requested").decimalValue()).isEqualByComparingTo("0.251");
+        assertThat(measured.at("/params/available").decimalValue()).isEqualByComparingTo("0.250");
     }
 
     @Test

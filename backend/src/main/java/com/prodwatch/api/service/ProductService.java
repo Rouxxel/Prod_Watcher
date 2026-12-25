@@ -25,6 +25,7 @@ import com.prodwatch.api.entity.Warehouse;
 import com.prodwatch.api.error.BusinessRuleException;
 import com.prodwatch.api.error.ResourceNotFoundException;
 import com.prodwatch.api.repository.ProductRepository;
+import com.prodwatch.api.repository.StockMovementRepository;
 import com.prodwatch.api.repository.WarehouseRepository;
 import com.prodwatch.api.security.CurrentUser;
 import com.prodwatch.api.security.TenantContext;
@@ -44,6 +45,7 @@ public class ProductService {
     private static final String BARCODE_UNIQUE_CONSTRAINT = "product_barcodes_tenant_code_unique";
 
     private final ProductRepository productRepository;
+    private final StockMovementRepository stockMovementRepository;
     private final WarehouseRepository warehouseRepository;
     private final InventoryBalanceService inventoryBalanceService;
     private final AuditService auditService;
@@ -53,6 +55,7 @@ public class ProductService {
 
     public ProductService(
             ProductRepository productRepository,
+            StockMovementRepository stockMovementRepository,
             WarehouseRepository warehouseRepository,
             InventoryBalanceService inventoryBalanceService,
             AuditService auditService,
@@ -60,6 +63,7 @@ public class ProductService {
             RedisCacheTtls cacheTtls,
             SettingsService settingsService) {
         this.productRepository = productRepository;
+        this.stockMovementRepository = stockMovementRepository;
         this.warehouseRepository = warehouseRepository;
         this.inventoryBalanceService = inventoryBalanceService;
         this.auditService = auditService;
@@ -226,6 +230,11 @@ public class ProductService {
                 || (units.baseUnit() == ProductUnit.PIECE && precision != 0)) {
             throw new BusinessRuleException("Quantity precision must be 0 for pieces and between 0 and 3 for measured units");
         }
+        if (precision < product.getQuantityPrecision()
+                && stockMovementRepository.hasMovementsExceedingPrecision(
+                        product.getEcosystem().getId(), product.getId(), precision)) {
+            throw new BusinessRuleException("New quantity precision cannot represent prior stock movements");
+        }
         BigDecimal unitsPerCase = units.unitsPerCase();
         if (unitsPerCase != null && (unitsPerCase.signum() <= 0 || unitsPerCase.compareTo(CASE_LIMIT) >= 0
                 || unitsPerCase.stripTrailingZeros().scale() > precision)) {
@@ -297,7 +306,7 @@ public class ProductService {
     }
 
     private ProductResponse toResponse(ProductMeta meta, UUID stockWarehouseId, UUID ecosystemId) {
-        int stock = stockWarehouseId != null
+        BigDecimal stock = stockWarehouseId != null
                 ? inventoryBalanceService.getStock(ecosystemId, meta.id(), stockWarehouseId)
                 : inventoryBalanceService.getStockAtDefaultWarehouse(ecosystemId, meta.id());
         return new ProductResponse(

@@ -11,12 +11,13 @@ import com.prodwatch.api.dto.transaction.CartItemDto;
 import com.prodwatch.api.dto.transaction.TransactionCreate;
 import com.prodwatch.api.entity.AppRole;
 import com.prodwatch.api.entity.Product;
+import com.prodwatch.api.entity.ProductUnit;
 import com.prodwatch.api.entity.StockMovementType;
 import com.prodwatch.api.entity.Warehouse;
+import com.prodwatch.api.error.BusinessRuleException;
 import com.prodwatch.api.error.InsufficientStockException;
 import com.prodwatch.api.repository.EcosystemRepository;
 import com.prodwatch.api.repository.ProductRepository;
-import com.prodwatch.api.repository.EcosystemRepository;
 import com.prodwatch.api.repository.ProfileRepository;
 import com.prodwatch.api.repository.UserRoleRepository;
 import com.prodwatch.api.repository.WarehouseRepository;
@@ -87,7 +88,7 @@ class TransactionServiceTest extends AbstractIntegrationTest {
 
         transactionService.checkout(request, TestFixtures.currentUser(TestFixtures.CASHIER_ID, AppRole.cashier));
 
-        assertThat(inventoryBalanceService.getStockForCheckout(product.getId(), warehouse.getId())).isEqualTo(8);
+        assertThat(inventoryBalanceService.getStockForCheckout(product.getId(), warehouse.getId())).isEqualByComparingTo("8");
     }
 
     @Test
@@ -98,7 +99,66 @@ class TransactionServiceTest extends AbstractIntegrationTest {
                         request, TestFixtures.currentUser(TestFixtures.CASHIER_ID, AppRole.cashier)))
                 .isInstanceOf(InsufficientStockException.class);
 
-        assertThat(inventoryBalanceService.getStockForCheckout(product.getId(), warehouse.getId())).isEqualTo(10);
+        assertThat(inventoryBalanceService.getStockForCheckout(product.getId(), warehouse.getId())).isEqualByComparingTo("10");
+    }
+
+    @Test
+    void checkoutRoundsTheSumOfExactMeasuredLinesThenAppliesTax() {
+        Product coffee = Product.create(
+                "Coffee", "COFFEE", "general", new BigDecimal("13.99"), warehouse, 0, new String[0]);
+        Product sample = Product.create(
+                "Sample", "SAMPLE", "general", BigDecimal.ONE, warehouse, 0, new String[0]);
+        for (Product measured : List.of(coffee, sample)) {
+            measured.setUnits(ProductUnit.KG, 3, null, null, null);
+            productRepository.save(measured);
+            stockMovementService.create(
+                    new StockMovementCreate(StockMovementType.IN, measured.getId(), new BigDecimal("1.000"),
+                            null, warehouse.getId(), "Supplier", null, null),
+                    TestFixtures.currentUser(TestFixtures.WORKER_ID, AppRole.warehouse_worker));
+        }
+
+        CartItemDto coffeeLine = measuredLine(coffee, "0.750");
+        CartItemDto sampleLine = measuredLine(sample, "0.002");
+        var response = transactionService.checkout(new TransactionCreate(List.of(coffeeLine, sampleLine, sampleLine),
+                        new BigDecimal("10.50"), new BigDecimal("1.68"), new BigDecimal("12.18")),
+                TestFixtures.currentUser(TestFixtures.CASHIER_ID, AppRole.cashier));
+
+        assertThat(response.items().get(0).qty()).isEqualByComparingTo("0.750");
+        assertThat(response.subtotal()).isEqualByComparingTo("10.50");
+        assertThat(inventoryBalanceService.getStockForCheckout(coffee.getId(), warehouse.getId()))
+                .isEqualByComparingTo("0.250");
+        assertThat(inventoryBalanceService.getStockForCheckout(sample.getId(), warehouse.getId()))
+                .isEqualByComparingTo("0.996");
+    }
+
+    @Test
+    void checkoutRejectsMultipleLinesExceedingOneWarehouseBalance() {
+        CartItemDto line = measuredLine(product, "6");
+        var request = new TransactionCreate(List.of(line, line),
+                new BigDecimal("120.00"), new BigDecimal("19.20"), new BigDecimal("139.20"));
+
+        assertThatThrownBy(() -> transactionService.checkout(
+                        request, TestFixtures.currentUser(TestFixtures.CASHIER_ID, AppRole.cashier)))
+                .isInstanceOfSatisfying(InsufficientStockException.class, error -> {
+                    assertThat(error.quantities().requested()).isEqualByComparingTo("12");
+                    assertThat(error.quantities().available()).isEqualByComparingTo("10");
+                });
+    }
+
+    @Test
+    void checkoutRejectsFractionalPieceQuantity() {
+        var request = new TransactionCreate(List.of(measuredLine(product, "0.75")),
+                new BigDecimal("7.50"), new BigDecimal("1.20"), new BigDecimal("8.70"));
+
+        assertThatThrownBy(() -> transactionService.checkout(
+                        request, TestFixtures.currentUser(TestFixtures.CASHIER_ID, AppRole.cashier)))
+                .isInstanceOfSatisfying(BusinessRuleException.class,
+                        error -> assertThat(error.getCode()).isEqualTo("INVALID_QUANTITY"));
+    }
+
+    private CartItemDto measuredLine(Product item, String quantity) {
+        return new CartItemDto(
+                item.getId(), item.getName(), item.getSku(), new BigDecimal(quantity), item.getPrice(), warehouse.getId());
     }
 
     private TransactionCreate checkoutRequest(int qty, BigDecimal subtotal, BigDecimal tax, BigDecimal total) {

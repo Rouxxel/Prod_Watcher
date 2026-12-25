@@ -17,6 +17,19 @@ test("rounds tax half up at the sale currency's minor unit", () => {
   }
 });
 
+test("rounds measured lines after summing and taxes the rounded subtotal", () => {
+  const items = [
+    { unitPrice: 13.99, qty: 0.75 },
+    { unitPrice: 1, qty: 0.002 },
+    { unitPrice: 1, qty: 0.002 },
+  ];
+  assert.deepEqual(cartTotals(JSON.parse(JSON.stringify(items)), 2, 0.075), {
+    subtotal: 10.5,
+    tax: 0.79,
+    total: 11.29,
+  });
+});
+
 test("applies tax once to the whole cart and retains fractional tax percentages", () => {
   assert.deepEqual(
     cartTotals(
