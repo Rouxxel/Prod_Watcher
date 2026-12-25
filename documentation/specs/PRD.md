@@ -25,6 +25,12 @@ The outcomes below describe the intended expansion for businesses in Venezuela a
 | Cashier | Quote and settle a sale using the correct product taxes, currency, rounding, payment methods and change. Reproduce the amounts later. |
 | Merchant issuing receipts | Use an existing till integration or a validated local issuance path. Link reprints and corrections to the original sale. |
 
+### Currency selection and payments
+
+A shop can choose any ISO 4217 monetary currency with a defined minor unit as its base currency, independently of its country and employees' interface languages. The selector uses the currency registry and shows the code alongside the localized name so currencies with the same symbol are distinguishable. USD, VES and EUR are examples.
+
+Catalog prices, checkout, receipts, exports and settlement must use the currency recorded for the amount. Apply that currency's precision when booking money, including zero, two, three or four fractional digits. Support payment in a different currency wherever the shop accepts it and an explicit rate is available. Record the currency pair, rate direction, rate used, amount tendered and change on the sale. Group totals by currency or show an explicit conversion. Changing a setting cannot convert existing prices or rewrite earlier receipts.
+
 ### Interface language across the application
 
 A shop employee must be able to use the entire web app in English or Spanish. A first-time visitor using a Venezuelan Spanish browser sees Spanish on arrival. Visitors can choose English or Español before signing in, and each employee can change their own language later without losing an unfinished form or cart. The choice persists on reload.
