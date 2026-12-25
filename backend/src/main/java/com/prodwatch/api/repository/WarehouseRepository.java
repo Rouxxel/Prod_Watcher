@@ -12,5 +12,7 @@ public interface WarehouseRepository extends JpaRepository<Warehouse, UUID> {
 
     List<Warehouse> findAllByEcosystem_Id(UUID ecosystemId);
 
+    Optional<Warehouse> findFirstByEcosystem_IdOrderByCreatedAtAscIdAsc(UUID ecosystemId);
+
     Optional<Warehouse> findByIdAndEcosystem_Id(UUID id, UUID ecosystemId);
 }

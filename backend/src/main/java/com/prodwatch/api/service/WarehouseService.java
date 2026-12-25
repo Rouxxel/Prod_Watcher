@@ -13,6 +13,7 @@ import com.prodwatch.api.entity.Ecosystem;
 import com.prodwatch.api.entity.Warehouse;
 import com.prodwatch.api.error.BusinessRuleException;
 import com.prodwatch.api.error.ResourceNotFoundException;
+import com.prodwatch.api.repository.EcosystemRepository;
 import com.prodwatch.api.repository.InventoryBalanceRepository;
 import com.prodwatch.api.repository.ProductRepository;
 import com.prodwatch.api.repository.StockMovementRepository;
@@ -31,7 +32,7 @@ public class WarehouseService {
     private final StockMovementRepository stockMovementRepository;
     private final InventoryBalanceRepository inventoryBalanceRepository;
     private final AuditService auditService;
-    private final EcosystemService ecosystemService;
+    private final EcosystemRepository ecosystemRepository;
     private final RedisCacheService cacheService;
     private final RedisCacheTtls cacheTtls;
 
@@ -41,7 +42,7 @@ public class WarehouseService {
             StockMovementRepository stockMovementRepository,
             InventoryBalanceRepository inventoryBalanceRepository,
             AuditService auditService,
-            EcosystemService ecosystemService,
+            EcosystemRepository ecosystemRepository,
             RedisCacheService cacheService,
             RedisCacheTtls cacheTtls) {
         this.warehouseRepository = warehouseRepository;
@@ -49,7 +50,7 @@ public class WarehouseService {
         this.stockMovementRepository = stockMovementRepository;
         this.inventoryBalanceRepository = inventoryBalanceRepository;
         this.auditService = auditService;
-        this.ecosystemService = ecosystemService;
+        this.ecosystemRepository = ecosystemRepository;
         this.cacheService = cacheService;
         this.cacheTtls = cacheTtls;
     }
@@ -60,12 +61,20 @@ public class WarehouseService {
         return cacheService
                 .cacheGetList(cacheKey, WarehouseResponse.class)
                 .orElseGet(() -> {
-                    List<WarehouseResponse> responses = warehouseRepository.findAllByEcosystem_Id(ecosystemId).stream()
-                            .map(this::toResponse)
-                            .toList();
+                    List<WarehouseResponse> responses = listForEcosystem(ecosystemId);
                     cacheService.cacheSet(cacheKey, responses, cacheTtls.warehousesList());
                     return responses;
                 });
+    }
+
+    public List<WarehouseResponse> listFresh(CurrentUser user) {
+        return listForEcosystem(TenantContext.requireEcosystemId(user));
+    }
+
+    private List<WarehouseResponse> listForEcosystem(UUID ecosystemId) {
+        return warehouseRepository.findAllByEcosystem_Id(ecosystemId).stream()
+                .map(this::toResponse)
+                .toList();
     }
 
     public WarehouseResponse get(UUID id, CurrentUser user) {
@@ -82,11 +91,27 @@ public class WarehouseService {
 
     @Transactional
     public WarehouseResponse create(WarehouseCreate dto, CurrentUser user) {
-        UUID ecosystemId = TenantContext.requireEcosystemId(user);
-        Ecosystem ecosystem = ecosystemService.requireById(ecosystemId);
+        return create(dto, lockEcosystem(user), user);
+    }
+
+    @Transactional
+    public WarehouseResponse initializeFirst(WarehouseCreate dto, CurrentUser user) {
+        Ecosystem ecosystem = lockEcosystem(user);
+        return warehouseRepository.findFirstByEcosystem_IdOrderByCreatedAtAscIdAsc(ecosystem.getId())
+                .map(this::toResponse)
+                .orElseGet(() -> create(dto, ecosystem, user));
+    }
+
+    private Ecosystem lockEcosystem(CurrentUser user) {
+        // An empty warehouse list cannot be locked. Serialize both creation paths on the workspace row.
+        return ecosystemRepository.findForUpdateById(TenantContext.requireEcosystemId(user))
+                .orElseThrow(() -> new ResourceNotFoundException("Ecosystem not found"));
+    }
+
+    private WarehouseResponse create(WarehouseCreate dto, Ecosystem ecosystem, CurrentUser user) {
         Warehouse warehouse = warehouseRepository.save(Warehouse.create(dto.name(), dto.location(), ecosystem));
         auditService.log(user.getUserId(), "WAREHOUSE_CREATED", "warehouse", warehouse.getId(), warehouse.getName());
-        evictWarehouseCaches(ecosystemId, warehouse.getId());
+        evictWarehouseCaches(ecosystem.getId(), warehouse.getId());
         return toResponse(warehouse);
     }
 

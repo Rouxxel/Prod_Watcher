@@ -2,8 +2,12 @@ import type { Warehouse, WarehouseInput } from "@/types";
 import { apiDelete, apiGet, apiPatch, apiPost, isApiError } from "./api";
 
 export const warehousesService = {
-  async list(): Promise<Warehouse[]> {
-    return apiGet<Warehouse[]>("/warehouses");
+  async list(fresh = false): Promise<Warehouse[]> {
+    return apiGet<Warehouse[]>(fresh ? "/warehouses?fresh=true" : "/warehouses");
+  },
+
+  async initializeFirst(input: WarehouseInput): Promise<Warehouse> {
+    return apiPost<Warehouse>("/warehouses/first", input);
   },
 
   async get(id: string): Promise<Warehouse | undefined> {

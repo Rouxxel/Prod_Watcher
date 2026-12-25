@@ -16,13 +16,21 @@ interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initial?: Warehouse | null;
+  first?: boolean;
   onSubmit: (input: WarehouseInput) => void;
   pending?: boolean;
 }
 
 const empty: WarehouseInput = { name: "", location: "" };
 
-export function WarehouseFormDialog({ open, onOpenChange, initial, onSubmit, pending }: Props) {
+export function WarehouseFormDialog({
+  open,
+  onOpenChange,
+  initial,
+  first,
+  onSubmit,
+  pending,
+}: Props) {
   const { t } = useI18n();
   const [form, setForm] = useState<WarehouseInput>(empty);
 
@@ -37,7 +45,11 @@ export function WarehouseFormDialog({ open, onOpenChange, initial, onSubmit, pen
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
-            {initial ? t("stock.warehouses.edit") : t("stock.warehouses.add")}
+            {initial
+              ? t("stock.warehouses.edit")
+              : first
+                ? t("stock.warehouses.addFirst")
+                : t("stock.warehouses.add")}
           </DialogTitle>
         </DialogHeader>
         <form
@@ -70,7 +82,11 @@ export function WarehouseFormDialog({ open, onOpenChange, initial, onSubmit, pen
               {t("stock.cancel")}
             </Button>
             <Button type="submit" disabled={pending}>
-              {initial ? t("stock.save") : t("stock.warehouses.create")}
+              {initial
+                ? t("stock.save")
+                : first
+                  ? t("stock.warehouses.createFirst")
+                  : t("stock.warehouses.create")}
             </Button>
           </DialogFooter>
         </form>
