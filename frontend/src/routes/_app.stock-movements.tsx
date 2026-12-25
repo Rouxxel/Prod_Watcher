@@ -1,3 +1,4 @@
+import { useI18n } from "@/hooks/use-i18n";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { ArrowLeftRight, Plus } from "lucide-react";
@@ -43,6 +44,7 @@ const typeColor: Record<string, string> = {
 };
 
 function MovementsPage() {
+  const { t, language } = useI18n();
   const { user } = useCurrentUser();
   const readOnly = user ? !canMutateInventory(user.role) : false;
   const movements = useMovements();
@@ -69,16 +71,12 @@ function MovementsPage() {
   return (
     <div>
       <PageHeader
-        title="Stock Movements"
-        description={
-          readOnly
-            ? "Read-only history of IN, OUT, transfer, and adjustment activity."
-            : "Every IN, OUT, transfer, and adjustment across the network."
-        }
+        title={t("stock.movements.title")}
+        description={readOnly ? t("stock.movements.readOnly") : t("stock.movements.description")}
         actions={
           !readOnly ? (
             <Button onClick={() => setDialogOpen(true)}>
-              <Plus className="mr-2 h-4 w-4" /> Record movement
+              <Plus className="mr-2 h-4 w-4" /> {t("stock.movements.record")}
             </Button>
           ) : undefined
         }
@@ -86,18 +84,20 @@ function MovementsPage() {
       <Card className="p-4">
         <div className="mb-4 flex items-center justify-between">
           <Select value={filter} onValueChange={setFilter}>
-            <SelectTrigger className="w-[180px]">
+            <SelectTrigger aria-label={t("stock.type")} className="w-[180px]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All types</SelectItem>
-              <SelectItem value="IN">IN</SelectItem>
-              <SelectItem value="OUT">OUT</SelectItem>
-              <SelectItem value="TRANSFER">TRANSFER</SelectItem>
-              <SelectItem value="ADJUSTMENT">ADJUSTMENT</SelectItem>
+              <SelectItem value="all">{t("stock.movements.all")}</SelectItem>
+              <SelectItem value="IN">{t("stock.movement.IN")}</SelectItem>
+              <SelectItem value="OUT">{t("stock.movement.OUT")}</SelectItem>
+              <SelectItem value="TRANSFER">{t("stock.movement.TRANSFER")}</SelectItem>
+              <SelectItem value="ADJUSTMENT">{t("stock.movement.ADJUSTMENT")}</SelectItem>
             </SelectContent>
           </Select>
-          <div className="text-xs text-muted-foreground">{data.length} entries</div>
+          <div className="text-xs text-muted-foreground">
+            {t("stock.movements.count", { count: data.length })}
+          </div>
         </div>
 
         {movements.isLoading ? (
@@ -105,12 +105,12 @@ function MovementsPage() {
         ) : data.length === 0 ? (
           <EmptyState
             icon={ArrowLeftRight}
-            title="No movements"
-            description="No records match this filter."
+            title={t("stock.movements.none")}
+            description={t("stock.movements.noMatch")}
             action={
               !readOnly ? (
                 <Button onClick={() => setDialogOpen(true)}>
-                  <Plus className="mr-2 h-4 w-4" /> Record movement
+                  <Plus className="mr-2 h-4 w-4" /> {t("stock.movements.record")}
                 </Button>
               ) : undefined
             }
@@ -120,13 +120,13 @@ function MovementsPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Product</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead className="text-right">Qty</TableHead>
-                  <TableHead>From</TableHead>
-                  <TableHead>To</TableHead>
-                  <TableHead>User</TableHead>
-                  <TableHead>When</TableHead>
+                  <TableHead>{t("stock.product")}</TableHead>
+                  <TableHead>{t("stock.type")}</TableHead>
+                  <TableHead className="text-right">{t("stock.qty")}</TableHead>
+                  <TableHead>{t("stock.from")}</TableHead>
+                  <TableHead>{t("stock.to")}</TableHead>
+                  <TableHead>{t("stock.user")}</TableHead>
+                  <TableHead>{t("stock.when")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -139,7 +139,7 @@ function MovementsPage() {
                     <TableCell className="font-medium">{productName(m)}</TableCell>
                     <TableCell>
                       <Badge variant="outline" className={typeColor[m.type]}>
-                        {m.type}
+                        {t(`stock.movement.${m.type}`)}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
@@ -148,7 +148,9 @@ function MovementsPage() {
                     <TableCell className="text-muted-foreground">{fromLabel(m)}</TableCell>
                     <TableCell className="text-muted-foreground">{toLabel(m)}</TableCell>
                     <TableCell>{userName(m)}</TableCell>
-                    <TableCell className="text-muted-foreground">{dateTime(m.timestamp)}</TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {dateTime(m.timestamp, language)}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -167,7 +169,7 @@ function MovementsPage() {
           onSubmit={(input) =>
             createMut.mutate(input, {
               onSuccess: () => {
-                toast.success("Movement recorded");
+                toast.success(t("stock.movements.recorded"));
                 setDialogOpen(false);
               },
             })

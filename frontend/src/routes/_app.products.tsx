@@ -1,3 +1,4 @@
+import { useI18n } from "@/hooks/use-i18n";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { Plus, Search, Pencil, Trash2, Package } from "lucide-react";
@@ -54,6 +55,7 @@ export const Route = createFileRoute("/_app/products")({
 });
 
 function ProductsPage() {
+  const { t, language } = useI18n();
   const { user } = useCurrentUser();
   const readOnly = user ? !canMutateInventory(user.role) : false;
   const warehouses = useWarehouses();
@@ -104,7 +106,7 @@ function ProductsPage() {
         { id: editing.id, input },
         {
           onSuccess: () => {
-            toast.success("Product updated");
+            toast.success(t("stock.products.updated"));
             setDialogOpen(false);
             setEditing(null);
           },
@@ -113,7 +115,7 @@ function ProductsPage() {
     } else {
       createMut.mutate(input, {
         onSuccess: () => {
-          toast.success("Product created");
+          toast.success(t("stock.products.created"));
           setDialogOpen(false);
         },
       });
@@ -129,18 +131,18 @@ function ProductsPage() {
           variant="outline"
           className="bg-destructive/15 text-destructive border-destructive/30"
         >
-          Out
+          {t("stock.level.out")}
         </Badge>
       );
     if (p.stock <= p.lowStockThreshold)
       return (
         <Badge variant="outline" className="bg-warning/15 text-warning border-warning/30">
-          Low
+          {t("stock.level.low")}
         </Badge>
       );
     return (
       <Badge variant="outline" className="bg-success/15 text-success border-success/30">
-        OK
+        {t("stock.level.ok")}
       </Badge>
     );
   };
@@ -148,12 +150,8 @@ function ProductsPage() {
   return (
     <div>
       <PageHeader
-        title="Products"
-        description={
-          readOnly
-            ? "Read-only catalog view — pricing and stock levels across locations."
-            : "Manage your catalog, pricing, and stock levels."
-        }
+        title={t("stock.products.title")}
+        description={readOnly ? t("stock.products.readOnly") : t("stock.products.description")}
         actions={
           !readOnly ? (
             <Button
@@ -162,7 +160,7 @@ function ProductsPage() {
                 setDialogOpen(true);
               }}
             >
-              <Plus className="mr-2 h-4 w-4" /> Add product
+              <Plus className="mr-2 h-4 w-4" /> {t("stock.products.add")}
             </Button>
           ) : undefined
         }
@@ -173,18 +171,18 @@ function ProductsPage() {
           <div className="relative flex-1 min-w-[220px]">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              placeholder="Search by name or SKU…"
+              placeholder={t("stock.products.search")}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               className="pl-9"
             />
           </div>
           <Select value={category} onValueChange={setCategory}>
-            <SelectTrigger className="w-[160px]">
-              <SelectValue placeholder="Category" />
+            <SelectTrigger aria-label={t("stock.category")} className="w-[160px]">
+              <SelectValue placeholder={t("stock.category")} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All categories</SelectItem>
+              <SelectItem value="all">{t("stock.categories.all")}</SelectItem>
               {categories.map((c) => (
                 <SelectItem key={c} value={c}>
                   {c}
@@ -194,11 +192,11 @@ function ProductsPage() {
           </Select>
           {!isSingleLocation && (
             <Select value={warehouseFilter} onValueChange={setWarehouseFilter}>
-              <SelectTrigger className="w-[180px]">
-                <SelectValue placeholder="Warehouse" />
+              <SelectTrigger aria-label={t("stock.warehouse")} className="w-[180px]">
+                <SelectValue placeholder={t("stock.warehouse")} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All warehouses</SelectItem>
+                <SelectItem value="all">{t("stock.warehouses.all")}</SelectItem>
                 {warehouses.data?.map((w) => (
                   <SelectItem key={w.id} value={w.id}>
                     {w.name}
@@ -208,14 +206,14 @@ function ProductsPage() {
             </Select>
           )}
           <Select value={stockLevel} onValueChange={setStockLevel}>
-            <SelectTrigger className="w-[160px]">
-              <SelectValue placeholder="Stock level" />
+            <SelectTrigger aria-label={t("stock.level.label")} className="w-[160px]">
+              <SelectValue placeholder={t("stock.level.label")} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All stock</SelectItem>
-              <SelectItem value="out">Out of stock</SelectItem>
-              <SelectItem value="low">Low stock</SelectItem>
-              <SelectItem value="ok">In stock</SelectItem>
+              <SelectItem value="all">{t("stock.level.all")}</SelectItem>
+              <SelectItem value="out">{t("stock.level.outOfStock")}</SelectItem>
+              <SelectItem value="low">{t("stock.level.lowStock")}</SelectItem>
+              <SelectItem value="ok">{t("stock.level.available")}</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -225,11 +223,15 @@ function ProductsPage() {
         ) : filtered.length === 0 ? (
           <EmptyState
             icon={Package}
-            title={products.data?.length === 0 ? "No products yet" : "No products found"}
+            title={
+              products.data?.length === 0
+                ? t("stock.products.noneYet")
+                : t("stock.products.noneFound")
+            }
             description={
               products.data?.length === 0
-                ? "Add your first product to start tracking inventory."
-                : "Try adjusting filters or add a new product."
+                ? t("stock.products.start")
+                : t("stock.products.adjustFilters")
             }
             action={
               !readOnly ? (
@@ -239,7 +241,7 @@ function ProductsPage() {
                     setDialogOpen(true);
                   }}
                 >
-                  <Plus className="mr-2 h-4 w-4" /> Add product
+                  <Plus className="mr-2 h-4 w-4" /> {t("stock.products.add")}
                 </Button>
               ) : undefined
             }
@@ -249,14 +251,14 @@ function ProductsPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="w-[88px]">Photos</TableHead>
-                  <TableHead>Name</TableHead>
-                  <TableHead>SKU</TableHead>
-                  <TableHead>Category</TableHead>
-                  <TableHead className="text-right">Price/Unit</TableHead>
-                  <TableHead className="text-right">Stock</TableHead>
-                  <TableHead>Status</TableHead>
-                  {!isSingleLocation && <TableHead>Warehouse</TableHead>}
+                  <TableHead className="w-[88px]">{t("stock.photos")}</TableHead>
+                  <TableHead>{t("stock.name")}</TableHead>
+                  <TableHead>{t("stock.sku")}</TableHead>
+                  <TableHead>{t("stock.category")}</TableHead>
+                  <TableHead className="text-right">{t("stock.unitPrice")}</TableHead>
+                  <TableHead className="text-right">{t("stock.stock")}</TableHead>
+                  <TableHead>{t("stock.status")}</TableHead>
+                  {!isSingleLocation && <TableHead>{t("stock.warehouse")}</TableHead>}
                   {!readOnly && <TableHead className="w-[100px]" />}
                 </TableRow>
               </TableHeader>
@@ -275,7 +277,9 @@ function ProductsPage() {
                     <TableCell className="font-medium">{p.name}</TableCell>
                     <TableCell className="text-muted-foreground">{p.sku}</TableCell>
                     <TableCell>{p.category}</TableCell>
-                    <TableCell className="text-right tabular-nums">{currency(p.price)}</TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {currency(p.price, language)}
+                    </TableCell>
                     <TableCell className="text-right tabular-nums">{p.stock}</TableCell>
                     <TableCell>{stockBadge(p)}</TableCell>
                     {!isSingleLocation && (
@@ -289,6 +293,7 @@ function ProductsPage() {
                           <Button
                             size="icon"
                             variant="ghost"
+                            aria-label={t("stock.actions.editNamed", { name: p.name })}
                             onClick={() => {
                               setEditing(p);
                               setDialogOpen(true);
@@ -296,7 +301,12 @@ function ProductsPage() {
                           >
                             <Pencil className="h-4 w-4" />
                           </Button>
-                          <Button size="icon" variant="ghost" onClick={() => setToDelete(p)}>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            aria-label={t("stock.actions.deleteNamed", { name: p.name })}
+                            onClick={() => setToDelete(p)}
+                          >
                             <Trash2 className="h-4 w-4" />
                           </Button>
                         </div>
@@ -327,25 +337,28 @@ function ProductsPage() {
           <AlertDialog open={!!toDelete} onOpenChange={(o) => !o && setToDelete(null)}>
             <AlertDialogContent>
               <AlertDialogHeader>
-                <AlertDialogTitle>Delete this product?</AlertDialogTitle>
+                <AlertDialogTitle>{t("stock.products.deleteTitle")}</AlertDialogTitle>
                 <AlertDialogDescription>
-                  {toDelete?.name} ({toDelete?.sku}) will be permanently removed from the catalog.
+                  {t("stock.products.deleteDescription", {
+                    name: toDelete?.name ?? "",
+                    sku: toDelete?.sku ?? "",
+                  })}
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogCancel>{t("stock.cancel")}</AlertDialogCancel>
                 <AlertDialogAction
                   onClick={() => {
                     if (!toDelete) return;
                     deleteMut.mutate(toDelete.id, {
                       onSuccess: () => {
-                        toast.success("Product deleted");
+                        toast.success(t("stock.products.deleted"));
                         setToDelete(null);
                       },
                     });
                   }}
                 >
-                  Delete
+                  {t("stock.delete")}
                 </AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>

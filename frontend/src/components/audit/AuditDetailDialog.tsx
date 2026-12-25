@@ -1,3 +1,4 @@
+import { useI18n } from "@/hooks/use-i18n";
 import {
   Dialog,
   DialogContent,
@@ -7,7 +8,8 @@ import {
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { auditUserLabel, dateTime, shortId } from "@/lib/format";
+import { auditLabels } from "./audit-labels";
+import { dateTime, shortId } from "@/lib/format";
 import type { AuditEntry } from "@/types";
 
 interface Props {
@@ -34,39 +36,41 @@ function DetailField({
 }
 
 export function AuditDetailDialog({ entry, open, onOpenChange }: Props) {
+  const { t, language } = useI18n();
   if (!entry) return null;
 
-  const entityDisplay = `${entry.entity} · ${entry.entityLabel ?? shortId(entry.entityId)}`;
-  const userName = auditUserLabel(entry.userName, entry.userId);
-  const details = entry.details?.trim();
+  const labels = auditLabels(entry, t);
+  const entityDisplay = `${labels.entity} · ${entry.entityLabel ?? shortId(entry.entityId)}`;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Audit entry</DialogTitle>
+          <DialogTitle>{t("management.auditEntry")}</DialogTitle>
         </DialogHeader>
         <dl className="relative z-[1] grid grid-cols-2 gap-x-4 gap-y-4">
-          <DetailField label="Action">
+          <DetailField label={t("management.action")}>
             <Badge
               variant="outline"
               className="bg-primary/15 text-primary-foreground border-primary/30"
             >
-              {entry.action}
+              {labels.action}
             </Badge>
           </DetailField>
-          <DetailField label="Entity">{entityDisplay}</DetailField>
-          <DetailField label="User">{userName}</DetailField>
-          <DetailField label="When">{dateTime(entry.timestamp)}</DetailField>
-          {details && (
-            <DetailField label="Details" className="col-span-2">
-              <p className="whitespace-pre-wrap text-muted-foreground">{details}</p>
+          <DetailField label={t("management.entity")}>{entityDisplay}</DetailField>
+          <DetailField label={t("management.user")}>{labels.actor}</DetailField>
+          <DetailField label={t("management.when")}>
+            {dateTime(entry.timestamp, language)}
+          </DetailField>
+          {labels.details && (
+            <DetailField label={t("management.details")} className="col-span-2">
+              <p className="whitespace-pre-wrap text-muted-foreground">{labels.details}</p>
             </DetailField>
           )}
         </dl>
         <DialogFooter>
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-            Close
+            {t("management.close")}
           </Button>
         </DialogFooter>
       </DialogContent>

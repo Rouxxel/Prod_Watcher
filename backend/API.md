@@ -533,7 +533,7 @@ Read-only append-only log.
 
 ## Users
 
-Admin-only except `GET /users/me`.
+Admin-only except the authenticated self-service routes described below.
 
 ### `UserResponse`
 
@@ -567,6 +567,14 @@ Provisioning staff sets `ecosystemId` to the admin's ecosystem automatically.
 ### GET `/api/v1/users/me`
 
 **Roles:** any authenticated user.
+
+The profile includes a nullable `language` field. Existing and new employees start with no saved choice. Login and email confirmation return the same preference.
+
+---
+
+### PATCH `/api/v1/users/me/language`
+
+Any authenticated employee can save their own interface language. Send `{"language":"es"}` or `{"language":"en"}`. The response is the updated user profile. A missing, null or unsupported language returns HTTP 400.
 
 ---
 

@@ -9,6 +9,7 @@ import {
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { clearAccessToken, getAccessToken, setAccessToken } from "@/lib/auth-token";
+import { useI18n } from "@/hooks/use-i18n";
 import { isApiError } from "@/services/api";
 import { authService } from "@/services/auth.service";
 import type { User } from "@/types";
@@ -16,6 +17,7 @@ import type { User } from "@/types";
 interface LoginResult {
   ok: boolean;
   error?: string;
+  status?: number;
 }
 
 interface CurrentUserCtx {
@@ -30,9 +32,13 @@ const Ctx = createContext<CurrentUserCtx | null>(null);
 const APP_MODE_KEY = "prodwatch:app-mode";
 
 export function CurrentUserProvider({ children }: { children: ReactNode }) {
+  const { applyLanguage } = useI18n();
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const qc = useQueryClient();
+  useEffect(() => {
+    if (user?.language) applyLanguage(user.language);
+  }, [user?.id, user?.language, applyLanguage]);
 
   useEffect(() => {
     if (typeof window === "undefined") {
@@ -75,7 +81,7 @@ export function CurrentUserProvider({ children }: { children: ReactNode }) {
         clearAccessToken();
         setUser(null);
         if (isApiError(err)) {
-          return { ok: false, error: err.message };
+          return { ok: false, error: err.message, status: err.status };
         }
         return { ok: false, error: "Unable to log in." };
       }

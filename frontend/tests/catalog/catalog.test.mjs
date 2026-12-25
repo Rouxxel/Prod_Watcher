@@ -29,7 +29,15 @@ test("all registered languages contain the English keys, plural forms and placeh
 });
 
 test("catalog validation identifies the affected key", () => {
-  assert.throws(() => validateCatalog(catalogs.en, {}, "es"), /es\.inventory\.receiveStock/);
+  assert.throws(
+    () =>
+      validateCatalog(
+        { "inventory.receiveStock": catalogs.en["inventory.receiveStock"] },
+        {},
+        "es",
+      ),
+    /es\.inventory\.receiveStock/,
+  );
   const messages = structuredClone(catalogs.es);
   messages["inventory.unitsAtLocation"].other = "{count} unidades";
   assert.throws(

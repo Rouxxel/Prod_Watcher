@@ -14,7 +14,7 @@ export function PageHeader({
       <div>
         <div className="font-mono-retro mb-1 flex items-center gap-2 text-[10px] uppercase tracking-[0.35em] text-primary-foreground/70">
           <span className="inline-block h-1.5 w-1.5 rounded-full bg-primary shadow-[0_0_8px_oklch(0.52_0.16_18/0.8)]" />
-          ProdWatch · Module
+          ProdWatch
         </div>
         <h1 className="font-display text-2xl font-semibold uppercase tracking-wide vw-text-glow">
           {title}

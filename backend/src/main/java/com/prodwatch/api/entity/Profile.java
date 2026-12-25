@@ -13,7 +13,10 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 
+import org.hibernate.annotations.DynamicUpdate;
+
 @Entity
+@DynamicUpdate
 @Table(name = "profiles")
 public class Profile {
 
@@ -29,6 +32,9 @@ public class Profile {
 
     @Column(name = "active", nullable = false)
     private boolean active = true;
+
+    @Column(name = "language", length = 2)
+    private String language;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "ecosystem_id")
@@ -100,6 +106,14 @@ public class Profile {
 
     public void setActive(boolean active) {
         this.active = active;
+    }
+
+    public String getLanguage() {
+        return language;
+    }
+
+    public void setLanguage(String language) {
+        this.language = language;
     }
 
     public Ecosystem getEcosystem() {

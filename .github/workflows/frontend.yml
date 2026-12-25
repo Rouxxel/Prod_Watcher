@@ -55,3 +55,16 @@ jobs:
       - name: Build
         working-directory: frontend
         run: npm run build
+
+
+      - name: Check English and Spanish catalogs
+        working-directory: frontend
+        run: npm run test:catalog
+
+      - name: Install the browser for interface tests
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Test the bilingual interface
+        working-directory: frontend
+        run: npm run test:browser

@@ -9,6 +9,7 @@ export interface User {
   /** Tenant scope — from GET /users/me and auth login responses */
   ecosystemId?: string;
   ecosystemName?: string;
+  language?: "en" | "es" | null;
 }
 
 export interface Warehouse {

@@ -1,5 +1,6 @@
-import { QueryClient } from "@tanstack/react-query";
+import { QueryCache, QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
+import { uiMessage } from "@/lib/i18n/language";
 import { toastApiError } from "@/lib/api-error";
 import { isApiError } from "@/services/api";
 import { routeTree } from "./routeTree.gen";
@@ -14,10 +15,12 @@ function shouldRetryQuery(failureCount: number, error: unknown): boolean {
 
 export const getRouter = () => {
   const queryClient = new QueryClient({
+    queryCache: new QueryCache({
+      onError: (error) => toastApiError(error, uiMessage("common.load")),
+    }),
     defaultOptions: {
       queries: {
         retry: shouldRetryQuery,
-        onError: (error) => toastApiError(error, "Could not load data"),
       },
       mutations: {
         onError: (error) => toastApiError(error),

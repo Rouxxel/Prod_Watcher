@@ -1,3 +1,4 @@
+import { useI18n } from "@/hooks/use-i18n";
 import {
   Outlet,
   createFileRoute,
@@ -36,6 +37,7 @@ const SELLING_PATHS = ["/cashier", "/cart", "/transactions"];
 const ADMIN_PATHS = ["/users", "/settings"];
 
 function AppLayout() {
+  const { t } = useI18n();
   const { user, isLoading } = useCurrentUser();
   const { mode, setMode } = useAppMode();
   const path = useRouterState({ select: (s) => s.location.pathname });
@@ -55,7 +57,7 @@ function AppLayout() {
   if (isLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
-        <p className="text-sm text-muted-foreground">Loading…</p>
+        <p className="text-sm text-muted-foreground">{t("management.loading")}</p>
       </div>
     );
   }
@@ -66,7 +68,7 @@ function AppLayout() {
     if (allowed.length === 1) {
       return (
         <div className="flex min-h-screen items-center justify-center bg-background">
-          <p className="text-sm text-muted-foreground">Loading…</p>
+          <p className="text-sm text-muted-foreground">{t("management.loading")}</p>
         </div>
       );
     }

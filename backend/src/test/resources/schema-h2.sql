@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS profiles (
     name          VARCHAR(255) NOT NULL,
     email         VARCHAR(255) NOT NULL UNIQUE,
     active        BOOLEAN      NOT NULL DEFAULT TRUE,
+    language      VARCHAR(2)   CHECK (language IN ('en', 'es')),
     ecosystem_id  UUID         REFERENCES ecosystems (id),
     created_at    TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at    TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP

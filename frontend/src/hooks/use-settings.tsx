@@ -1,5 +1,6 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useI18n } from "@/hooks/use-i18n";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { settingsService } from "@/services/settings.service";
 import type { WorkspaceSettings, WorkspaceSettingsUpdate } from "@/types";
@@ -37,6 +38,7 @@ interface SettingsCtx {
 const Ctx = createContext<SettingsCtx | null>(null);
 
 export function SettingsProvider({ children }: { children: ReactNode }) {
+  const { t } = useI18n();
   const { user } = useCurrentUser();
   const { data: settings, isLoading } = useSettings(!!user);
 
@@ -45,12 +47,15 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       settings,
       isLoading: !!user && isLoading,
       taxRate: settings?.taxRate ?? DEFAULT_TAX_RATE,
-      taxLabel: settings?.taxLabel ?? DEFAULT_TAX_LABEL,
+      taxLabel:
+        settings?.taxLabel && settings.taxLabel !== DEFAULT_TAX_LABEL
+          ? settings.taxLabel
+          : t("common.tax"),
       receiptFooter: settings?.receiptFooter ?? null,
       receiptLogoUrl: settings?.receiptLogoUrl ?? null,
       businessName: settings?.businessName ?? "",
     }),
-    [settings, isLoading, user],
+    [settings, isLoading, user, t],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

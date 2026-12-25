@@ -1,3 +1,4 @@
+import { useI18n } from "@/hooks/use-i18n";
 import {
   Dialog,
   DialogContent,
@@ -49,6 +50,7 @@ export function MovementDetailDialog({
   products,
   warehouses,
 }: Props) {
+  const { t, language } = useI18n();
   if (!movement) return null;
 
   const productName =
@@ -68,33 +70,33 @@ export function MovementDetailDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Stock movement</DialogTitle>
+          <DialogTitle>{t("stock.movements.detail")}</DialogTitle>
         </DialogHeader>
         <dl className="relative z-[1] grid grid-cols-2 gap-x-4 gap-y-4">
-          <DetailField label="Product">{productName}</DetailField>
-          <DetailField label="Type">
+          <DetailField label={t("stock.product")}>{productName}</DetailField>
+          <DetailField label={t("stock.type")}>
             <Badge variant="outline" className={typeColor[movement.type]}>
-              {movement.type}
+              {t(`stock.movement.${movement.type}`)}
             </Badge>
           </DetailField>
-          <DetailField label="Qty">
+          <DetailField label={t("stock.qty")}>
             <span className="tabular-nums">{qtyDisplay}</span>
           </DetailField>
-          <DetailField label="From">{fromLabel}</DetailField>
-          <DetailField label="To">{toLabel}</DetailField>
-          <DetailField label="User">{userName}</DetailField>
-          <DetailField label="When" className="col-span-2">
-            {dateTime(movement.timestamp)}
+          <DetailField label={t("stock.from")}>{fromLabel}</DetailField>
+          <DetailField label={t("stock.to")}>{toLabel}</DetailField>
+          <DetailField label={t("stock.user")}>{userName}</DetailField>
+          <DetailField label={t("stock.when")} className="col-span-2">
+            {dateTime(movement.timestamp, language)}
           </DetailField>
           {note && (
-            <DetailField label="Note" className="col-span-2">
+            <DetailField label={t("stock.note")} className="col-span-2">
               <p className="whitespace-pre-wrap text-muted-foreground">{note}</p>
             </DetailField>
           )}
         </dl>
         <DialogFooter>
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-            Close
+            {t("stock.close")}
           </Button>
         </DialogFooter>
       </DialogContent>
