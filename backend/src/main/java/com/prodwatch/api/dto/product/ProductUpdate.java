@@ -4,6 +4,8 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
+import com.prodwatch.api.dto.settings.CurrencyCode;
+
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
@@ -14,6 +16,7 @@ public record ProductUpdate(
         @Size(max = 64) String sku,
         @Size(max = 128) String category,
         @DecimalMin("0.00") BigDecimal price,
+        @CurrencyCode String priceCurrency,
         UUID warehouseId,
         @Min(0) Integer lowStockThreshold,
         List<@Size(max = 2048) String> images) {}

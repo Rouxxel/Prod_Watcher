@@ -36,14 +36,17 @@ public class Transaction {
     @Column(name = "items", nullable = false, columnDefinition = "jsonb")
     private List<TransactionLineItem> items = new ArrayList<>();
 
-    @Column(name = "subtotal", nullable = false, precision = 12, scale = 2)
+    @Column(name = "subtotal", nullable = false, precision = 14, scale = 4)
     private BigDecimal subtotal;
 
-    @Column(name = "tax", nullable = false, precision = 12, scale = 2)
+    @Column(name = "tax", nullable = false, precision = 14, scale = 4)
     private BigDecimal tax;
 
-    @Column(name = "total", nullable = false, precision = 12, scale = 2)
+    @Column(name = "total", nullable = false, precision = 14, scale = 4)
     private BigDecimal total;
+
+    @Column(length = 3, updatable = false)
+    private String currency;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "cashier_id", nullable = false)
@@ -112,6 +115,10 @@ public class Transaction {
         this.total = total;
     }
 
+    public String getCurrency() {
+        return currency;
+    }
+
     public Profile getCashier() {
         return cashier;
     }
@@ -141,13 +148,15 @@ public class Transaction {
             BigDecimal subtotal,
             BigDecimal tax,
             BigDecimal total,
-            Profile cashier) {
+            Profile cashier,
+            String currency) {
         Transaction transaction = new Transaction();
         transaction.items = new ArrayList<>(items);
         transaction.subtotal = subtotal;
         transaction.tax = tax;
         transaction.total = total;
         transaction.cashier = cashier;
+        transaction.currency = currency;
         transaction.ecosystem = cashier.getEcosystem();
         transaction.status = TransactionStatus.completed;
         return transaction;

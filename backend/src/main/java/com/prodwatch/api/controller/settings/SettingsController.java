@@ -1,5 +1,8 @@
 package com.prodwatch.api.controller.settings;
 
+import java.util.Collection;
+
+import com.prodwatch.api.dto.settings.CurrencyUnit;
 import com.prodwatch.api.config.RateLimit;
 import com.prodwatch.api.dto.settings.SettingsResponse;
 import com.prodwatch.api.dto.settings.SettingsUpdateRequest;
@@ -34,6 +37,12 @@ public class SettingsController {
     @GetMapping
     public SettingsResponse get(@AuthenticationPrincipal CurrentUser user) {
         return settingsService.get(user);
+    }
+
+    @RateLimit("settings_endpoint")
+    @GetMapping("/currencies")
+    public Collection<CurrencyUnit> currencies() {
+        return CurrencyUnit.all();
     }
 
     @RateLimit("settings_endpoint")

@@ -1,8 +1,8 @@
 DO $$
 BEGIN
     IF (SELECT count(*) FROM public.flyway_schema_history
-        WHERE version IN ('26', '27', '28') AND success AND checksum IS NOT NULL) <> 3 THEN
-        RAISE EXCEPTION 'Expected successful V26, V27 and V28 migrations';
+        WHERE version IN ('26', '27', '28', '29') AND success AND checksum IS NOT NULL) <> 4 THEN
+        RAISE EXCEPTION 'Expected successful V26, V27, V28 and V29 migrations';
     END IF;
 
     IF NOT EXISTS (SELECT FROM public.workspace_settings w JOIN public.ecosystems e ON e.id = w.ecosystem_id
@@ -11,6 +11,13 @@ BEGIN
                      AND sales_enabled AND business_country IS NULL
                      AND base_currency IS NULL AND business_time_zone IS NULL) THEN
         RAISE EXCEPTION 'Fixture workspace lost its regional defaults';
+    END IF;
+    IF NOT EXISTS (SELECT FROM public.products WHERE sku = 'MIGRATION-FIXTURE'
+                   AND price = 9999999999.99 AND price_currency = 'USD')
+       OR NOT EXISTS (SELECT FROM public.transactions WHERE id = '00000000-0000-4000-a000-000000000006'
+                      AND currency IS NULL AND subtotal = 9.87 AND tax = 1.58 AND total = 11.45
+                      AND items = '[{"sku":"MIGRATION-FIXTURE","qty":1,"unitPrice":9.87}]'::jsonb) THEN
+        RAISE EXCEPTION 'Legacy monetary data changed';
     END IF;
 END $$;
 

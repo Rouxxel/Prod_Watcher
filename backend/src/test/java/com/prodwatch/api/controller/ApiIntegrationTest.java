@@ -121,6 +121,7 @@ class ApiIntegrationTest extends AbstractIntegrationTest {
                 "MUG-001",
                 "Kitchen",
                 new BigDecimal("12.00"),
+                null,
                 warehouseId,
                 2,
                 List.of());
@@ -222,7 +223,8 @@ class ApiIntegrationTest extends AbstractIntegrationTest {
         long before = auditEntryRepository.count();
 
         ProductCreate create = new ProductCreate(
-                "Audited", "AUD-001", "general", new BigDecimal("1.00"), warehouseId, 0, List.of());
+                "Audited", "AUD-001", "general", new BigDecimal("1.00"),
+                null, warehouseId, 0, List.of());
 
         mockMvc.perform(post("/api/v1/products")
                         .header("Authorization", TestFixtures.bearerHeader(TestFixtures.WORKER_ID))
@@ -429,6 +431,96 @@ class ApiIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.tax").value(2.00))
                 .andExpect(jsonPath("$.total").value(22.00));
+    }
+
+    @Test
+    void currencyRegistryRequiresAuthenticationAndIncludesAllMonetaryPrecisions() throws Exception {
+        mockMvc.perform(get("/api/v1/settings/currencies")).andExpect(status().isUnauthorized());
+        var response = mockMvc.perform(get("/api/v1/settings/currencies")
+                        .header("Authorization", TestFixtures.bearerHeader(TestFixtures.WORKER_ID)))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        var units = new java.util.TreeMap<String, Integer>();
+        objectMapper.readTree(response.getContentAsByteArray()).forEach(unit ->
+                units.put(unit.get("code").asText(), unit.get("minorUnits").intValue()));
+        assertThat(units).containsEntry("JPY", 0).containsEntry("VES", 2).containsEntry("KWD", 3)
+                .containsEntry("CLF", 4).containsEntry("UYW", 4).containsEntry("XCG", 2)
+                .containsEntry("XAD", 2).doesNotContainKeys("XXX", "XAU", "ZZZ");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"JPY,5,1,6", "KWD,1.235,0.124,1.359", "UYW,1.2345,0.1235,1.3580"})
+    void pricesAndReceiptsRetainDenominationAcrossSettingsChanges(
+            String currency, BigDecimal price, BigDecimal tax, BigDecimal total) throws Exception {
+        String admin = TestFixtures.bearerHeader(TestFixtures.ADMIN_ID);
+        updateSettings(Map.of("baseCurrency", currency, "taxRate", 0.1));
+        ProductCreate create = new ProductCreate("Regional", "REG-1", "general", price, null, warehouseId, 0, List.of());
+        var response = mockMvc.perform(post("/api/v1/products").header("Authorization", admin)
+                        .contentType(APPLICATION_JSON).content(objectMapper.writeValueAsBytes(create)))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.priceCurrency").value(currency))
+                .andReturn().getResponse();
+        UUID id = UUID.fromString(objectMapper.readTree(response.getContentAsByteArray()).get("id").asText());
+        seedStock(id, 2);
+        updateSettings(Map.of("baseCurrency", "EUR"));
+        mockMvc.perform(patch("/api/v1/products/{id}", id).header("Authorization", admin)
+                        .contentType(APPLICATION_JSON).content(objectMapper.writeValueAsBytes(Map.of("priceCurrency", "EUR"))))
+                .andExpect(status().isUnprocessableEntity());
+        mockMvc.perform(patch("/api/v1/products/{id}", id).header("Authorization", admin)
+                        .contentType(APPLICATION_JSON).content(objectMapper.writeValueAsBytes(Map.of("price", price.add(new BigDecimal("0.00001"))))))
+                .andExpect(status().isUnprocessableEntity());
+        CartItemDto line = new CartItemDto(id, "Regional", "REG-1", 1, price, warehouseId);
+        var checkout = new TransactionCreate(List.of(line), price, tax, total, currency);
+        var sale = mockMvc.perform(post("/api/v1/transactions").header("Authorization", admin)
+                        .contentType(APPLICATION_JSON).content(objectMapper.writeValueAsBytes(checkout)))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.currency").value(currency))
+                .andExpect(jsonPath("$.total").value(total.doubleValue())).andReturn().getResponse();
+        String saleId = objectMapper.readTree(sale.getContentAsByteArray()).get("id").asText();
+        mockMvc.perform(patch("/api/v1/products/{id}", id).header("Authorization", admin)
+                        .contentType(APPLICATION_JSON).content(objectMapper.writeValueAsBytes(Map.of("priceCurrency", "EUR", "price", 5))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.priceCurrency").value("EUR"));
+        mockMvc.perform(post("/api/v1/transactions").header("Authorization", admin)
+                        .contentType(APPLICATION_JSON).content(objectMapper.writeValueAsBytes(checkout)))
+                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("CART_PRICE_CHANGED"));
+        mockMvc.perform(get("/api/v1/transactions/{id}", saleId).header("Authorization", admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.currency").value(currency));
+        TestFixtures.seedUserInEcosystem(profileRepository, userRoleRepository,
+                TestFixtures.otherEcosystem(ecosystemRepository), TestFixtures.OTHER_ADMIN_ID, AppRole.admin);
+        mockMvc.perform(get("/api/v1/transactions/{id}", saleId)
+                        .header("Authorization", TestFixtures.bearerHeader(TestFixtures.OTHER_ADMIN_ID)))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void mixedOrDisabledCheckoutLeavesStockUnchanged() throws Exception {
+        String admin = TestFixtures.bearerHeader(TestFixtures.ADMIN_ID);
+        Warehouse warehouse = warehouseRepository.findById(warehouseId).orElseThrow();
+        var lines = new java.util.ArrayList<CartItemDto>();
+        for (String code : List.of("USD", "JPY")) {
+            Product product = Product.create(code, code, "General", BigDecimal.ONE, warehouse, 0, new String[0]);
+            product.setPriceCurrency(code);
+            productRepository.save(product);
+            seedStock(product.getId(), 1);
+            lines.add(new CartItemDto(product.getId(), code, code, 1, BigDecimal.ONE, warehouseId));
+        }
+        var mixed = new TransactionCreate(lines, new BigDecimal("2"), BigDecimal.ZERO, new BigDecimal("2"));
+        mockMvc.perform(post("/api/v1/transactions").header("Authorization", admin)
+                        .contentType(APPLICATION_JSON).content(objectMapper.writeValueAsBytes(mixed)))
+                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("CART_PRICE_CHANGED"));
+        updateSettings(Map.of("salesEnabled", false));
+        var single = new TransactionCreate(List.of(lines.get(0)), BigDecimal.ONE, new BigDecimal(".16"), new BigDecimal("1.16"));
+        mockMvc.perform(post("/api/v1/transactions").header("Authorization", admin)
+                        .contentType(APPLICATION_JSON).content(objectMapper.writeValueAsBytes(single)))
+                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("SALES_DISABLED"));
+        for (CartItemDto line : lines) {
+            mockMvc.perform(get("/api/v1/products/{id}", line.productId()).header("Authorization", admin))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.stock").value(1));
+        }
+    }
+
+    private void updateSettings(Map<String, Object> patch) throws Exception {
+        mockMvc.perform(patch("/api/v1/settings")
+                        .header("Authorization", TestFixtures.bearerHeader(TestFixtures.ADMIN_ID))
+                        .contentType(APPLICATION_JSON).content(objectMapper.writeValueAsBytes(patch)))
+                .andExpect(status().isOk());
     }
 
     private void seedStock(UUID productId, int qty) throws Exception {

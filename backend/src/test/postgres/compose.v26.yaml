@@ -1,4 +1,4 @@
-# Only the historical startup uses this override. Current JPA entities require V28.
+# Only the historical startup uses this override. Current JPA entities require V29.
 services:
   api:
     environment:
