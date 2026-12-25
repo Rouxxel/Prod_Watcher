@@ -102,6 +102,11 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.FORBIDDEN, ex.getMessage());
     }
 
+    @ExceptionHandler(OpeningImportConflictException.class)
+    public ResponseEntity<ErrorResponse> handleOpeningConflict(OpeningImportConflictException ex) {
+        return build(HttpStatus.CONFLICT, ex.getMessage(), ex.getCode(), null);
+    }
+
     @ExceptionHandler(BusinessRuleException.class)
     public ResponseEntity<ErrorResponse> handleBusinessRule(BusinessRuleException ex) {
         return build(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage(), ex.getCode(), null);

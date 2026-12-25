@@ -9,7 +9,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.math.BigDecimal;
 import java.util.UUID;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.prodwatch.api.dto.imports.OpeningImportRequest;
 import com.prodwatch.api.dto.imports.OpeningPreviewRequest;
+import com.prodwatch.api.error.OpeningImportConflictException;
+import com.prodwatch.api.error.ResourceNotFoundException;
 import com.prodwatch.api.dto.imports.OpeningPreviewRequest.Columns;
 import com.prodwatch.api.entity.AppRole;
 import com.prodwatch.api.entity.Product;
@@ -41,6 +44,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class OpeningImportPreviewTest extends AbstractIntegrationTest {
     @Autowired OpeningImportPreview previews;
+    @Autowired OpeningImportService imports;
     @Autowired ProductRepository products;
     @Autowired WarehouseRepository warehouses;
     @Autowired ProfileRepository profiles;
@@ -121,6 +125,34 @@ class OpeningImportPreviewTest extends AbstractIntegrationTest {
                 .header("Authorization", TestFixtures.bearerHeader(TestFixtures.CASHIER_ID))
                 .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(malformed)))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void replaysConfirmedImportAndIsolatesReceipts() {
+        var source = request("00123\t0007\t%s\tKG\t0.750");
+        UUID key = UUID.randomUUID();
+        var body = new OpeningImportRequest(key, previews.preview(source, worker).previewId(), source);
+        long before = movements.count();
+        var first = imports.apply(body, worker);
+        assertThat(first.postedRows()).isEqualTo(1);
+        assertThat(imports.apply(body, worker)).isEqualTo(first);
+        assertThat(imports.get(key, worker)).isEqualTo(first);
+        assertThat(movements.count()).isEqualTo(before + 1);
+        var other = TestFixtures.otherEcosystem(ecosystems);
+        var outsider = TestFixtures.currentUser(UUID.randomUUID(), other.getId(), AppRole.admin);
+        assertThatThrownBy(() -> imports.get(key, outsider)).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void rejectsPreviewThatNoLongerMatchesCaseConversion() {
+        var source = request("00123\t0008\t%s\tCASE\t2");
+        var body = new OpeningImportRequest(UUID.randomUUID(), previews.preview(source, worker).previewId(), source);
+        product.setUnits(ProductUnit.KG, 3, BigDecimal.ONE, "0007", "0008");
+        products.saveAndFlush(product);
+        long before = movements.count();
+        assertThatThrownBy(() -> imports.apply(body, worker))
+                .isInstanceOf(OpeningImportConflictException.class);
+        assertThat(movements.count()).isEqualTo(before);
     }
 
     private OpeningPreviewRequest request(String body) {
