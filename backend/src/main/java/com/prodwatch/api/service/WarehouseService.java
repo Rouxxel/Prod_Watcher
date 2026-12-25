@@ -142,7 +142,7 @@ public class WarehouseService {
             throw new BusinessRuleException("Cannot delete warehouse with stock movement history");
         }
         if (inventoryBalanceRepository.findById_WarehouseId(id).stream()
-                .anyMatch(b -> b.getQuantity() > 0)) {
+                .anyMatch(b -> b.getQuantity().signum() > 0)) {
             throw new BusinessRuleException("Cannot delete warehouse with remaining stock");
         }
         warehouseRepository.delete(warehouse);

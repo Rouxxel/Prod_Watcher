@@ -97,7 +97,7 @@ class ProductCatalogTest extends AbstractIntegrationTest {
         movements.create(new StockMovementCreate(
                 StockMovementType.IN, id, 8, null, warehouse.getId(), "Supplier", null, null), worker);
         ProductResponse received = products.get(id, worker);
-        assertThat(received.stock()).isEqualTo(8);
+        assertThat(received.stock()).isEqualByComparingTo("8");
         assertThat(received.units()).isEqualTo(ProductUnits.PIECES);
 
         movements.create(new StockMovementCreate(

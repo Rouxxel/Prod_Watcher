@@ -1,5 +1,6 @@
 package com.prodwatch.api.entity;
 
+import java.math.BigDecimal;
 import java.util.UUID;
 
 import org.hibernate.annotations.Immutable;
@@ -19,7 +20,7 @@ public class ProductStockSummary {
     private UUID productId;
 
     @Column(name = "quantity", nullable = false)
-    private int quantity;
+    private BigDecimal quantity;
 
     protected ProductStockSummary() {}
 
@@ -27,7 +28,7 @@ public class ProductStockSummary {
         return productId;
     }
 
-    public int getQuantity() {
+    public BigDecimal getQuantity() {
         return quantity;
     }
 }

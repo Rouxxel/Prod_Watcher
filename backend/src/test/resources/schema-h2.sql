@@ -86,7 +86,7 @@ CREATE TABLE IF NOT EXISTS stock_movements (
     id                  UUID NOT NULL PRIMARY KEY,
     type                VARCHAR(32) NOT NULL,
     product_id          UUID        NOT NULL REFERENCES products (id),
-    qty                 INT         NOT NULL CHECK (qty > 0),
+    qty                 NUMERIC(13,3) NOT NULL CHECK (qty > 0),
     from_warehouse_id   UUID        REFERENCES warehouses (id),
     to_warehouse_id     UUID        REFERENCES warehouses (id),
     user_id             UUID        REFERENCES profiles (id),
@@ -184,7 +184,7 @@ SELECT
     sm.ecosystem_id,
     sm.product_id,
     sm.warehouse_id,
-    CAST(SUM(sm.delta) AS INT) AS quantity
+    SUM(sm.delta) AS quantity
 FROM (
     SELECT ecosystem_id, product_id, to_warehouse_id AS warehouse_id, qty AS delta
     FROM stock_movements WHERE type = 'IN'
@@ -207,7 +207,7 @@ CREATE VIEW product_stock_summary AS
 SELECT
     p.id AS product_id,
     p.default_warehouse_id AS warehouse_id,
-    CAST(COALESCE(ib.quantity, 0) AS INT) AS quantity
+    COALESCE(ib.quantity, 0) AS quantity
 FROM products p
 LEFT JOIN inventory_balances ib
     ON ib.product_id = p.id

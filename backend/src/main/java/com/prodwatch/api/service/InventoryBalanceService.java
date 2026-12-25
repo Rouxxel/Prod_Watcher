@@ -1,5 +1,6 @@
 package com.prodwatch.api.service;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
@@ -14,6 +15,7 @@ import com.prodwatch.api.repository.ProductRepository;
 import jakarta.persistence.EntityManager;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
@@ -39,41 +41,41 @@ public class InventoryBalanceService {
     }
 
     /** Display-only stock with short TTL cache — not for checkout authorization. */
-    public int getStock(UUID ecosystemId, UUID productId, UUID warehouseId) {
+    public BigDecimal getStock(UUID ecosystemId, UUID productId, UUID warehouseId) {
         String cacheKey = RedisCacheKeys.stockDisplay(ecosystemId, productId, warehouseId);
         return cacheService
-                .cacheGet(cacheKey, Integer.class)
+                .cacheGet(cacheKey, BigDecimal.class)
                 .orElseGet(() -> {
-                    int quantity = loadLiveStock(productId, warehouseId);
+                    BigDecimal quantity = loadLiveStock(productId, warehouseId);
                     cacheService.cacheSet(cacheKey, quantity, cacheTtls.stockDisplay());
                     return quantity;
                 });
     }
 
     /** Display-only stock at default warehouse with short TTL cache. */
-    public int getStockAtDefaultWarehouse(UUID ecosystemId, UUID productId) {
+    public BigDecimal getStockAtDefaultWarehouse(UUID ecosystemId, UUID productId) {
         return productRepository
                 .findById(productId)
                 .map(p -> getStock(ecosystemId, productId, p.getDefaultWarehouse().getId()))
-                .orElse(0);
+                .orElse(BigDecimal.ZERO);
     }
 
     /** Authoritative stock read for checkout / oversell checks — never cached. */
-    public int getStockForCheckout(UUID productId, UUID warehouseId) {
+    public BigDecimal getStockForCheckout(UUID productId, UUID warehouseId) {
         flushIfInTransaction();
         return inventoryBalanceRepository.getStockForProduct(productId, warehouseId);
     }
 
-    public void assertSufficientStock(UUID productId, UUID warehouseId, int qty) {
-        int available = getStockForCheckout(productId, warehouseId);
-        if (available < qty) {
+    public void assertSufficientStock(UUID productId, UUID warehouseId, BigDecimal qty) {
+        BigDecimal available = getStockForCheckout(productId, warehouseId);
+        if (available.compareTo(qty) < 0) {
             throw new InsufficientStockException(qty, available);
         }
     }
 
     public List<Product> getLowStockProducts(UUID ecosystemId) {
         return productRepository.findAllByEcosystem_Id(ecosystemId).stream()
-                .filter(p -> getStockAtDefaultWarehouse(ecosystemId, p.getId()) <= p.getLowStockThreshold())
+                .filter(p -> getStockAtDefaultWarehouse(ecosystemId, p.getId()).compareTo(BigDecimal.valueOf(p.getLowStockThreshold())) <= 0)
                 .toList();
     }
 
@@ -81,7 +83,17 @@ public class InventoryBalanceService {
         if (warehouseId == null) {
             return;
         }
-        cacheService.cacheDelete(RedisCacheKeys.stockDisplay(ecosystemId, productId, warehouseId));
+        String key = RedisCacheKeys.stockDisplay(ecosystemId, productId, warehouseId);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    cacheService.cacheDelete(key);
+                }
+            });
+        } else {
+            cacheService.cacheDelete(key);
+        }
     }
 
     public void evictStockDisplayForMovement(
@@ -90,7 +102,7 @@ public class InventoryBalanceService {
         evictStockDisplay(ecosystemId, productId, toWarehouseId);
     }
 
-    private int loadLiveStock(UUID productId, UUID warehouseId) {
+    private BigDecimal loadLiveStock(UUID productId, UUID warehouseId) {
         flushIfInTransaction();
         return inventoryBalanceRepository.getStockForProduct(productId, warehouseId);
     }

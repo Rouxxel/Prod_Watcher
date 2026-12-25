@@ -1,5 +1,7 @@
 package com.prodwatch.api.entity;
 
+import java.math.BigDecimal;
+
 import org.hibernate.annotations.Immutable;
 
 import jakarta.persistence.Column;
@@ -16,7 +18,7 @@ public class InventoryBalance {
     private InventoryBalanceId id;
 
     @Column(name = "quantity", nullable = false)
-    private int quantity;
+    private BigDecimal quantity;
 
     protected InventoryBalance() {}
 
@@ -24,7 +26,7 @@ public class InventoryBalance {
         return id;
     }
 
-    public int getQuantity() {
+    public BigDecimal getQuantity() {
         return quantity;
     }
 }

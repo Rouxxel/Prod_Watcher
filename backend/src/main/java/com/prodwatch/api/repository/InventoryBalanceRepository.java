@@ -1,5 +1,6 @@
 package com.prodwatch.api.repository;
 
+import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,19 +23,19 @@ public interface InventoryBalanceRepository extends JpaRepository<InventoryBalan
     Optional<InventoryBalance> findById_ProductIdAndId_WarehouseId(UUID productId, UUID warehouseId);
 
     @Query("""
-            SELECT COALESCE(ib.quantity, 0)
+            SELECT ib.quantity
             FROM InventoryBalance ib
             WHERE ib.id.productId = :productId AND ib.id.warehouseId = :warehouseId
             """)
-    Optional<Integer> findQuantity(
+    Optional<BigDecimal> findQuantity(
             @Param("productId") UUID productId, @Param("warehouseId") UUID warehouseId);
 
-    default int getStockForProduct(UUID productId, UUID warehouseId) {
-        return findQuantity(productId, warehouseId).orElse(0);
+    default BigDecimal getStockForProduct(UUID productId, UUID warehouseId) {
+        return findQuantity(productId, warehouseId).orElse(BigDecimal.ZERO);
     }
 
-    default Map<UUID, Integer> getStockSummaryForProduct(UUID productId) {
-        Map<UUID, Integer> summary = new HashMap<>();
+    default Map<UUID, BigDecimal> getStockSummaryForProduct(UUID productId) {
+        Map<UUID, BigDecimal> summary = new HashMap<>();
         for (InventoryBalance balance : findById_ProductId(productId)) {
             summary.put(balance.getId().getWarehouseId(), balance.getQuantity());
         }
