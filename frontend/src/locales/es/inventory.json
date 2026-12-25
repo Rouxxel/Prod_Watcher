@@ -1,0 +1,8 @@
+{
+  "inventory.receiveStock": "Registrar entrada de inventario",
+  "inventory.unitsAtLocation": {
+    "zero": "Sin unidades en {location}",
+    "one": "{count} unidad en {location}",
+    "other": "{count} unidades en {location}"
+  }
+}
