@@ -460,3 +460,7 @@ The [migration guide](../backend/src/main/resources/db/migration/README.md) list
 ### Opening inventory imports
 
 `opening_imports` stores one receipt per workspace and client confirmation UUID, the accepted preview identity, input digest, source row count, submitting profile and timestamp. A unique workspace/preview pair prevents duplicate posting under a second key. `opening_import_rows` links the original spreadsheet row number to its committed stock adjustment. Both tables have row-level security enabled. The backend scopes receipt lookup and posting to the authenticated workspace.
+
+### Physical counts
+
+`stock_counts` records the original quantity and ledger cutoff for one workspace SKU at one location. Finalization records the reviewed quantity and cutoff, physical quantity, employee, time, reason and any adjustment movement UUID. Completed records keep both snapshots. New stock movements receive a `ledger_position` while holding a shared product lock. Review and finalization obtain an exclusive product lock so concurrent receipts cannot appear behind a reviewed cutoff. Historical movements keep a null position and remain included in starting balances.
