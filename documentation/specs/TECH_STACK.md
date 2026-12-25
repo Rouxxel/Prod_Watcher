@@ -2,7 +2,7 @@
 
 ## 1. Stack & Key Dependencies
 
-- The frontend uses TypeScript 5, React 19, TanStack Start and Router, TanStack Query 5, Vite 7, Tailwind CSS 4 and Radix UI. CI uses Node.js 22 with npm 11.6.2 and `frontend/package-lock.json`.
+- The frontend uses TypeScript 5, React 19, TanStack React Start 1.168.60 and Router 1.170.41, TanStack Query 5, Vite 7, Tailwind CSS 4 and Radix UI. CI uses Node.js 22 with npm 11.6.2 and `frontend/package-lock.json`.
 - The backend uses Java 17, Spring Boot 3.3.5, Spring Data JPA, Spring Security, Flyway and Gradle Wrapper 8.10.2. Supabase supplies PostgreSQL, Auth and Storage. The backend includes Jedis 5.2.0 for Redis.
 - Backend tests use JUnit Platform and H2. GitHub Actions uses Ubuntu 24.04. The backend workflow also builds the Docker image and scans it with Trivy. The security workflow runs Gitleaks and an advisory npm audit.
 
