@@ -1,3 +1,5 @@
+import { LanguageSwitch } from "@/components/LanguageSwitch";
+import { useI18n } from "@/hooks/use-i18n";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import {
   Select,
@@ -7,13 +9,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
-import { Boxes, ScanBarcode, LogOut } from "lucide-react";
+import { LogOut } from "lucide-react";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { useAppMode, type AppMode } from "@/hooks/use-app-mode";
 import { useNavigate } from "@tanstack/react-router";
 import { allowedModesForRole, canSwitchAppMode } from "@/lib/role-modes";
 
 export function Topbar() {
+  const { t } = useI18n();
   const { user, logout } = useCurrentUser();
   const { mode, setMode } = useAppMode();
   const navigate = useNavigate();
@@ -21,7 +24,12 @@ export function Topbar() {
   if (!user) return null;
 
   const modes = allowedModesForRole(user.role);
-  const modeLabel = mode === "selling" ? "Selling" : mode === "inventory" ? "Inventory" : "—";
+  const modeLabel =
+    mode === "selling"
+      ? t("management.selling")
+      : mode === "inventory"
+        ? t("management.inventory")
+        : "—";
 
   const handleLogout = () => {
     void logout().then(() => navigate({ to: "/login" }));
@@ -38,26 +46,24 @@ export function Topbar() {
         </div>
       </div>
       <div className="flex items-center gap-3">
+        <LanguageSwitch />
         {canSwitchAppMode(user.role) && (
           <Select value={mode ?? undefined} onValueChange={(v) => setMode(v as AppMode)}>
-            <SelectTrigger className="h-8 w-[160px] gap-1.5" aria-label="Switch mode">
-              <SelectValue placeholder="Select mode" />
+            <SelectTrigger
+              className="h-8 w-[96px] gap-1 sm:w-[160px]"
+              aria-label={t("management.switchMode")}
+            >
+              <SelectValue placeholder={t("management.selectMode")} />
             </SelectTrigger>
             <SelectContent>
               {modes.includes("inventory") && (
                 <SelectItem value="inventory">
-                  <span className="flex items-center gap-2">
-                    {/* <Boxes className="h-3.5 w-3.5" /> */}
-                    Inventory mode
-                  </span>
+                  <span className="flex items-center gap-2">{t("management.inventoryOption")}</span>
                 </SelectItem>
               )}
               {modes.includes("selling") && (
                 <SelectItem value="selling">
-                  <span className="flex items-center gap-2">
-                    {/* <ScanBarcode className="h-3.5 w-3.5" /> */}
-                    Selling mode
-                  </span>
+                  <span className="flex items-center gap-2">{t("management.sellingOption")}</span>
                 </SelectItem>
               )}
             </SelectContent>
@@ -69,10 +75,10 @@ export function Topbar() {
           size="sm"
           onClick={handleLogout}
           className="h-8 gap-1.5"
-          title="Log out"
+          title={t("management.logout")}
         >
           <LogOut className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">Log out</span>
+          <span className="hidden sm:inline">{t("management.logout")}</span>
         </Button>
       </div>
     </header>

@@ -1,0 +1,41 @@
+# Using ProdWatch
+
+This walkthrough follows a box of twelve items from receipt to sale. Use a demonstration workspace if you want to try the example. Recording a movement or completing checkout changes the workspace's stock history.
+
+## Sign in and choose a language
+
+An owner opens `/signup` to create an isolated business workspace, confirms their email if prompted, then signs in at `/login`. A new workspace starts with an empty catalog. For an existing business, ask its admin to create your staff account under **Users** and sign in with that account. A separate owner signup creates a separate catalog.
+
+Use the visible **English / Español** selector on the account screens or in the workspace. A new visitor with Spanish first in their browser's supported language preferences sees Spanish, including for `es-VE`. The browser remembers an explicit choice. After sign-in, a saved account preference takes precedence. You can change the language while filling a form or building a cart. Merchant-entered names, SKUs, receipt text and quantities keep their values.
+
+## Find your workspace
+
+| Role | Typical tasks |
+| --- | --- |
+| Admin | Set up the business, manage staff, manage the catalog, record movements and complete sales. |
+| Warehouse manager | Manage warehouses, maintain products, record stock movements and review transactions. |
+| Warehouse worker | Create or update products and record receipts, transfers, dispatches and adjustments in Inventory. |
+| Inspector | Inspect stock, movement and audit history, and review transactions. |
+| Cashier | Find available items, review the cart, complete checkout and review sales in Selling. |
+
+The top bar lets people with access to both modes switch between **Inventory** and **Selling**. Role checks also apply at the API. An admin can provision or deactivate staff, reset a staff password and manage roles from **Users**. [Endpoint permissions](../../backend/API.md#roles)
+
+## Receive stock at one location
+
+1. In **Inventory → Warehouses**, create a location, for example *Main shop*. In **Products**, add an item with its SKU, price and default warehouse. For this example, use a new item with zero opening stock.
+2. Open **Stock movements** and create an inbound movement. Select the product, enter **12**, choose *Main shop* as the destination and enter the supplier as the provider. Save the movement.
+3. In **Products**, filter by *Main shop*. The example item now has **12** available there. Without a warehouse filter the product list shows stock at the item's default warehouse.
+4. To move stock internally, choose **Transfer**, a source and a different destination. To record an external dispatch, use **Out** and supply the recipient. To correct a count at one location, use **Adjustment** and choose add or remove. **Stock movements** shows the postings behind the balance.
+
+## Sell an item and check the result
+
+1. In **Selling → Cashier**, choose *Main shop*. Search by name or SKU, add the item and set quantity to **2**. Each line keeps its warehouse, so you can add items from a second location to the same cart.
+2. Review quantities, subtotal, the workspace tax and total. Complete checkout in **Cashier**. The API validates prices and stock, records the transaction and posts outbound stock movements.
+3. Use **Print** in the receipt dialog after checkout. **Transactions** shows the sale ID, cashier, quantity, total, status and time. The receipt uses the business name, logo, tax label and footer configured for the workspace.
+4. Return to **Products**, choose *Main shop* and check for **10** remaining. **Stock movements** shows the outbound posting. For an authorized refund or void, the admin API reverses stock to the sale's original warehouses. [Sales and reversals](../../backend/API.md#transactions-pos)
+
+## Configure the business
+
+Admins use **Settings** for business identity, contact details, the workspace tax rate, receipt presentation and the single- or multi-location display preference. The form accepts the tax rate as a percentage. The API uses a decimal fraction, so **16%** in the form corresponds to `0.16` on the API.
+
+The settings API also accepts a business country (`DE` or `VE`), a base currency, an IANA time zone and a sales-enabled preference. These are workspace settings shared by staff. The current web form covers the fields listed above. Prices in the web client currently display in USD and times use the browser's time zone. Saving regional settings alone does not change checkout availability or convert existing amounts. [Settings API](../../backend/API.md#settings) · [Regional requirements](../specs/PRD.md)

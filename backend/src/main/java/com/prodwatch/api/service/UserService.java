@@ -72,6 +72,13 @@ public class UserService {
         return get(currentUser.getUserId(), currentUser);
     }
 
+    @Transactional
+    public UserResponse setOwnLanguage(String language, CurrentUser currentUser) {
+        Profile profile = loadProfile(currentUser.getUserId(), currentUser);
+        profile.setLanguage(language);
+        return toResponse(profile);
+    }
+
     /** Auth login/confirm — load own profile after ecosystem is ensured. */
     public UserResponse getForAuthSession(UUID userId) {
         Profile profile = profileRepository
@@ -308,7 +315,8 @@ public class UserService {
                 profile.isActive(),
                 null,
                 ecosystemId,
-                ecosystemName);
+                ecosystemName,
+                profile.getLanguage());
     }
 
     private void assertNotLastAdmin(UUID userId, AppRole role, UUID ecosystemId) {

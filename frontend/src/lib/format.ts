@@ -1,8 +1,12 @@
-export const currency = (n: number) =>
-  new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(n);
+import { browserLanguage, uiMessage } from "./i18n/language";
+export const currency = (n: number, language = browserLanguage()) =>
+  new Intl.NumberFormat(language === "es" ? "es-VE" : "en-US", {
+    style: "currency",
+    currency: "USD",
+  }).format(n);
 
-export const dateTime = (iso: string) =>
-  new Date(iso).toLocaleString(undefined, {
+export const dateTime = (iso: string, language = browserLanguage()) =>
+  new Date(iso).toLocaleString(language === "es" ? "es-VE" : "en-US", {
     month: "short",
     day: "numeric",
     hour: "2-digit",
@@ -23,5 +27,5 @@ export function shortId(id: string | null | undefined) {
 export function auditUserLabel(userName?: string | null, userId?: string | null) {
   if (userName?.trim()) return userName.trim();
   if (userId) return shortId(userId);
-  return "Deleted user";
+  return uiMessage("common.deletedUser");
 }

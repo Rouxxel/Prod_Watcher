@@ -2,9 +2,9 @@
 
 ## 1. Stack & Key Dependencies
 
-- The frontend uses TypeScript 5, React 19, TanStack Start and Router, TanStack Query 5, Vite 7, Tailwind CSS 4 and Radix UI. CI uses Node.js 22 with npm 11.6.2 and `frontend/package-lock.json`.
+- The frontend uses TypeScript 5, React 19, TanStack React Start 1.168.60 and Router 1.170.41, TanStack Query 5, Vite 7, Tailwind CSS 4 and Radix UI. CI uses Node.js 22 with npm 11.6.2 and `frontend/package-lock.json`.
 - The backend uses Java 17, Spring Boot 3.3.5, Spring Data JPA, Spring Security, Flyway and Gradle Wrapper 8.10.2. Supabase supplies PostgreSQL, Auth and Storage. The backend includes Jedis 5.2.0 for Redis.
-- Backend tests use JUnit Platform and H2. GitHub Actions uses Ubuntu 24.04. The backend workflow also builds the Docker image and scans it with Trivy. The security workflow runs Gitleaks and an advisory npm audit.
+- Frontend verification uses the Node test runner for translation catalogs and Playwright with Chromium for rendered interface scenarios. Backend tests use JUnit Platform and H2. GitHub Actions uses Ubuntu 24.04. The backend workflow also builds the Docker image and scans it with Trivy. The security workflow runs Gitleaks and an advisory npm audit.
 
 ## 2. Canonical CLI Commands
 
@@ -17,7 +17,18 @@ Run each command in the indicated component directory. For PowerShell, replace `
 | Build | `npm run build` | `./gradlew bootJar --no-daemon -x test` produces `build/libs/app.jar`. CI runs tests separately first. |
 | Standalone typecheck | No script or CI step defines one. | Java compilation runs during the build. |
 | Lint and formatting | `npm run lint` and `npm run format:check` | No dedicated task appears in the build or CI. |
-| Single test class | No frontend test script. | `./gradlew test --tests com.prodwatch.api.service.TransactionServiceTest` |
-| Full test suite | No frontend test script. | `./gradlew test --no-daemon` |
+| Targeted tests | `npm run test:catalog` | `./gradlew test --tests com.prodwatch.api.service.TransactionServiceTest` |
+| Application tests | `npm run test:browser` for browser scenarios, in addition to the catalog checks | `./gradlew test --no-daemon` |
+
+After `npm ci` in `frontend/`, install the matching browser once with `npx --no-install playwright install chromium` (Linux CI also installs OS dependencies with `--with-deps`). Browser tests launch their own server. They exercise selected interface flows. Catalog checks validate translation data, including matching keys and placeholders. See the [catalog tests](../../frontend/tests/catalog/) and [browser tests](../../frontend/tests/browser/) for the cases exercised.
+
+For a PostgreSQL migration smoke check, build the backend JAR in `backend/` and run `bash src/test/postgres/fresh-install.sh`. For PostgreSQL connection recovery, build the backend JAR and run `bash src/test/postgres/fresh-install.sh --check-pool-recovery` in `backend/`. Docker Compose provisions the database and API for this check. See the [operator guide](../../backend/README.md#closed-database-connections) for interpreting validation warnings.
+
+## 3. Local and hosted operation
+
+1. Copy each component's `.env.example` to its local `.env`. Configure the API's database connection and Supabase Auth using a development project. Configure the frontend's `VITE_API_BASE_URL` with the API prefix (locally `http://localhost:8080/api/v1`). Browser-side Supabase configuration is used for optional product image uploads. [Backend quick start](../../backend/README.md#quick-start-local--supabase) · [Frontend setup](../../frontend/README.md#running-locally)
+2. Start the backend and frontend using the development commands above. Open `http://localhost:8000`. Use `GET /api/v1/health` on the API to confirm database connectivity, then sign in and load the product list to exercise browser-to-API authentication and CORS.
+3. For hosting, the repo provides a Java [Dockerfile](../../backend/Dockerfile) and a [Render deployment guide](../../backend/README.md#render-deployment). The frontend documents Vercel SSR with `frontend/` as the project root, and an optional Cloudflare Workers path. Configure the frontend's API base URL, allow its origin in the API's CORS configuration and register the matching confirmation URL with Supabase. [Vercel configuration](../../frontend/vercel.json) · [Frontend deployment instructions](../../frontend/README.md#vercel-primary)
+4. Verify the deployed revision, database health and a signed-in read in the target environment. A successful local build or CI run only verifies that revision under the corresponding test configuration.
 
 The CI definitions are in [frontend.yml](../../.github/workflows/frontend.yml), [backend.yml](../../.github/workflows/backend.yml) and [security.yml](../../.github/workflows/security.yml).

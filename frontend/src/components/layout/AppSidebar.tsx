@@ -1,3 +1,4 @@
+import { useI18n } from "@/hooks/use-i18n";
 import { Link, useRouterState } from "@tanstack/react-router";
 import logoUrl from "@/assets/prodwatch-logo.png";
 import { useAppMode } from "@/hooks/use-app-mode";
@@ -34,12 +35,12 @@ import type { Role } from "@/types";
 type Item = { title: string; url: string; icon: typeof Package; roles?: Role[] };
 
 const inventoryItems: Item[] = [
-  { title: "Dashboard", url: "/", icon: LayoutDashboard },
-  { title: "Products", url: "/products", icon: Package },
-  { title: "Warehouses", url: "/warehouses", icon: Warehouse },
-  { title: "Stock Movements", url: "/stock-movements", icon: ArrowLeftRight },
+  { title: "management.dashboard", url: "/", icon: LayoutDashboard },
+  { title: "management.products", url: "/products", icon: Package },
+  { title: "management.warehouses", url: "/warehouses", icon: Warehouse },
+  { title: "management.stockMovements", url: "/stock-movements", icon: ArrowLeftRight },
   {
-    title: "Inventory Audit",
+    title: "management.inventoryAudit",
     url: "/audit",
     icon: ClipboardCheck,
     roles: ["admin", "inspector", "warehouse_manager", "warehouse_worker"],
@@ -48,14 +49,14 @@ const inventoryItems: Item[] = [
 
 const sellingItems: Item[] = [
   {
-    title: "Cashier",
+    title: "management.cashier",
     url: "/cashier",
     icon: ScanBarcode,
     roles: ["admin", "cashier", "inspector"],
   },
-  { title: "Cart", url: "/cart", icon: ShoppingCart, roles: ["admin", "cashier"] },
+  { title: "management.cart", url: "/cart", icon: ShoppingCart, roles: ["admin", "cashier"] },
   {
-    title: "Transactions",
+    title: "management.transactions",
     url: "/transactions",
     icon: Receipt,
     roles: ["admin", "cashier", "warehouse_manager", "inspector"],
@@ -63,11 +64,12 @@ const sellingItems: Item[] = [
 ];
 
 const adminItems: Item[] = [
-  { title: "Users & Roles", url: "/users", icon: Users, roles: ["admin"] },
-  { title: "Settings", url: "/settings", icon: Settings, roles: ["admin"] },
+  { title: "management.usersRoles", url: "/users", icon: Users, roles: ["admin"] },
+  { title: "management.settings", url: "/settings", icon: Settings, roles: ["admin"] },
 ];
 
 export function AppSidebar() {
+  const { t } = useI18n();
   const { state } = useSidebar();
   const collapsed = state === "collapsed";
   const path = useRouterState({ select: (s) => s.location.pathname });
@@ -89,10 +91,14 @@ export function AppSidebar() {
               const active = item.url === "/" ? path === "/" : path.startsWith(item.url);
               return (
                 <SidebarMenuItem key={item.url}>
-                  <SidebarMenuButton asChild isActive={active} tooltip={item.title}>
-                    <Link to={item.url} className="flex items-center gap-2">
+                  <SidebarMenuButton asChild isActive={active} tooltip={t(item.title)}>
+                    <Link
+                      aria-label={t(item.title)}
+                      to={item.url}
+                      className="flex items-center gap-2"
+                    >
                       <item.icon className="h-4 w-4 shrink-0" />
-                      {!collapsed && <span>{item.title}</span>}
+                      {!collapsed && <span>{t(item.title)}</span>}
                     </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
@@ -115,7 +121,7 @@ export function AppSidebar() {
           >
             <img
               src={logoUrl}
-              alt="ProdWatch logo"
+              alt={t("management.logo")}
               className={`object-contain ${collapsed ? "h-7 w-7" : "h-9 w-9"}`}
             />
           </div>
@@ -125,16 +131,16 @@ export function AppSidebar() {
                 ProdWatch
               </div>
               <div className="font-mono-retro text-[10px] uppercase tracking-[0.3em] text-muted-foreground">
-                Inventory · POS
+                {t("management.inventoryPos")}
               </div>
             </div>
           )}
         </div>
       </SidebarHeader>
       <SidebarContent>
-        {mode === "inventory" && renderGroup("Inventory", inventoryItems)}
-        {mode === "selling" && renderGroup("Selling / POS", sellingItems)}
-        {renderGroup("Admin", adminItems)}
+        {mode === "inventory" && renderGroup(t("management.inventory"), inventoryItems)}
+        {mode === "selling" && renderGroup(t("management.sellingPos"), sellingItems)}
+        {renderGroup(t("management.admin"), adminItems)}
       </SidebarContent>
       {user && (
         <SidebarFooter className={collapsed ? "px-1 py-3" : "px-3 py-3"}>

@@ -1,5 +1,5 @@
 import type { Role, User } from "@/types";
-import { apiGet, apiPost } from "./api";
+import { apiGet, apiPatch, apiPost } from "./api";
 
 export interface BootstrapStatus {
   signupAllowed: boolean;
@@ -25,6 +25,7 @@ interface ApiUserResponse {
   emailConfirmed?: boolean | null;
   ecosystemId?: string | null;
   ecosystemName?: string | null;
+  language?: "en" | "es" | null;
 }
 
 export type { ApiUserResponse };
@@ -53,6 +54,7 @@ export function mapUser(response: ApiUserResponse): User {
     active: response.active,
     ecosystemId: response.ecosystemId ?? undefined,
     ecosystemName: response.ecosystemName ?? undefined,
+    language: response.language ?? null,
   };
 }
 
@@ -82,6 +84,10 @@ export const authService = {
 
   confirmEmail(token: string): Promise<LoginResponse> {
     return apiPost<LoginResponse>("/auth/confirm-email", { token }, { auth: false });
+  },
+
+  setLanguage(language: "en" | "es"): Promise<User> {
+    return apiPatch<ApiUserResponse>("/users/me/language", { language }).then(mapUser);
   },
 
   getMe(): Promise<User> {

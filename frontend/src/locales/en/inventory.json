@@ -1,0 +1,8 @@
+{
+  "inventory.receiveStock": "Receive stock",
+  "inventory.unitsAtLocation": {
+    "zero": "No units at {location}",
+    "one": "{count} unit at {location}",
+    "other": "{count} units at {location}"
+  }
+}

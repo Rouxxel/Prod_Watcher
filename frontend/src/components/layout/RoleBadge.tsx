@@ -1,6 +1,6 @@
+import { useI18n } from "@/hooks/use-i18n";
 import type { Role } from "@/types";
 import { Badge } from "@/components/ui/badge";
-import { roleLabel } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const roleStyles: Record<Role, string> = {
@@ -12,9 +12,10 @@ const roleStyles: Record<Role, string> = {
 };
 
 export function RoleBadge({ role, className }: { role: Role; className?: string }) {
+  const { t } = useI18n();
   return (
     <Badge variant="outline" className={cn("font-medium", roleStyles[role], className)}>
-      {roleLabel(role)}
+      {t(`management.role.${role}`)}
     </Badge>
   );
 }

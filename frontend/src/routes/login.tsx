@@ -1,3 +1,5 @@
+import { useI18n } from "@/hooks/use-i18n";
+import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { createFileRoute, Link, useNavigate, Navigate } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
 import logoUrl from "@/assets/prodwatch-logo.png";
@@ -22,11 +24,20 @@ export const Route = createFileRoute("/login")({
 });
 
 function LoginPage() {
+  const { t } = useI18n();
   const { user, isLoading, login } = useCurrentUser();
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<
+    | "shop.requiredLogin"
+    | "shop.invalidEmail"
+    | "shop.loginError"
+    | "shop.authUnavailable"
+    | "shop.authDenied"
+    | "shop.authThrottled"
+    | null
+  >(null);
   const [submitting, setSubmitting] = useState(false);
   const [backendUnreachable, setBackendUnreachable] = useState(false);
   const [rechecking, setRechecking] = useState(false);
@@ -51,21 +62,37 @@ function LoginPage() {
   if (isLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
-        <p className="text-sm text-muted-foreground">Loading…</p>
+        <p className="text-sm text-muted-foreground">{t("shop.loading")}</p>
       </div>
     );
   }
 
   if (user) return <Navigate to="/" />;
 
-  const onSubmit = async (e: FormEvent) => {
+  const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (!email.trim() || !password) {
+      setError("shop.requiredLogin");
+      return;
+    }
+    if (e.currentTarget.querySelector<HTMLInputElement>("#email")?.validity.typeMismatch) {
+      setError("shop.invalidEmail");
+      return;
+    }
     setError(null);
     setSubmitting(true);
     const result = await login(email, password);
     setSubmitting(false);
     if (!result.ok) {
-      setError(result.error ?? "Unable to log in.");
+      if (result.status === 0 || (result.status !== undefined && result.status >= 500)) {
+        setError("shop.authUnavailable");
+      } else if (result.status === 429) {
+        setError("shop.authThrottled");
+      } else if (result.status === 403) {
+        setError("shop.authDenied");
+      } else {
+        setError("shop.loginError");
+      }
       return;
     }
     navigate({ to: "/" });
@@ -93,33 +120,36 @@ function LoginPage() {
       />
 
       <div className="relative w-full max-w-md rounded-xl border border-border bg-card/80 p-6 backdrop-blur sm:p-8">
+        <div className="mb-2 flex justify-end">
+          <LanguageSwitch />
+        </div>
         <div className="mb-6 flex flex-col items-center text-center">
           <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-xl bg-[oklch(0.92_0.01_20)] shadow-[var(--shadow-neon)] ring-1 ring-border">
-            <img src={logoUrl} alt="ProdWatch logo" className="h-14 w-14 object-contain" />
+            <img src={logoUrl} alt={t("shop.logo")} className="h-14 w-14 object-contain" />
           </div>
           <h1 className="font-display vw-text-glow mt-4 text-2xl font-semibold uppercase tracking-wide">
-            Log in
+            {t("shop.login")}
           </h1>
           <p className="font-mono-retro mt-1 text-[10px] uppercase tracking-[0.3em] text-muted-foreground">
-            ProdWatch · Inventory · POS
+            {t("shop.tagline")}
           </p>
         </div>
 
-        <form className="space-y-4" onSubmit={onSubmit}>
+        <form noValidate className="space-y-4" onSubmit={onSubmit}>
           <div className="space-y-1.5">
-            <Label htmlFor="email">Email</Label>
+            <Label htmlFor="email">{t("shop.email")}</Label>
             <Input
               id="email"
               type="email"
               autoComplete="email"
-              placeholder="you@acme.co"
+              placeholder={t("shop.loginEmailExample")}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="password">Password</Label>
+            <Label htmlFor="password">{t("shop.password")}</Label>
             <PasswordInput
               id="password"
               autoComplete="current-password"
@@ -131,29 +161,28 @@ function LoginPage() {
           </div>
           {error && (
             <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-              {error}
+              {t(error)}
             </div>
           )}
           <Button type="submit" className="w-full" disabled={submitting}>
-            {submitting ? "Logging in…" : "Log in"}
+            {submitting ? t("shop.loggingIn") : t("shop.login")}
           </Button>
           <Button type="button" variant="outline" className="w-full" asChild>
-            <Link to="/signup">Sign up</Link>
+            <Link to="/signup">{t("shop.signup")}</Link>
           </Button>
         </form>
 
-        <p className="mt-6 text-center text-sm text-muted-foreground">
-          Sign up creates an administrator account only. Staff are added by an admin after login.
-        </p>
+        <p className="mt-6 text-center text-sm text-muted-foreground">{t("shop.adminNote")}</p>
       </div>
 
       <AlertDialog open={backendUnreachable}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Connection problem</AlertDialogTitle>
-            <AlertDialogDescription>
-              We have problems connecting to the system. Please try again in a moment.
-            </AlertDialogDescription>
+            <div className="flex justify-end">
+              <LanguageSwitch />
+            </div>
+            <AlertDialogTitle>{t("shop.connectionProblem")}</AlertDialogTitle>
+            <AlertDialogDescription>{t("shop.connectionMessage")}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogAction
@@ -163,7 +192,7 @@ function LoginPage() {
                 void retryHealthCheck();
               }}
             >
-              {rechecking ? "Checking…" : "Try again"}
+              {rechecking ? t("shop.checking") : t("shop.retry")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

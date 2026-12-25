@@ -1,3 +1,4 @@
+import { useI18n } from "@/hooks/use-i18n";
 import { useEffect, useState } from "react";
 import {
   Dialog,
@@ -22,6 +23,7 @@ interface Props {
 }
 
 export function ResetPasswordDialog({ user, open, onOpenChange, onSubmit, pending }: Props) {
+  const { t } = useI18n();
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
 
@@ -36,9 +38,9 @@ export function ResetPasswordDialog({ user, open, onOpenChange, onSubmit, pendin
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Reset password</DialogTitle>
+          <DialogTitle>{t("management.resetPassword")}</DialogTitle>
           <DialogDescription>
-            Set a new password for {user?.name ?? "this user"}. They can log in with it immediately.
+            {t("management.resetHint", { name: user?.name ?? t("management.thisUser") })}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -46,7 +48,7 @@ export function ResetPasswordDialog({ user, open, onOpenChange, onSubmit, pendin
           onSubmit={(e) => {
             e.preventDefault();
             if (password !== confirm) {
-              notify.error("Passwords do not match");
+              notify.error(t("management.passwordMismatch"));
               return;
             }
             if (password.length < 8) {
@@ -57,7 +59,7 @@ export function ResetPasswordDialog({ user, open, onOpenChange, onSubmit, pendin
           }}
         >
           <div className="space-y-1.5">
-            <Label htmlFor="reset-password">New password</Label>
+            <Label htmlFor="reset-password">{t("management.newPassword")}</Label>
             <PasswordInput
               id="reset-password"
               autoComplete="new-password"
@@ -67,7 +69,7 @@ export function ResetPasswordDialog({ user, open, onOpenChange, onSubmit, pendin
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="reset-confirm">Confirm password</Label>
+            <Label htmlFor="reset-confirm">{t("management.confirmPassword")}</Label>
             <PasswordInput
               id="reset-confirm"
               autoComplete="new-password"
@@ -78,10 +80,10 @@ export function ResetPasswordDialog({ user, open, onOpenChange, onSubmit, pendin
           </div>
           <DialogFooter className="pt-2">
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-              Cancel
+              {t("management.cancel")}
             </Button>
             <Button type="submit" disabled={pending}>
-              Update password
+              {t("management.updatePassword")}
             </Button>
           </DialogFooter>
         </form>

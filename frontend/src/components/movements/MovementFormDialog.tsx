@@ -1,3 +1,4 @@
+import { useI18n } from "@/hooks/use-i18n";
 import { useEffect, useState } from "react";
 import {
   Dialog,
@@ -53,6 +54,7 @@ export function MovementFormDialog({
   onSubmit,
   pending,
 }: Props) {
+  const { t } = useI18n();
   const [form, setForm] = useState<StockMovementInput>(empty());
   const [adjustmentDirection, setAdjustmentDirection] = useState<AdjustmentDirection>("add");
   const [adjustmentWarehouseId, setAdjustmentWarehouseId] = useState<string | null>(null);
@@ -75,42 +77,42 @@ export function MovementFormDialog({
 
   const validate = (): boolean => {
     if (!form.productId) {
-      notify.error("Select a product");
+      notify.error(t("stock.movements.selectProduct"));
       return false;
     }
     if (form.qty <= 0) {
-      notify.error("Invalid quantity", "Quantity must be greater than 0.");
+      notify.error(t("stock.movements.invalidQty"), t("stock.movements.positiveQty"));
       return false;
     }
     if (form.type === "IN" && !form.toWarehouseId) {
-      notify.error("Destination warehouse required for IN movements");
+      notify.error(t("stock.movements.destinationRequired"));
       return false;
     }
     if (form.type === "IN" && !form.provider?.trim()) {
-      notify.error("Provider required", "Enter the supplier or company the stock came from.");
+      notify.error(t("stock.movements.providerRequired"), t("stock.movements.providerHint"));
       return false;
     }
     if (form.type === "OUT" && !form.fromWarehouseId) {
-      notify.error("Source warehouse required for OUT movements");
+      notify.error(t("stock.movements.sourceRequired"));
       return false;
     }
     if (form.type === "OUT" && !form.recipient?.trim()) {
-      notify.error("Recipient required", "Enter the customer or company the stock is going to.");
+      notify.error(t("stock.movements.recipientRequired"), t("stock.movements.recipientHint"));
       return false;
     }
     if (form.type === "TRANSFER") {
       if (!form.fromWarehouseId || !form.toWarehouseId) {
-        notify.error("Both warehouses required for transfers");
+        notify.error(t("stock.movements.bothRequired"));
         return false;
       }
       if (form.fromWarehouseId === form.toWarehouseId) {
-        notify.error("Transfer warehouses must differ");
+        notify.error(t("stock.movements.sameWarehouse"));
         return false;
       }
     }
     if (form.type === "ADJUSTMENT") {
       if (!adjustmentWarehouseId) {
-        notify.error("Warehouse required for adjustments");
+        notify.error(t("stock.movements.adjustWarehouseRequired"));
         return false;
       }
     }
@@ -124,10 +126,8 @@ export function MovementFormDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Record stock movement</DialogTitle>
-          <DialogDescription>
-            Movements are immutable — submit a new adjustment to correct mistakes.
-          </DialogDescription>
+          <DialogTitle>{t("stock.movements.recordTitle")}</DialogTitle>
+          <DialogDescription>{t("stock.movements.immutable")}</DialogDescription>
         </DialogHeader>
         <form
           className="space-y-4"
@@ -155,7 +155,7 @@ export function MovementFormDialog({
           }}
         >
           <div className="space-y-1.5">
-            <Label>Type</Label>
+            <Label>{t("stock.type")}</Label>
             <Select
               value={form.type}
               onValueChange={(v) => {
@@ -181,23 +181,23 @@ export function MovementFormDialog({
                 }
               }}
             >
-              <SelectTrigger>
+              <SelectTrigger aria-label={t("stock.type")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {TYPES.map((t) => (
-                  <SelectItem key={t} value={t}>
-                    {t}
+                {TYPES.map((type) => (
+                  <SelectItem key={type} value={type}>
+                    {t(`stock.movement.${type}`)}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           </div>
           <div className="space-y-1.5">
-            <Label>Product</Label>
+            <Label>{t("stock.product")}</Label>
             <Select value={form.productId} onValueChange={(v) => set("productId", v)}>
-              <SelectTrigger>
-                <SelectValue placeholder="Select product" />
+              <SelectTrigger aria-label={t("stock.product")}>
+                <SelectValue placeholder={t("stock.movements.productPlaceholder")} />
               </SelectTrigger>
               <SelectContent>
                 {products.map((p) => (
@@ -209,7 +209,7 @@ export function MovementFormDialog({
             </Select>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="movement-qty">Quantity</Label>
+            <Label htmlFor="movement-qty">{t("stock.quantity")}</Label>
             <Input
               id="movement-qty"
               type="number"
@@ -221,24 +221,24 @@ export function MovementFormDialog({
           </div>
           {form.type === "IN" && (
             <div className="space-y-1.5">
-              <Label htmlFor="movement-provider">Provider</Label>
+              <Label htmlFor="movement-provider">{t("stock.provider")}</Label>
               <Input
                 id="movement-provider"
                 value={form.provider ?? ""}
                 onChange={(e) => set("provider", e.target.value)}
-                placeholder="e.g. Acme Steel Co."
+                placeholder={t("stock.movements.providerExample")}
                 required
               />
             </div>
           )}
           {form.type === "OUT" && (
             <div className="space-y-1.5">
-              <Label htmlFor="movement-recipient">Recipient</Label>
+              <Label htmlFor="movement-recipient">{t("stock.recipient")}</Label>
               <Input
                 id="movement-recipient"
                 value={form.recipient ?? ""}
                 onChange={(e) => set("recipient", e.target.value)}
-                placeholder="e.g. BuildRight Contractors"
+                placeholder={t("stock.movements.recipientExample")}
                 required
               />
             </div>
@@ -246,28 +246,28 @@ export function MovementFormDialog({
           {form.type === "ADJUSTMENT" && (
             <>
               <div className="space-y-1.5">
-                <Label>Direction</Label>
+                <Label>{t("stock.direction")}</Label>
                 <Select
                   value={adjustmentDirection}
                   onValueChange={(v) => setAdjustmentDirection(v as AdjustmentDirection)}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger aria-label={t("stock.direction")}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="add">Add stock</SelectItem>
-                    <SelectItem value="remove">Remove stock</SelectItem>
+                    <SelectItem value="add">{t("stock.movements.addStock")}</SelectItem>
+                    <SelectItem value="remove">{t("stock.movements.removeStock")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label>Warehouse</Label>
+                <Label>{t("stock.warehouse")}</Label>
                 <Select
                   value={adjustmentWarehouseId ?? ""}
                   onValueChange={(v) => setAdjustmentWarehouseId(v || null)}
                 >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select warehouse" />
+                  <SelectTrigger aria-label={t("stock.warehouse")}>
+                    <SelectValue placeholder={t("stock.movements.warehousePlaceholder")} />
                   </SelectTrigger>
                   <SelectContent>
                     {warehouses.map((w) => (
@@ -282,13 +282,13 @@ export function MovementFormDialog({
           )}
           {showFrom && (
             <div className="space-y-1.5">
-              <Label>From warehouse</Label>
+              <Label>{t("stock.movements.source")}</Label>
               <Select
                 value={form.fromWarehouseId ?? ""}
                 onValueChange={(v) => set("fromWarehouseId", v || null)}
               >
-                <SelectTrigger>
-                  <SelectValue placeholder="Select warehouse" />
+                <SelectTrigger aria-label={t("stock.movements.source")}>
+                  <SelectValue placeholder={t("stock.movements.warehousePlaceholder")} />
                 </SelectTrigger>
                 <SelectContent>
                   {warehouses.map((w) => (
@@ -302,13 +302,13 @@ export function MovementFormDialog({
           )}
           {showTo && (
             <div className="space-y-1.5">
-              <Label>To warehouse</Label>
+              <Label>{t("stock.movements.destination")}</Label>
               <Select
                 value={form.toWarehouseId ?? ""}
                 onValueChange={(v) => set("toWarehouseId", v || null)}
               >
-                <SelectTrigger>
-                  <SelectValue placeholder="Select warehouse" />
+                <SelectTrigger aria-label={t("stock.movements.destination")}>
+                  <SelectValue placeholder={t("stock.movements.warehousePlaceholder")} />
                 </SelectTrigger>
                 <SelectContent>
                   {warehouses.map((w) => (
@@ -321,7 +321,7 @@ export function MovementFormDialog({
             </div>
           )}
           <div className="space-y-1.5 pt-6">
-            <Label htmlFor="movement-note">Note (optional)</Label>
+            <Label htmlFor="movement-note">{t("stock.movements.optionalNote")}</Label>
             <Textarea
               id="movement-note"
               value={form.note ?? ""}
@@ -331,10 +331,10 @@ export function MovementFormDialog({
           </div>
           <DialogFooter className="pt-2">
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-              Cancel
+              {t("stock.cancel")}
             </Button>
             <Button type="submit" disabled={pending}>
-              Record movement
+              {t("stock.movements.record")}
             </Button>
           </DialogFooter>
         </form>

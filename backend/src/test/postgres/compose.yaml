@@ -1,0 +1,33 @@
+services:
+  db:
+    image: public.ecr.aws/supabase/postgres:17.12.0.000
+    environment:
+      POSTGRES_PASSWORD: fixture
+      POSTGRES_HOST: /var/run/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 1s
+      timeout: 2s
+      retries: 90
+
+  api:
+    image: eclipse-temurin:17-jre
+    volumes:
+      - ../../../build/libs/app.jar:/app.jar:ro
+    environment:
+      DATABASE_URL: "jdbc:postgresql://db:5432/postgres?user=postgres&password=fixture&ApplicationName=prodwatch-fixture"
+      SUPABASE_URL: http://localhost:1
+      SUPABASE_ANON_KEY: fixture
+      SUPABASE_SERVICE_ROLE_KEY: fixture
+      REDIS_ENABLED: "false"
+      SPRING_FLYWAY_BASELINE_VERSION: "0"
+    command: ["java", "-jar", "/app.jar"]
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          curl -fsS http://127.0.0.1:8080/api/v1/health |
+          grep -Eq '"database"[[:space:]]*:[[:space:]]*"connected"'
+      interval: 2s
+      timeout: 3s
+      retries: 60

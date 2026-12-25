@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS profiles (
     name          VARCHAR(255) NOT NULL,
     email         VARCHAR(255) NOT NULL UNIQUE,
     active        BOOLEAN      NOT NULL DEFAULT TRUE,
+    language      VARCHAR(2)   CHECK (language IN ('en', 'es')),
     ecosystem_id  UUID         REFERENCES ecosystems (id),
     created_at    TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at    TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -109,6 +110,10 @@ CREATE TABLE IF NOT EXISTS workspace_settings (
     receipt_footer      VARCHAR(255),
     receipt_logo_url    VARCHAR(255),
     business_mode       VARCHAR(32) NOT NULL DEFAULT 'auto',
+    business_country    VARCHAR(2) CHECK (business_country IN ('DE', 'VE')),
+    base_currency       VARCHAR(3) CHECK (REGEXP_LIKE(base_currency, '^[A-Z]{3}$')),
+    business_time_zone  VARCHAR(128),
+    sales_enabled       BOOLEAN NOT NULL DEFAULT TRUE,
     ecosystem_id        UUID NOT NULL DEFAULT '33333333-3333-4333-8333-333333333301' REFERENCES ecosystems (id),
     updated_at          TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_by          UUID REFERENCES profiles (id) ON DELETE SET NULL,

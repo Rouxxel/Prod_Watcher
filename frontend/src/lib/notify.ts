@@ -1,3 +1,4 @@
+import { uiMessage as t } from "@/lib/i18n/language";
 import { toast } from "sonner";
 
 /**
@@ -14,32 +15,21 @@ export const notify = {
 
 // Common validation popups
 export const validation = {
-  invalidEmail: () =>
-    notify.error("Invalid email", "Please enter a valid email address (e.g. name@domain.com)."),
-  requiredField: (field: string) => notify.error("Missing field", `${field} is required.`),
-  invalidQuantity: () =>
-    notify.error("Invalid quantity", "Quantity must be a positive number greater than 0."),
+  invalidEmail: () => notify.error(t("common.email"), t("common.emailHelp")),
+  requiredField: (field: string) =>
+    notify.error(t("common.missing"), t("common.required", { field })),
+  invalidQuantity: () => notify.error(t("common.quantity"), t("common.quantityHelp")),
   quantityExceedsStock: (available: number) =>
-    notify.error("Not enough stock", `Only ${available} unit(s) available.`),
-  invalidPrice: () => notify.error("Invalid price", "Price must be a positive number."),
+    notify.error(t("common.stock"), t("common.stockHelp", { available })),
+  invalidPrice: () => notify.error(t("common.price"), t("common.priceHelp")),
   passwordTooShort: (min = 8) =>
-    notify.error("Password too short", `Use at least ${min} characters.`),
-  networkError: () =>
-    notify.error(
-      "Network error",
-      "Could not reach the server. Check your connection and try again.",
-    ),
-  rateLimit: (detail?: string) =>
-    notify.error(
-      "Too many requests",
-      detail ?? "Request rate limit exceeded. Please wait a moment and try again.",
-    ),
-  unauthorized: () =>
-    notify.error("Access denied", "You don't have permission to perform this action."),
-  saved: (entity = "Changes") => notify.success(`${entity} saved`),
-  deleted: (entity = "Item") => notify.success(`${entity} deleted`),
+    notify.error(t("common.password"), t("common.passwordHelp", { min })),
+  networkError: () => notify.error(t("common.network"), t("common.networkHelp")),
+  rateLimit: () => notify.error(t("common.rate"), t("common.rateHelp")),
+  unauthorized: () => notify.error(t("common.denied"), t("common.deniedHelp")),
+  saved: (entity = t("common.changed")) => notify.success(t("common.saved", { entity })),
+  deleted: (entity = t("common.item")) => notify.success(t("common.deleted", { entity })),
 };
-
 // Simple email validator helper
 export function isValidEmail(value: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());

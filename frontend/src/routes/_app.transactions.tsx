@@ -1,3 +1,4 @@
+import { useI18n } from "@/hooks/use-i18n";
 import { createFileRoute } from "@tanstack/react-router";
 import { Receipt } from "lucide-react";
 import { PageHeader } from "@/components/common/PageHeader";
@@ -32,52 +33,57 @@ function shortId(id: string) {
 }
 
 function TransactionsPage() {
+  const { t, language } = useI18n();
   const tx = useTransactions();
 
   return (
     <div>
-      <PageHeader title="Transactions" description="History of point-of-sale activity." />
+      <PageHeader title={t("shop.transactions")} description={t("shop.history")} />
       <Card className="p-4">
         {tx.isLoading ? (
           <TableSkeleton rows={6} cols={5} />
         ) : tx.isError ? (
           <EmptyState
             icon={Receipt}
-            title="Unable to load transactions"
-            description="You may not have permission to view sales history."
+            title={t("shop.historyError")}
+            description={t("shop.historyDenied")}
           />
         ) : (tx.data?.length ?? 0) === 0 ? (
-          <EmptyState icon={Receipt} title="No transactions yet" />
+          <EmptyState icon={Receipt} title={t("shop.noTransactions")} />
         ) : (
           <div className="overflow-hidden rounded-md border border-border">
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>ID</TableHead>
-                  <TableHead>Cashier</TableHead>
-                  <TableHead className="text-right">Items</TableHead>
-                  <TableHead className="text-right">Total</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>When</TableHead>
+                  <TableHead>{t("shop.id")}</TableHead>
+                  <TableHead>{t("shop.cashierPerson")}</TableHead>
+                  <TableHead className="text-right">{t("shop.items")}</TableHead>
+                  <TableHead className="text-right">{t("shop.total")}</TableHead>
+                  <TableHead>{t("shop.status")}</TableHead>
+                  <TableHead>{t("shop.when")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {tx.data?.map((t) => (
-                  <TableRow key={t.id}>
-                    <TableCell className="font-medium">#{shortId(t.id)}</TableCell>
-                    <TableCell className="text-muted-foreground" title={t.cashierId}>
-                      {t.cashierName ?? shortId(t.cashierId)}
+                {tx.data?.map((transaction) => (
+                  <TableRow key={transaction.id}>
+                    <TableCell className="font-medium">#{shortId(transaction.id)}</TableCell>
+                    <TableCell className="text-muted-foreground" title={transaction.cashierId}>
+                      {transaction.cashierName ?? shortId(transaction.cashierId)}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
-                      {t.items.reduce((s, i) => s + i.qty, 0)}
+                      {transaction.items.reduce((s, i) => s + i.qty, 0)}
                     </TableCell>
-                    <TableCell className="text-right tabular-nums">{currency(t.total)}</TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {currency(transaction.total, language)}
+                    </TableCell>
                     <TableCell>
-                      <Badge variant="outline" className={statusStyle[t.status]}>
-                        {t.status}
+                      <Badge variant="outline" className={statusStyle[transaction.status]}>
+                        {t(`shop.status.${transaction.status}`)}
                       </Badge>
                     </TableCell>
-                    <TableCell className="text-muted-foreground">{dateTime(t.timestamp)}</TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {dateTime(transaction.timestamp, language)}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>

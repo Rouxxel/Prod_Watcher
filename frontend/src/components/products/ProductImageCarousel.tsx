@@ -1,3 +1,4 @@
+import { useI18n } from "@/hooks/use-i18n";
 import { useState } from "react";
 import { ChevronLeft, ChevronRight, ImageIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -19,6 +20,7 @@ export function ProductImageCarousel({
   aspect = "aspect-square",
   showCounter = true,
 }: Props) {
+  const { t } = useI18n();
   const [i, setI] = useState(0);
   const count = images.length;
 
@@ -33,7 +35,7 @@ export function ProductImageCarousel({
         )}
       >
         <ImageIcon className="h-6 w-6 text-muted-foreground/60" aria-hidden />
-        <span className="sr-only">No image</span>
+        <span className="sr-only">{t("stock.photos.none")}</span>
       </div>
     );
   }
@@ -64,7 +66,7 @@ export function ProductImageCarousel({
           <img
             key={idx}
             src={src}
-            alt={`${alt} — image ${idx + 1}`}
+            alt={t("stock.photos.description", { product: alt, number: idx + 1 })}
             loading="lazy"
             draggable={false}
             className="h-full w-full shrink-0 object-cover"
@@ -77,7 +79,7 @@ export function ProductImageCarousel({
           <button
             type="button"
             onClick={prev}
-            aria-label="Previous image"
+            aria-label={t("stock.photos.previous")}
             className="absolute left-1 top-1/2 -translate-y-1/2 grid h-6 w-6 place-items-center rounded-full bg-background/70 text-foreground opacity-0 transition group-hover:opacity-100 hover:bg-background"
           >
             <ChevronLeft className="h-3.5 w-3.5" />
@@ -85,7 +87,7 @@ export function ProductImageCarousel({
           <button
             type="button"
             onClick={next}
-            aria-label="Next image"
+            aria-label={t("stock.photos.next")}
             className="absolute right-1 top-1/2 -translate-y-1/2 grid h-6 w-6 place-items-center rounded-full bg-background/70 text-foreground opacity-0 transition group-hover:opacity-100 hover:bg-background"
           >
             <ChevronRight className="h-3.5 w-3.5" />

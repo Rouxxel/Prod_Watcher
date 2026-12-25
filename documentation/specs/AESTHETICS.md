@@ -32,6 +32,10 @@ Use the existing authenticated shell, sidebar and top bar. Check narrow screens 
 
 Preserve keyboard access, visible focus, meaningful field labels and dialog focus management. Give status colors a text equivalent. Verify the page language follows the selected language and that changing it preserves focus where practical.
 
+### Language selector and translated controls
+
+Show the language choice as **English / Español**, in the account flow and in the signed-in shell. Keep its accessible name in the active language. A keyboard user should be able to switch languages while keeping an open form or cart. Maintain readable labels at narrow widths and translate nonvisual controls such as dialog close buttons and quantity controls alongside the visible text. Include a product name with accents and a long SKU when checking table and receipt layouts. [Language selector](../../frontend/src/components/LanguageSwitch.tsx)
+
 ## 9. Visual Constraints
 
 Keep the established palette, layout density, heading hierarchy and semantic tokens when extending existing workflows. Reserve the existing decorative effects for the surfaces that already use them.

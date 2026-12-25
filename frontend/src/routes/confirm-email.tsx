@@ -1,9 +1,10 @@
+import { useI18n } from "@/hooks/use-i18n";
+import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import logoUrl from "@/assets/prodwatch-logo.png";
 import { Button } from "@/components/ui/button";
 import { extractSignupConfirmationToken } from "@/lib/auth-callback";
-import { isApiError } from "@/services/api";
 import { authService } from "@/services/auth.service";
 
 export const Route = createFileRoute("/confirm-email")({
@@ -16,9 +17,12 @@ export const Route = createFileRoute("/confirm-email")({
 });
 
 function ConfirmEmailPage() {
+  const { t } = useI18n();
   const search = Route.useSearch();
   const [status, setStatus] = useState<"loading" | "success" | "error">("loading");
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<
+    "shop.missingToken" | "shop.confirmedMessage" | "shop.confirmError" | null
+  >(null);
 
   useEffect(() => {
     const token =
@@ -28,9 +32,7 @@ function ConfirmEmailPage() {
 
     if (!token) {
       setStatus("error");
-      setMessage(
-        "Missing confirmation token. Open the link from your email or request a new sign-up.",
-      );
+      setMessage("shop.missingToken");
       return;
     }
 
@@ -41,12 +43,12 @@ function ConfirmEmailPage() {
       .then(() => {
         if (cancelled) return;
         setStatus("success");
-        setMessage("Email confirmed — you can now log in with your new account.");
+        setMessage("shop.confirmedMessage");
       })
-      .catch((err) => {
+      .catch(() => {
         if (cancelled) return;
         setStatus("error");
-        setMessage(isApiError(err) ? err.message : "Unable to confirm your email.");
+        setMessage("shop.confirmError");
       });
 
     return () => {
@@ -56,14 +58,14 @@ function ConfirmEmailPage() {
 
   if (status === "loading") {
     return (
-      <AuthShell title="Confirming email">
-        <p className="text-sm text-muted-foreground">Confirming your account…</p>
+      <AuthShell title={t("shop.confirming")}>
+        <p className="text-sm text-muted-foreground">{t("shop.confirmingAccount")}</p>
       </AuthShell>
     );
   }
 
   return (
-    <AuthShell title={status === "success" ? "Email confirmed" : "Confirmation failed"}>
+    <AuthShell title={status === "success" ? t("shop.confirmed") : t("shop.confirmationFailed")}>
       <div
         className={
           status === "success"
@@ -71,16 +73,17 @@ function ConfirmEmailPage() {
             : "rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
         }
       >
-        {message}
+        {message && t(message)}
       </div>
       <Button asChild className="mt-4 w-full">
-        <Link to="/login">{status === "success" ? "Go to login" : "Back to login"}</Link>
+        <Link to="/login">{status === "success" ? t("shop.goLogin") : t("shop.back")}</Link>
       </Button>
     </AuthShell>
   );
 }
 
 function AuthShell({ title, children }: { title: string; children: React.ReactNode }) {
+  const { t } = useI18n();
   return (
     <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background px-4 py-10">
       <div
@@ -94,9 +97,12 @@ function AuthShell({ title, children }: { title: string; children: React.ReactNo
       />
 
       <div className="relative w-full max-w-md rounded-xl border border-border bg-card/80 p-6 backdrop-blur sm:p-8">
+        <div className="mb-2 flex justify-end">
+          <LanguageSwitch />
+        </div>
         <div className="mb-6 flex flex-col items-center text-center">
           <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-xl bg-[oklch(0.92_0.01_20)] shadow-[var(--shadow-neon)] ring-1 ring-border">
-            <img src={logoUrl} alt="ProdWatch logo" className="h-14 w-14 object-contain" />
+            <img src={logoUrl} alt={t("shop.logo")} className="h-14 w-14 object-contain" />
           </div>
           <h1 className="font-display vw-text-glow mt-4 text-2xl font-semibold uppercase tracking-wide">
             {title}

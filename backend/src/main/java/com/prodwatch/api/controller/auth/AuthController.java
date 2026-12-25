@@ -138,6 +138,7 @@ public class AuthController {
                 user.active(),
                 emailConfirmed,
                 user.ecosystemId(),
-                user.ecosystemName());
+                user.ecosystemName(),
+                user.language());
     }
 }

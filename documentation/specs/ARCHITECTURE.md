@@ -7,6 +7,8 @@ frontend/src/
   router.tsx, routeTree.gen.ts   Router configuration and generated route tree
   routes/                       File-based screens and authenticated layout
   components/, hooks/           UI components, query hooks and client state
+  locales/{en,es}/              UTF-8 message catalogs grouped by feature
+  lib/i18n/                     Language negotiation and message lookup
   services/, lib/, types/       HTTP clients, shared helpers and contracts
 backend/src/main/
   java/com/prodwatch/api/
@@ -19,7 +21,9 @@ backend/src/main/
 backend/src/test/
   java/com/prodwatch/api/       Service, controller, persistence and startup tests
   resources/                    H2 schema and test profile
-docs/                           Existing PRD, design, schema and setup guides
+frontend/tests/{catalog,browser}/ Message parity checks and rendered Chromium scenarios
+documentation/                  Current product guides and technical specifications
+docs/                           Earlier product/design documents and database guides
 .github/workflows/              Frontend, backend and security checks
 ```
 
@@ -29,14 +33,24 @@ docs/                           Existing PRD, design, schema and setup guides
 - Spring controllers accept DTOs and delegate to services. The security layer establishes request identity and tenant context. Repository queries scope business records to an ecosystem. Each owner signup creates a workspace. Provisioned staff belong to their admin's workspace.
 - Inventory balances derive from stock movements. The POS flow records sales against products and warehouses. Settings, users and audit entries are scoped to the workspace. See the [schema reference](../../docs/DATABASE_SCHEMA.md).
 
+### Stock and sales
+
+The product list accepts a warehouse filter. Inventory views derive balances from inbound, outbound, transfer and adjustment postings. Checkout validates product prices and quantities, recalculates totals using the workspace tax rate and stores the source warehouse on each line. An admin refund or void restores the corresponding quantities to the original locations. [Transaction service](../../backend/src/main/java/com/prodwatch/api/service/TransactionService.java)
+
+### Interface language
+
+The server selects the initial page language from the language cookie and then the request's weighted `Accept-Language` values. Regional Spanish tags resolve to `es`; English is the default. The React provider shares that language with the page and updates the document's `lang` and preference cookie when the selector changes. The signed-in profile can supply an account preference. Message catalogs use stable keys, named placeholders and locale plural rules across shared UI, inventory, sales and management. Merchant-entered text stays in its original language. [Language selection](../../frontend/src/lib/i18n/language.ts) · [Catalogs and translation](../../frontend/src/lib/i18n/catalog.ts)
+
 ## 3. Data Models & API Contracts
 
 - The REST API is rooted at `/api/v1`. Its inventory, POS, auth, administrative and settings endpoints are documented in [backend/API.md](../../backend/API.md).
+- V27 extends the V1 through V26 database baseline with workspace settings for business country, base currency, business time zone and sales preference per ecosystem. Existing workspaces retain sales access. Regional fields stay unset until an admin selects them, and legacy sales retain their original amounts with unknown denomination.
+- `GET /api/v1/users/me` exposes the authenticated profile's nullable `language`. To remember a choice on that account, send `PATCH /api/v1/users/me/language` with `{"language":"es"}` or `{"language":"en"}`. The endpoint returns the updated user profile and applies to the caller across roles. The browser keeps the local choice and shows a warning if saving it to the account fails. [User endpoints](../../backend/src/main/java/com/prodwatch/api/controller/admin/UsersController.java)
 - `TransactionCreate` accepts `items`, `subtotal`, `tax` and `total`. Each cart line carries its warehouse context so a sale can span warehouses.
 - Paginated responses using `PageResponse<T>` contain `content`, `page`, `size` and `total`. Errors handled by `GlobalExceptionHandler` use `status`, `error` and `detail`. The frontend HTTP client handles empty and 204 responses.
-- Application configuration selects `classpath:db/migration` (V1 through V26 in this checkout). The separate `db/squashed_v1-v14/` directory is outside that location. The [migration README](../../backend/src/main/resources/db/migration/README.md) describes a different layout. Verify the target database's history before any migration work.
+- Application configuration selects `classpath:db/migration` for both fresh and existing installations. The V16-to-V17 compatibility callback creates the audit label before its historical backfill. The alternative squashed scripts live outside the active location. See the [migration guide](../../backend/src/main/resources/db/migration/README.md) for initial baseline selection.
 
-## 4. Shared / High-Contention Files
+## 4. Maintaining contracts
 
 - `frontend/src/types/index.ts`, `services/api.ts`, `hooks/queries.ts` and `router.tsx` under the frontend source tree affect multiple screens. File-based routes feed the generated `routeTree.gen.ts`.
 - Coordinate changes across Java DTOs, frontend service types and [the REST contract](../../backend/API.md) when changing an endpoint.
@@ -44,8 +58,8 @@ docs/                           Existing PRD, design, schema and setup guides
 
 ## 5. Proposed design for regional inventory and sales
 
-These design decisions describe the expansion in the [product requirements](PRD.md). Sections 1 through 4 describe the current application.
+The following design requirements extend the current application. [Regional product requirements](PRD.md)
 
-- **Language and regional settings.** Keep the employee's interface language separate from the workspace currency and business time zone. The first interface languages are English and Spanish in both markets. Use UTF-8 JSON message catalogs grouped by language and feature, such as `locales/es/inventory.json`. A shared React translation layer resolves stable message keys, named placeholders and plural forms, with English as the fallback. Server rendering and browser hydration must agree on the initial language. Format amounts and dates with explicit currency and time zone, and preserve merchant-entered names and SKUs.
+- **Regional presentation.** Extend current USD and browser-local date formatting to use explicit transaction currency and workspace time zone. Historical transactions need their own denomination and tax evidence before a later settings change can be reflected accurately in a reprint.
 - **Warehouse operations.** Keep one catalog per workspace as locations are added. Scope staff operations and reports by both role and assigned locations. Record dispatch and receipt as linked events so a partial delivery leaves a measurable in-transit balance. Repeated import, receipt or checkout requests must preserve the original posting.
 - **Sales records.** Store each line's unit, price, applied tax and currency at checkout. Record payment method, tender currency, amount and change. When conversion applies, retain the rate, its source and effective date. Reprints use the issued document's stored language and values.
