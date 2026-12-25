@@ -102,6 +102,11 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.FORBIDDEN, ex.getMessage());
     }
 
+    @ExceptionHandler(StockCountConflictException.class)
+    public ResponseEntity<ErrorResponse> handleStockCountConflict(StockCountConflictException ex) {
+        return build(HttpStatus.CONFLICT, ex.getMessage(), ex.getCode(), null);
+    }
+
     @ExceptionHandler(OpeningImportConflictException.class)
     public ResponseEntity<ErrorResponse> handleOpeningConflict(OpeningImportConflictException ex) {
         return build(HttpStatus.CONFLICT, ex.getMessage(), ex.getCode(), null);

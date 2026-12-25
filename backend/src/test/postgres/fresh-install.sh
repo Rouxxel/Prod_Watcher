@@ -68,12 +68,12 @@ if [[ "${1:-}" == "--check-upgrade" ]]; then
     legacy_migrations=$(history)
     legacy_rows=$(workspace_data)
     legacy_money=$(financial_data)
-    legacy_movements=$(sql -c 'SELECT row_to_json(m) FROM public.stock_movements m ORDER BY id')
+    legacy_movements=$(sql -c 'SELECT to_jsonb(m) FROM public.stock_movements m ORDER BY id')
     start_api
     migrated_history=$(legacy_history)
     [[ "$legacy_migrations" == "$migrated_history" ]] || { echo 'Upgrade changed prior Flyway history' >&2; exit 1; }
     [[ "$legacy_money" == "$(financial_data)" ]] || { echo 'Upgrade changed financial records' >&2; exit 1; }
-    [[ "$legacy_movements" == "$(sql -c 'SELECT row_to_json(m) FROM public.stock_movements m ORDER BY id')" ]] \
+    [[ "$legacy_movements" == "$(sql -c "SELECT to_jsonb(m) - 'ledger_position' FROM public.stock_movements m ORDER BY id")" ]] \
         || { echo 'Upgrade changed historical stock movements' >&2; exit 1; }
     migrated_rows=$(workspace_data)
     [[ "$legacy_rows" == "$migrated_rows" ]] || { echo 'Upgrade changed pre-V27 workspace data' >&2; exit 1; }
@@ -103,6 +103,11 @@ echo 'Measured stock and checkout fixture checks passed.'
 source ./opening-import.sh
 check_opening_import
 echo 'Opening import concurrency, rollback and isolation checks passed.'
+
+
+source ./physical-count.sh
+check_physical_count
+echo 'Physical count cutoff, reconciliation, duplicate finalization and tenant checks passed.'
 
 if [[ "${1:-}" == "--check-pool-recovery" ]]; then
     source ./pool-recovery.sh
