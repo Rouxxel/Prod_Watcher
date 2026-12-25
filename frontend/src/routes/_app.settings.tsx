@@ -1,3 +1,4 @@
+import { useI18n } from "@/hooks/use-i18n";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/common/PageHeader";
@@ -73,6 +74,7 @@ function isFormDirty(form: SettingsForm, settings: WorkspaceSettings): boolean {
 }
 
 function SettingsPage() {
+  const { t, language } = useI18n();
   const { data: settings, isLoading } = useSettings();
   const updateSettings = useUpdateSettings();
   const { preference, setPreference, isSingleLocation } = useBusinessMode();
@@ -99,10 +101,10 @@ function SettingsPage() {
     updateSettings.mutate(
       { businessMode: mode },
       {
-        onSuccess: () => notify.success("Business mode updated"),
+        onSuccess: () => notify.success(t("management.modeUpdated")),
         onError: (err) => {
           setPreference(previous);
-          toastApiError(err, "Could not update business mode");
+          toastApiError(err, t("management.modeError"));
         },
       },
     );
@@ -113,7 +115,7 @@ function SettingsPage() {
 
     const name = form.businessName.trim();
     if (!name) {
-      validation.requiredField("Business name");
+      validation.requiredField(t("management.businessName"));
       return;
     }
 
@@ -125,13 +127,13 @@ function SettingsPage() {
 
     const taxPercent = Number(form.taxRatePercent);
     if (!Number.isFinite(taxPercent) || taxPercent < 0 || taxPercent > 100) {
-      notify.error("Invalid tax rate", "Enter a percentage between 0 and 100.");
+      notify.error(t("management.taxInvalid"), t("management.taxRange"));
       return;
     }
 
     const logoUrl = form.receiptLogoUrl.trim();
     if (logoUrl && !/^https?:\/\/.+/i.test(logoUrl)) {
-      notify.error("Invalid logo URL", "Use an http or https URL.");
+      notify.error(t("management.logoInvalid"), t("management.logoScheme"));
       return;
     }
 
@@ -139,18 +141,15 @@ function SettingsPage() {
     if (!patch) return;
 
     updateSettings.mutate(patch, {
-      onSuccess: () => validation.saved("Settings"),
-      onError: (err) => toastApiError(err, "Could not save settings"),
+      onSuccess: () => validation.saved(t("management.settings")),
+      onError: (err) => toastApiError(err, t("management.saveSettingsError")),
     });
   };
 
   if (isLoading || !form || !settings) {
     return (
       <div>
-        <PageHeader
-          title="Settings"
-          description="Configure company, tax, receipt and integration defaults."
-        />
+        <PageHeader title={t("management.settings")} description={t("management.settingsDesc")} />
         <div className="grid gap-4 lg:grid-cols-2">
           {Array.from({ length: 6 }).map((_, i) => (
             <Skeleton key={i} className="h-48" />
@@ -163,29 +162,26 @@ function SettingsPage() {
   return (
     <div>
       <PageHeader
-        title="Settings"
+        title={t("management.settings")}
         description={
           settings.updatedAt
-            ? `Configure company, tax, receipt and integration defaults. Last updated ${dateTime(settings.updatedAt)}.`
-            : "Configure company, tax, receipt and integration defaults."
+            ? `${t("management.settingsDesc")} ${t("management.settingsUpdatedAt", { date: dateTime(settings.updatedAt, language) })}`
+            : t("management.settingsDesc")
         }
       />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle className="text-base">Business mode</CardTitle>
+            <CardTitle className="text-base">{t("management.businessMode")}</CardTitle>
             <Badge variant="outline" className="text-[10px] uppercase">
-              {isSingleLocation ? "Single-location" : "Multi-location"}
+              {isSingleLocation ? t("management.singleLocation") : t("management.multiLocation")}
             </Badge>
           </CardHeader>
           <CardContent className="space-y-3">
-            <p className="text-sm text-muted-foreground">
-              ProdWatch adapts to the size of your operation. Small shops can hide warehouse
-              selectors entirely; larger companies get full multi-warehouse routing.
-            </p>
+            <p className="text-sm text-muted-foreground">{t("management.operationInfo")}</p>
             <div className="space-y-1.5">
-              <Label>Operating mode</Label>
+              <Label>{t("management.operatingMode")}</Label>
               <Select
                 value={preference}
                 onValueChange={(v) => handleBusinessModeChange(v as BusinessMode)}
@@ -195,23 +191,19 @@ function SettingsPage() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="auto">
-                    Auto-detect ({count} location{count === 1 ? "" : "s"})
-                  </SelectItem>
-                  <SelectItem value="single">Single-location (small business)</SelectItem>
-                  <SelectItem value="multi">Multi-location (warehouses)</SelectItem>
+                  <SelectItem value="auto">{t("management.autoLocations", { count })}</SelectItem>
+                  <SelectItem value="single">{t("management.singleOption")}</SelectItem>
+                  <SelectItem value="multi">{t("management.multiOption")}</SelectItem>
                 </SelectContent>
               </Select>
-              <p className="text-xs text-muted-foreground">
-                Auto switches based on how many locations you've added. Saved immediately.
-              </p>
+              <p className="text-xs text-muted-foreground">{t("management.autoInfo")}</p>
             </div>
           </CardContent>
         </Card>
 
-        <SettingsCard title="Company">
+        <SettingsCard title={t("management.company")}>
           <div className="space-y-1.5">
-            <Label htmlFor="business-name">Business name</Label>
+            <Label htmlFor="business-name">{t("management.businessName")}</Label>
             <Input
               id="business-name"
               value={form.businessName}
@@ -220,7 +212,7 @@ function SettingsPage() {
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="contact-email">Contact email</Label>
+            <Label htmlFor="contact-email">{t("management.contactEmail")}</Label>
             <Input
               id="contact-email"
               type="email"
@@ -231,9 +223,9 @@ function SettingsPage() {
           </div>
         </SettingsCard>
 
-        <SettingsCard title="Tax">
+        <SettingsCard title={t("management.tax")}>
           <div className="space-y-1.5">
-            <Label htmlFor="tax-rate">Default tax rate (%)</Label>
+            <Label htmlFor="tax-rate">{t("management.taxRate")}</Label>
             <Input
               id="tax-rate"
               type="number"
@@ -243,12 +235,10 @@ function SettingsPage() {
               value={form.taxRatePercent}
               onChange={(e) => setForm((f) => (f ? { ...f, taxRatePercent: e.target.value } : f))}
             />
-            <p className="text-xs text-muted-foreground">
-              Applied to new checkouts; server validates totals.
-            </p>
+            <p className="text-xs text-muted-foreground">{t("management.taxInfo")}</p>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="tax-label">Tax label on receipts</Label>
+            <Label htmlFor="tax-label">{t("management.taxLabel")}</Label>
             <Input
               id="tax-label"
               value={form.taxLabel}
@@ -257,9 +247,9 @@ function SettingsPage() {
           </div>
         </SettingsCard>
 
-        <SettingsCard title="Receipts">
+        <SettingsCard title={t("management.receipts")}>
           <div className="space-y-1.5">
-            <Label htmlFor="receipt-footer">Footer line</Label>
+            <Label htmlFor="receipt-footer">{t("management.footer")}</Label>
             <Textarea
               id="receipt-footer"
               value={form.receiptFooter}
@@ -269,7 +259,7 @@ function SettingsPage() {
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="receipt-logo">Logo URL</Label>
+            <Label htmlFor="receipt-logo">{t("management.logoUrl")}</Label>
             <Input
               id="receipt-logo"
               type="url"
@@ -280,33 +270,31 @@ function SettingsPage() {
                 setForm((f) => (f ? { ...f, receiptLogoUrl: e.target.value } : f));
               }}
             />
-            <p className="text-xs text-muted-foreground">HTTPS preferred. Max 2048 characters.</p>
+            <p className="text-xs text-muted-foreground">{t("management.logoHint")}</p>
             {form.receiptLogoUrl.trim() && !logoPreviewError ? (
               <img
                 src={form.receiptLogoUrl.trim()}
-                alt="Receipt logo preview"
+                alt={t("management.logoPreview")}
                 className="mt-2 h-12 max-w-full rounded border border-border object-contain"
                 onError={() => setLogoPreviewError(true)}
               />
             ) : form.receiptLogoUrl.trim() && logoPreviewError ? (
-              <p className="text-xs text-muted-foreground">Preview unavailable for this URL.</p>
+              <p className="text-xs text-muted-foreground">{t("management.previewError")}</p>
             ) : null}
           </div>
         </SettingsCard>
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle className="text-base">Integrations</CardTitle>
+            <CardTitle className="text-base">{t("management.integrations")}</CardTitle>
             <Badge variant="outline" className="text-[10px] uppercase">
-              Planned
+              {t("management.planned")}
             </Badge>
           </CardHeader>
           <CardContent className="space-y-3">
-            <p className="text-sm text-muted-foreground">
-              No integrations connected. This section is a placeholder for future API providers.
-            </p>
+            <p className="text-sm text-muted-foreground">{t("management.integrationsInfo")}</p>
             <Button variant="outline" disabled>
-              Connect provider
+              {t("management.connectProvider")}
             </Button>
           </CardContent>
         </Card>
@@ -314,7 +302,7 @@ function SettingsPage() {
 
       <div className="sticky bottom-4 mt-6 flex justify-end">
         <Button onClick={handleSave} disabled={!dirty || updateSettings.isPending}>
-          {updateSettings.isPending ? "Saving…" : "Save changes"}
+          {updateSettings.isPending ? t("management.saving") : t("management.save")}
         </Button>
       </div>
     </div>

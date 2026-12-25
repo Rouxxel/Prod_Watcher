@@ -1,3 +1,4 @@
+import { useI18n } from "@/hooks/use-i18n";
 import { useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ArrowDown, KeyRound, Shield, Trash2, UserPlus, Users as UsersIcon } from "lucide-react";
@@ -51,7 +52,6 @@ import {
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { canAdminDeleteUser, canAdminResetPassword, canAdminStepDown } from "@/lib/role-access";
 import { defaultPathForRole } from "@/lib/role-modes";
-import { roleLabel } from "@/lib/format";
 import { toast } from "sonner";
 import type { Role, User } from "@/types";
 
@@ -62,6 +62,7 @@ export const Route = createFileRoute("/_app/users")({
 const ASSIGNABLE_ROLES: Role[] = ["warehouse_manager", "warehouse_worker", "inspector", "cashier"];
 
 function UsersPage() {
+  const { t } = useI18n();
   const navigate = useNavigate();
   const { user: currentUser, refreshUser } = useCurrentUser();
   const users = useUsers();
@@ -86,11 +87,11 @@ function UsersPage() {
   const toggleActive = (user: User, active: boolean) => {
     if (active) {
       reactivateMut.mutate(user.id, {
-        onSuccess: () => toast.success(`${user.name} reactivated`),
+        onSuccess: () => toast.success(t("management.reactivated", { name: user.name })),
       });
     } else {
       deactivateMut.mutate(user.id, {
-        onSuccess: () => toast.success(`${user.name} deactivated`),
+        onSuccess: () => toast.success(t("management.deactivated", { name: user.name })),
       });
     }
   };
@@ -98,11 +99,11 @@ function UsersPage() {
   return (
     <div>
       <PageHeader
-        title="Users & Roles"
-        description="Manage team access and permissions."
+        title={t("management.usersRoles")}
+        description={t("management.teamAccess")}
         actions={
           <Button onClick={() => setProvisionOpen(true)}>
-            <UserPlus className="mr-2 h-4 w-4" /> Provision user
+            <UserPlus className="mr-2 h-4 w-4" /> {t("management.provisionUser")}
           </Button>
         }
       />
@@ -112,21 +113,21 @@ function UsersPage() {
         ) : users.isError ? (
           <EmptyState
             icon={UsersIcon}
-            title="Unable to load users"
-            description="Admin access is required."
+            title={t("management.usersError")}
+            description={t("management.adminRequired")}
           />
         ) : (users.data?.length ?? 0) === 0 ? (
-          <EmptyState icon={UsersIcon} title="No users" />
+          <EmptyState icon={UsersIcon} title={t("management.noUsers")} />
         ) : (
           <div className="overflow-hidden rounded-md border border-border">
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>User</TableHead>
-                  <TableHead>Email</TableHead>
-                  <TableHead>Role</TableHead>
-                  <TableHead className="w-[100px]">Active</TableHead>
-                  <TableHead className="w-[360px]">Actions</TableHead>
+                  <TableHead>{t("management.user")}</TableHead>
+                  <TableHead>{t("management.email")}</TableHead>
+                  <TableHead>{t("management.role")}</TableHead>
+                  <TableHead className="w-[100px]">{t("management.active")}</TableHead>
+                  <TableHead className="w-[360px]">{t("management.actions")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -167,17 +168,23 @@ function UsersPage() {
                             onValueChange={(role) =>
                               updateMut.mutate(
                                 { id: u.id, input: { role: role as Role } },
-                                { onSuccess: () => toast.success(`Role updated for ${u.name}`) },
+                                {
+                                  onSuccess: () =>
+                                    toast.success(t("management.roleUpdated", { name: u.name })),
+                                },
                               )
                             }
                           >
-                            <SelectTrigger className="h-8 w-[180px]">
+                            <SelectTrigger
+                              aria-label={t("management.assignRole", { name: u.name })}
+                              className="h-8 w-[180px]"
+                            >
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
                               {ASSIGNABLE_ROLES.map((r) => (
                                 <SelectItem key={r} value={r}>
-                                  {roleLabel(r)}
+                                  {t(`management.role.${r}`)}
                                 </SelectItem>
                               ))}
                             </SelectContent>
@@ -186,6 +193,7 @@ function UsersPage() {
                       </TableCell>
                       <TableCell>
                         <Switch
+                          aria-label={t("management.activeAccount", { name: u.name })}
                           checked={u.active}
                           disabled={busy}
                           onCheckedChange={(checked) => toggleActive(u, checked)}
@@ -201,7 +209,7 @@ function UsersPage() {
                               onClick={() => setPromoteUser(u)}
                             >
                               <Shield className="mr-1 h-3.5 w-3.5" />
-                              Grant admin
+                              {t("management.grantAdmin")}
                             </Button>
                           )}
                           {isSelf && showStepDown && (
@@ -212,7 +220,7 @@ function UsersPage() {
                               onClick={() => setStepDownOpen(true)}
                             >
                               <ArrowDown className="mr-1 h-3.5 w-3.5" />
-                              Step down as admin
+                              {t("management.stepDown")}
                             </Button>
                           )}
                           {currentUser && canAdminResetPassword(currentUser.id, u) && (
@@ -223,7 +231,7 @@ function UsersPage() {
                               onClick={() => setResetUser(u)}
                             >
                               <KeyRound className="mr-1 h-3.5 w-3.5" />
-                              Reset password
+                              {t("management.resetPassword")}
                             </Button>
                           )}
                           {currentUser && canAdminDeleteUser(currentUser.id, u) && (
@@ -235,7 +243,7 @@ function UsersPage() {
                               onClick={() => setDeleteUser(u)}
                             >
                               <Trash2 className="mr-1 h-3.5 w-3.5" />
-                              Delete
+                              {t("management.delete")}
                             </Button>
                           )}
                         </div>
@@ -256,7 +264,7 @@ function UsersPage() {
         onSubmit={(input) =>
           provisionMut.mutate(input, {
             onSuccess: () => {
-              toast.success(`User ${input.name} provisioned`);
+              toast.success(t("management.userProvisioned", { name: input.name }));
               setProvisionOpen(false);
             },
           })
@@ -274,7 +282,7 @@ function UsersPage() {
             { id: resetUser.id, newPassword },
             {
               onSuccess: () => {
-                toast.success(`Password updated for ${resetUser.name}`);
+                toast.success(t("management.passwordUpdated", { name: resetUser.name }));
                 setResetUser(null);
               },
             },
@@ -289,7 +297,7 @@ function UsersPage() {
         onSubmit={(role) =>
           stepDownMut.mutate(role, {
             onSuccess: async () => {
-              toast.success(`You are now a ${roleLabel(role)}`);
+              toast.success(t("management.newRoleNotice", { role: t(`management.role.${role}`) }));
               setStepDownOpen(false);
               if (typeof window !== "undefined") {
                 window.localStorage.removeItem("prodwatch:app-mode");
@@ -304,27 +312,26 @@ function UsersPage() {
       <AlertDialog open={!!deleteUser} onOpenChange={(open) => !open && setDeleteUser(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete {deleteUser?.name}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This permanently removes their account and login access. Audit and stock movement
-              history is kept, but users with POS sales cannot be deleted — deactivate them instead.
-            </AlertDialogDescription>
+            <AlertDialogTitle>
+              {t("management.confirmDelete", { name: deleteUser?.name ?? "" })}
+            </AlertDialogTitle>
+            <AlertDialogDescription>{t("management.deleteWarning")}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t("management.cancel")}</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               onClick={() => {
                 if (!deleteUser) return;
                 deleteMut.mutate(deleteUser.id, {
                   onSuccess: () => {
-                    toast.success(`${deleteUser.name} deleted`);
+                    toast.success(t("management.userDeleted", { name: deleteUser.name }));
                     setDeleteUser(null);
                   },
                 });
               }}
             >
-              Delete user
+              {t("management.deleteUser")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -333,26 +340,25 @@ function UsersPage() {
       <AlertDialog open={!!promoteUser} onOpenChange={(open) => !open && setPromoteUser(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Grant admin access?</AlertDialogTitle>
+            <AlertDialogTitle>{t("management.grantAdminQuestion")}</AlertDialogTitle>
             <AlertDialogDescription>
-              {promoteUser?.name} will receive full admin permissions. This cannot be undone from
-              the role dropdown — only another admin can change their role later.
+              {t("management.grantAdminWarning", { name: promoteUser?.name ?? "" })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t("management.cancel")}</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
                 if (!promoteUser) return;
                 promoteMut.mutate(promoteUser.id, {
                   onSuccess: () => {
-                    toast.success(`${promoteUser.name} is now an admin`);
+                    toast.success(t("management.nowAdmin", { name: promoteUser.name }));
                     setPromoteUser(null);
                   },
                 });
               }}
             >
-              Confirm
+              {t("management.confirm")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
