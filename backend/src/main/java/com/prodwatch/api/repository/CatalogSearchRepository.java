@@ -1,0 +1,61 @@
+package com.prodwatch.api.repository;
+
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+import com.prodwatch.api.dto.PageResponse;
+import com.prodwatch.api.dto.product.CatalogSort;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.stereotype.Repository;
+
+@Repository
+public class CatalogSearchRepository {
+    private final NamedParameterJdbcTemplate jdbc;
+
+    public CatalogSearchRepository(NamedParameterJdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    public PageResponse<UUID> search(UUID tenant, boolean workspaceWide, Set<UUID> assignedSites, UUID warehouse,
+            String search, String category, boolean lowStock, CatalogSort sort, int page, int size) {
+        var params = new MapSqlParameterSource("tenant", tenant);
+        var from = new StringBuilder(" from products p where p.ecosystem_id = :tenant");
+        if (search != null && !search.isBlank()) {
+            String literal = search.replace("!", "!!").replace("%", "!%").replace("_", "!_");
+            params.addValue("term", "%" + literal + "%");
+            from.append(" and (lower(p.name) like lower(:term) escape '!' or lower(p.sku) like lower(:term) escape '!')");
+        }
+        if (category != null && !category.isBlank()) {
+            params.addValue("category", category);
+            from.append(" and lower(p.category) = lower(:category)");
+        }
+        String balances = " from inventory_balances b where b.ecosystem_id = p.ecosystem_id and b.product_id = p.id";
+        if (warehouse != null) {
+            params.addValue("site", warehouse);
+            balances += " and b.warehouse_id = :site";
+            from.append(" and (p.default_warehouse_id = :site or exists (select 1").append(balances).append("))");
+        } else if (workspaceWide) {
+            balances += " and b.warehouse_id = p.default_warehouse_id";
+        } else if (lowStock && !assignedSites.isEmpty()) {
+            params.addValue("sites", assignedSites);
+            balances += " and b.warehouse_id in (:sites)";
+        }
+        if (lowStock) {
+            if (!workspaceWide && assignedSites.isEmpty()) return new PageResponse<>(List.of(), page, size, 0);
+            from.append(" and coalesce((select sum(b.quantity)").append(balances).append("), 0) <= p.low_stock_threshold");
+        }
+        long total = jdbc.queryForObject("select count(*)" + from, params, Long.class);
+        long offset = (long) page * size;
+        if (offset >= total) return new PageResponse<>(List.of(), page, size, total);
+        String order = switch (sort) {
+            case NAME -> "lower(p.name)";
+            case SKU -> "lower(p.sku)";
+        };
+        params.addValue("size", size).addValue("offset", offset);
+        var ids = jdbc.queryForList("select p.id" + from + " order by " + order + ", p.id limit :size offset :offset",
+                params, UUID.class);
+        return new PageResponse<>(ids, page, size, total);
+    }
+}
