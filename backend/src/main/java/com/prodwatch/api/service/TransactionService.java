@@ -8,6 +8,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import com.prodwatch.api.dto.settings.CurrencyUnit;
 import com.prodwatch.api.dto.settings.SettingsResponse;
@@ -181,9 +183,7 @@ public class TransactionService {
             inventoryBalanceService.evictStockDisplay(
                     ecosystemId, line.product().getId(), line.warehouse().getId());
         }
-        TransactionResponse response = toResponse(transaction);
-        cacheService.cacheSet(RedisCacheKeys.transaction(ecosystemId, transaction.getId()), response, cacheTtls.transaction());
-        return response;
+        return toResponse(transaction);
     }
 
     @Transactional
@@ -250,10 +250,13 @@ public class TransactionService {
             List<CartItemDto> items, Warehouse posWarehouse, UUID ecosystemId, WarehouseAccess.Scope scope) {
         List<ValidatedLine> lines = new ArrayList<>();
         Map<InventoryBalanceId, BigDecimal> requestedByStock = new HashMap<>();
+        // Every cart acquires the SKU locks in database order before the first balance read.
+        Map<UUID, Product> products = productRepository.lockForPosting(ecosystemId,
+                        items.stream().map(CartItemDto::productId).distinct().toList()).stream()
+                .collect(Collectors.toMap(Product::getId, Function.identity()));
         for (CartItemDto item : items) {
-            Product product = productRepository
-                    .findByIdAndEcosystem_Id(item.productId(), ecosystemId)
-                    .orElseThrow(() -> new ResourceNotFoundException("Product not found: " + item.productId()));
+            Product product = products.get(item.productId());
+            if (product == null) throw new ResourceNotFoundException("Product not found: " + item.productId());
             if (!product.getSku().equals(item.sku())) {
                 throw new BusinessRuleException("SKU mismatch for product " + item.productId(), "CART_PRICE_CHANGED");
             }

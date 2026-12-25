@@ -60,6 +60,7 @@
   "stock.warehouses.addFirst": "Add first location",
   "stock.warehouses.createFirst": "Create location",
   "stock.warehouses.firstReady": "First location ready",
+  "stock.warehouses.noAssignment": "No assigned location",
   "stock.warehouses.workingLocation": "Working location",
   "stock.warehouses.loadFailed": "Could not load locations.",
   "stock.movements.locationUnavailable": "This location is no longer available. Choose an available location.",

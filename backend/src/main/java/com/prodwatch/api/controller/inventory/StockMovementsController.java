@@ -11,6 +11,7 @@ import com.prodwatch.api.entity.AppRole;
 import com.prodwatch.api.entity.StockMovementType;
 import com.prodwatch.api.security.CurrentUser;
 import com.prodwatch.api.security.RoleChecker;
+import com.prodwatch.api.service.PostingOperations;
 import com.prodwatch.api.service.StockMovementService;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -24,6 +25,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -35,9 +37,11 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "stock-movements")
 public class StockMovementsController {
 
+    private final PostingOperations posting;
     private final StockMovementService stockMovementService;
 
-    public StockMovementsController(StockMovementService stockMovementService) {
+    public StockMovementsController(StockMovementService stockMovementService, PostingOperations posting) {
+        this.posting = posting;
         this.stockMovementService = stockMovementService;
     }
 
@@ -63,9 +67,11 @@ public class StockMovementsController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public StockMovementResponse create(
-            @Valid @RequestBody StockMovementCreate body, @AuthenticationPrincipal CurrentUser user) {
+            @Valid @RequestBody StockMovementCreate body,
+            @RequestHeader(value = "Idempotency-Key", required = false) UUID key,
+            @AuthenticationPrincipal CurrentUser user) {
         RoleChecker.requireRole(
                 user, AppRole.admin, AppRole.warehouse_manager, AppRole.warehouse_worker);
-        return stockMovementService.create(body, user);
+        return posting.movement(key, body, user);
     }
 }

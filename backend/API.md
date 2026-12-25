@@ -469,6 +469,10 @@ Send `qty` as a positive JSON number below 10,000,000,000, in the SKU's base uni
 
 ---
 
+### Retrying stock movements and checkout
+
+`POST /api/v1/stock-movements` and `POST /api/v1/transactions` accept an optional UUID in the `Idempotency-Key` header. Generate one key per intended posting. If the acknowledgement is lost, retry with the same key, authenticated operator and request body. The workspace retains the original successful 201 response. A different payload, operation or actor using the same key receives 409 `OPERATION_KEY_CONFLICT`. Revoked warehouse access prevents retrieval. Failed postings leave no saved result or partial stock changes. Omitting the header preserves the existing single-request contract.
+
 ### POST `/api/v1/stock-movements`
 
 **Roles:** admin, warehouse_manager, warehouse_worker.

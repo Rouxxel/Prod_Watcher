@@ -11,6 +11,7 @@ import com.prodwatch.api.entity.AppRole;
 import com.prodwatch.api.entity.TransactionStatus;
 import com.prodwatch.api.security.CurrentUser;
 import com.prodwatch.api.security.RoleChecker;
+import com.prodwatch.api.service.PostingOperations;
 import com.prodwatch.api.service.TransactionService;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -24,6 +25,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -35,9 +37,11 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "transactions")
 public class TransactionsController {
 
+    private final PostingOperations posting;
     private final TransactionService transactionService;
 
-    public TransactionsController(TransactionService transactionService) {
+    public TransactionsController(TransactionService transactionService, PostingOperations posting) {
+        this.posting = posting;
         this.transactionService = transactionService;
     }
 
@@ -64,9 +68,11 @@ public class TransactionsController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public TransactionResponse checkout(
-            @Valid @RequestBody TransactionCreate body, @AuthenticationPrincipal CurrentUser user) {
+            @Valid @RequestBody TransactionCreate body,
+            @RequestHeader(value = "Idempotency-Key", required = false) UUID key,
+            @AuthenticationPrincipal CurrentUser user) {
         RoleChecker.requireRole(user, AppRole.admin, AppRole.cashier);
-        return transactionService.checkout(body, user);
+        return posting.checkout(key, body, user);
     }
 
     @RateLimit("transactions_endpoint")

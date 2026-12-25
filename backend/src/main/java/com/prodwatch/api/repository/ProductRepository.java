@@ -21,6 +21,10 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Product> findForUpdateByIdAndEcosystem_Id(UUID id, UUID ecosystemId);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Product p where p.ecosystem.id = :tenant and p.id in :ids order by p.id")
+    List<Product> lockForPosting(UUID tenant, java.util.Collection<UUID> ids);
+
     Optional<Product> findByEcosystem_IdAndSku(UUID ecosystemId, String sku);
 
     @Query("""

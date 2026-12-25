@@ -27,13 +27,6 @@ import {
 } from "@/hooks/queries";
 import { useBusinessMode } from "@/hooks/use-business-mode";
 import { useCurrentUser } from "@/hooks/use-current-user";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { addCurrencyTotal, formatCurrencyTotals } from "@/lib/currency-totals";
 import { toast } from "sonner";
 import type { Warehouse, WarehouseInput } from "@/types";
@@ -59,7 +52,7 @@ function WarehousesPage() {
   const minorUnits = new Map(currencies?.map(({ code, minorUnits }) => [code, minorUnits]));
   const { user } = useCurrentUser();
   const readOnly = user?.role !== "admin" && user?.role !== "warehouse_manager";
-  const { warehouses, current, remember } = useWorkingLocation();
+  const { warehouses, remember } = useWorkingLocation();
   const products = useProducts();
   const createMut = useCreateWarehouse();
   const updateMut = useUpdateWarehouse();
@@ -157,27 +150,6 @@ function WarehousesPage() {
             </div>
           </CardContent>
         </Card>
-      )}
-      {warehouses.data && warehouses.data.length > 0 && (
-        <div className="mb-4 flex flex-wrap items-center gap-3">
-          <span className="text-sm font-medium">{t("stock.warehouses.workingLocation")}</span>
-          {warehouses.data.length === 1 ? (
-            <span className="text-sm">{current?.name}</span>
-          ) : (
-            <Select value={current?.id ?? ""} onValueChange={remember}>
-              <SelectTrigger aria-label={t("stock.warehouses.workingLocation")} className="w-56">
-                <SelectValue placeholder={t("stock.movements.warehousePlaceholder")} />
-              </SelectTrigger>
-              <SelectContent>
-                {warehouses.data.map(({ id, name }) => (
-                  <SelectItem key={id} value={id}>
-                    {name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-        </div>
       )}
       {warehouses.isLoading || products.isLoading ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

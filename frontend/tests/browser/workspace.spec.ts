@@ -248,6 +248,33 @@ test("clears a revoked working location before posting and keeps the movement dr
   expect(movements).toMatchObject([{ qty: 5, toWarehouseId: warehouse.id }]);
 });
 
+test("retries an unacknowledged receipt with its original operation key after reload", async ({
+  page,
+}) => {
+  await mockWorkspace(page, "inventory");
+  const keys: string[] = [];
+  await page.route("**/api/v1/stock-movements", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    keys.push(route.request().headers()["idempotency-key"]);
+    if (keys.length === 1) return route.abort();
+    return route.fallback();
+  });
+  await page.goto("/stock-movements");
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    await page.getByRole("button", { name: "Registrar movimiento", exact: true }).first().click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Cantidad", { exact: true }).fill("5");
+    await dialog.getByLabel("Proveedor", { exact: true }).fill("Proveedor");
+    await dialog.getByRole("button", { name: "Registrar movimiento", exact: true }).click();
+    await expect.poll(() => keys.length).toBe(attempt);
+    if (attempt === 1) await page.reload();
+    else await expect(dialog).toBeHidden();
+  }
+  expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/);
+  expect(keys[1]).toBe(keys[0]);
+  expect(keys[2]).not.toBe(keys[0]);
+});
+
 test("receives inventory, switches a populated cart, and completes a sale in Spanish", async ({
   page,
 }) => {
@@ -283,7 +310,11 @@ test("receives inventory, switches a populated cart, and completes a sale in Spa
     await expect(page.getByText(amount(locale), { exact: true })).toBeVisible();
   }
   await page.getByRole("link", { name: "Continuar al cobro" }).click();
+  const checkout = page.waitForRequest(
+    (r) => r.method() === "POST" && r.url().endsWith("/transactions"),
+  );
   await page.getByRole("button", { name: "Cobrar", exact: true }).click();
+  expect((await checkout).headers()["idempotency-key"]).toMatch(/^[0-9a-f-]{36}$/);
   const receipt = page.getByRole("dialog", { name: "Recibo" });
   await expect(receipt).toContainText("Café");
   await expect(receipt).toContainText(amount("es-VE"));
@@ -865,4 +896,59 @@ test("employees without assignments see administrator guidance in both languages
     page.getByText("Ask your administrator to assign a warehouse in Users & Roles."),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Add first location" })).toHaveCount(0);
+});
+
+for (const language of ["en", "es"] as const) {
+  test(`worker switches active location and loses revoked actions after refresh in ${language}`, async ({
+    page,
+  }) => {
+    const annex = { ...warehouse, id: "warehouse-2", name: "Anexo" };
+    const { locations } = await mockWorkspace(page, "inventory", "warehouse_worker", [
+      warehouse,
+      annex,
+    ]);
+    await page.goto("/stock-movements");
+    if (language === "en")
+      await page.getByRole("combobox", { name: "Idioma", exact: true }).selectOption("en");
+    const label = language === "en" ? "Working location" : "Sede de trabajo";
+    const record = language === "en" ? "Record movement" : "Registrar movimiento";
+    const chooser = page.getByRole("banner").getByRole("combobox", { name: label });
+    await chooser.click();
+    await page.getByRole("option", { name: annex.name }).click();
+    await page.getByRole("button", { name: record, exact: true }).first().click();
+    await expect(
+      page.getByRole("dialog").getByRole("combobox", {
+        name: language === "en" ? "To warehouse" : "Almacén de destino",
+      }),
+    ).toHaveText(annex.name);
+    await page.keyboard.press("Escape");
+    locations.pop();
+    await page.reload();
+    await expect(page.getByRole("banner")).toContainText(warehouse.name);
+    expect(
+      await page.evaluate(() => localStorage.getItem("prodwatch:working-location::user-1")),
+    ).toBeNull();
+    locations.pop();
+    await page.reload();
+    await expect(page.getByRole("banner")).toContainText(
+      language === "en" ? "No assigned location" : "Sin sede asignada",
+    );
+    await expect(page.getByRole("button", { name: record, exact: true }).first()).toBeDisabled();
+  });
+}
+
+test("owner retains shared catalog and consolidated dashboard when switching sites", async ({
+  page,
+}) => {
+  const annex = { ...warehouse, id: "warehouse-2", name: "Anexo" };
+  const { product } = await mockWorkspace(page, "inventory", "admin", [warehouse, annex]);
+  product.stockByWarehouse = { [warehouse.id]: 4, [annex.id]: 6 };
+  await page.goto("/");
+  await page.getByRole("combobox", { name: "Idioma", exact: true }).selectOption("en");
+  await page.getByRole("banner").getByRole("combobox", { name: "Working location" }).click();
+  await page.getByRole("option", { name: annex.name }).click();
+  await expect(page.getByText("$100.00", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Products", exact: true }).click();
+  await expect(page.getByRole("row").filter({ hasText: product.sku })).toHaveCount(1);
+  await expect(page.getByRole("banner")).toContainText(annex.name);
 });
