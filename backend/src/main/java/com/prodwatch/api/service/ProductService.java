@@ -2,19 +2,25 @@ package com.prodwatch.api.service;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 import com.prodwatch.api.dto.settings.CurrencyUnit;
 
+import com.prodwatch.api.dto.product.ProductBarcodeResponse;
 import com.prodwatch.api.dto.product.ProductCreate;
 import com.prodwatch.api.dto.product.ProductMeta;
 import com.prodwatch.api.dto.product.ProductResponse;
 import com.prodwatch.api.dto.product.ProductUpdate;
+import com.prodwatch.api.dto.product.ProductUnits;
 import com.prodwatch.api.cache.RedisCacheKeys;
 import com.prodwatch.api.cache.RedisCacheService;
 import com.prodwatch.api.cache.RedisCacheTtls;
 import com.prodwatch.api.entity.Product;
+import com.prodwatch.api.entity.ProductBarcode.Kind;
+import com.prodwatch.api.entity.ProductUnit;
 import com.prodwatch.api.entity.Warehouse;
 import com.prodwatch.api.error.BusinessRuleException;
 import com.prodwatch.api.error.ResourceNotFoundException;
@@ -23,11 +29,19 @@ import com.prodwatch.api.repository.WarehouseRepository;
 import com.prodwatch.api.security.CurrentUser;
 import com.prodwatch.api.security.TenantContext;
 
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 public class ProductService {
+
+    private static final BigDecimal CASE_LIMIT = BigDecimal.TEN.pow(9);
+    private static final Pattern BARCODE = Pattern.compile("[!-~]{1,128}");
+    private static final String BARCODE_UNIQUE_CONSTRAINT = "product_barcodes_tenant_code_unique";
 
     private final ProductRepository productRepository;
     private final WarehouseRepository warehouseRepository;
@@ -54,6 +68,7 @@ public class ProductService {
         this.settingsService = settingsService;
     }
 
+    @Transactional(readOnly = true)
     public List<ProductResponse> list(
             String category, String search, Boolean lowStock, UUID stockWarehouseId, CurrentUser user) {
         UUID ecosystemId = TenantContext.requireEcosystemId(user);
@@ -73,11 +88,13 @@ public class ProductService {
         return products.stream().map(product -> toResponse(product, stockWarehouseId, ecosystemId)).toList();
     }
 
+    @Transactional(readOnly = true)
     public ProductResponse get(UUID id, CurrentUser user) {
         UUID ecosystemId = TenantContext.requireEcosystemId(user);
         String cacheKey = RedisCacheKeys.productMeta(ecosystemId, id);
         ProductMeta meta = cacheService
                 .cacheGet(cacheKey, ProductMeta.class)
+                .filter(cached -> cached.units() != null)
                 .orElseGet(() -> {
                     Product product = load(id, user);
                     ProductMeta loaded = toMeta(product);
@@ -85,6 +102,23 @@ public class ProductService {
                     return loaded;
                 });
         return toResponse(meta, null, ecosystemId);
+    }
+
+    @Transactional(readOnly = true)
+    public ProductBarcodeResponse getByBarcode(String barcode, CurrentUser user) {
+        UUID ecosystemId = TenantContext.requireEcosystemId(user);
+        if (barcode == null) {
+            throw new BusinessRuleException("A barcode is required");
+        }
+        validateBarcode(barcode);
+        Product product = productRepository.findByBarcode(ecosystemId, barcode)
+                .orElseThrow(() -> new ResourceNotFoundException("Barcode not found"));
+        Kind kind = barcode.equals(product.getBarcode(Kind.BASE)) ? Kind.BASE : Kind.CASE;
+        BigDecimal baseUnitsPerScan = kind == Kind.BASE ? BigDecimal.ONE : product.getUnitsPerCase();
+        if (baseUnitsPerScan == null) {
+            throw new BusinessRuleException("Case barcode requires a case conversion");
+        }
+        return new ProductBarcodeResponse(toResponse(product, null, ecosystemId), kind, baseUnitsPerScan);
     }
 
     @Transactional
@@ -109,7 +143,10 @@ public class ProductService {
                 dto.lowStockThreshold(),
                 dto.images().toArray(String[]::new));
         product.setPriceCurrency(currency);
-        product = productRepository.save(product);
+        if (dto.units() != null) {
+            applyUnits(product, dto.units());
+        }
+        product = save(product);
 
         auditService.log(user.getUserId(), "PRODUCT_CREATED", "product", product.getId(), product.getSku());
         return toResponse(product, null, ecosystemId);
@@ -155,7 +192,13 @@ public class ProductService {
             product.setImages(dto.images().toArray(String[]::new));
         }
 
-        product = productRepository.save(product);
+        if (dto.units() != null) {
+            if (dto.units().baseUnit() != product.getBaseUnit()) {
+                throw new BusinessRuleException("A product's base unit is fixed after creation");
+            }
+            applyUnits(product, dto.units());
+        }
+        product = save(product);
         auditService.log(user.getUserId(), "PRODUCT_UPDATED", "product", id, product.getSku());
         evictProductMeta(ecosystemId, id);
         return toResponse(product, null, ecosystemId);
@@ -177,6 +220,47 @@ public class ProductService {
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found"));
     }
 
+    private void applyUnits(Product product, ProductUnits units) {
+        Integer precision = units.quantityPrecision();
+        if (units.baseUnit() == null || precision == null || precision < 0 || precision > 3
+                || (units.baseUnit() == ProductUnit.PIECE && precision != 0)) {
+            throw new BusinessRuleException("Quantity precision must be 0 for pieces and between 0 and 3 for measured units");
+        }
+        BigDecimal unitsPerCase = units.unitsPerCase();
+        if (unitsPerCase != null && (unitsPerCase.signum() <= 0 || unitsPerCase.compareTo(CASE_LIMIT) >= 0
+                || unitsPerCase.stripTrailingZeros().scale() > precision)) {
+            throw new BusinessRuleException("Case conversion must be positive, below 1000000000 and within quantity precision");
+        }
+        if (units.caseBarcode() != null && unitsPerCase == null) {
+            throw new BusinessRuleException("Case barcode requires a case conversion");
+        }
+        validateBarcode(units.baseBarcode());
+        validateBarcode(units.caseBarcode());
+        if (units.baseBarcode() != null && units.baseBarcode().equals(units.caseBarcode())) {
+            throw new BusinessRuleException("Base and case barcodes must differ", "BARCODE_ALREADY_EXISTS");
+        }
+        product.setUnits(units.baseUnit(), precision, unitsPerCase, units.baseBarcode(), units.caseBarcode());
+    }
+
+    private void validateBarcode(String barcode) {
+        if (barcode != null && !BARCODE.matcher(barcode).matches()) {
+            throw new BusinessRuleException("Barcode must contain 1 to 128 printable ASCII characters without spaces");
+        }
+    }
+
+    private Product save(Product product) {
+        try {
+            return productRepository.saveAndFlush(product);
+        } catch (DataIntegrityViolationException ex) {
+            if (ex.getCause() instanceof ConstraintViolationException violation
+                    && violation.getConstraintName() != null
+                    && violation.getConstraintName().toLowerCase(Locale.ROOT).contains(BARCODE_UNIQUE_CONSTRAINT)) {
+                throw new BusinessRuleException("Barcode already exists in this workspace", "BARCODE_ALREADY_EXISTS");
+            }
+            throw ex;
+        }
+    }
+
     private void validatePrice(BigDecimal price, String currency) {
         int digits = CurrencyUnit.find(currency).minorUnits();
         if (price.stripTrailingZeros().scale() > digits || price.compareTo(BigDecimal.TEN.pow(10)) >= 0) {
@@ -185,7 +269,12 @@ public class ProductService {
     }
 
     private void evictProductMeta(UUID ecosystemId, UUID productId) {
-        cacheService.cacheDelete(RedisCacheKeys.productMeta(ecosystemId, productId));
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                cacheService.cacheDelete(RedisCacheKeys.productMeta(ecosystemId, productId));
+            }
+        });
     }
 
     private ProductMeta toMeta(Product product) {
@@ -198,7 +287,9 @@ public class ProductService {
                 product.getPriceCurrency(),
                 product.getDefaultWarehouse().getId(),
                 product.getLowStockThreshold(),
-                List.of(product.getImages()));
+                List.of(product.getImages()),
+                new ProductUnits(product.getBaseUnit(), product.getQuantityPrecision(), product.getUnitsPerCase(),
+                        product.getBarcode(Kind.BASE), product.getBarcode(Kind.CASE)));
     }
 
     private ProductResponse toResponse(Product product, UUID stockWarehouseId, UUID ecosystemId) {
@@ -219,6 +310,7 @@ public class ProductService {
                 stock,
                 meta.defaultWarehouseId(),
                 meta.lowStockThreshold(),
-                meta.images());
+                meta.images(),
+                meta.units());
     }
 }

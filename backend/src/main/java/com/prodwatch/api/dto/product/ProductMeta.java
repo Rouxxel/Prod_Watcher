@@ -14,4 +14,5 @@ public record ProductMeta(
         String priceCurrency,
         UUID defaultWarehouseId,
         int lowStockThreshold,
-        List<String> images) {}
+        List<String> images,
+        ProductUnits units) {}

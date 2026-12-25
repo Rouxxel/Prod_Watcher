@@ -54,7 +54,32 @@ CREATE TABLE IF NOT EXISTS products (
     ecosystem_id          UUID           NOT NULL DEFAULT '33333333-3333-4333-8333-333333333301' REFERENCES ecosystems (id),
     created_at            TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at            TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT products_ecosystem_sku_unique UNIQUE (ecosystem_id, sku)
+    base_unit             VARCHAR(5) NOT NULL DEFAULT 'PIECE',
+    quantity_precision    INT NOT NULL DEFAULT 0,
+    units_per_case        DECFLOAT(40),
+    CONSTRAINT products_ecosystem_sku_unique UNIQUE (ecosystem_id, sku),
+    CONSTRAINT products_ecosystem_id_unique UNIQUE (ecosystem_id, id),
+    CONSTRAINT products_unit_precision_check CHECK (
+        base_unit IN ('PIECE', 'KG', 'L')
+        AND quantity_precision BETWEEN 0 AND 3
+        AND (base_unit <> 'PIECE' OR quantity_precision = 0)
+    ),
+    CONSTRAINT products_units_per_case_check CHECK (
+        units_per_case IS NULL OR (
+            units_per_case > 0 AND units_per_case < 1000000000
+            AND units_per_case = TRUNC(units_per_case, quantity_precision)
+        )
+    )
+);
+
+CREATE TABLE IF NOT EXISTS product_barcodes (
+    ecosystem_id UUID NOT NULL,
+    product_id UUID NOT NULL,
+    kind VARCHAR(4) NOT NULL CHECK (kind IN ('BASE', 'CASE')),
+    barcode VARCHAR(128) NOT NULL CHECK (REGEXP_LIKE(barcode, '^[!-~]+$')),
+    PRIMARY KEY (product_id, kind),
+    CONSTRAINT product_barcodes_tenant_code_unique UNIQUE (ecosystem_id, barcode),
+    FOREIGN KEY (ecosystem_id, product_id) REFERENCES products (ecosystem_id, id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS stock_movements (
