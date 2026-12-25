@@ -19,6 +19,7 @@ import com.prodwatch.api.repository.ProductRepository;
 import com.prodwatch.api.repository.StockMovementRepository;
 import com.prodwatch.api.repository.WarehouseRepository;
 import com.prodwatch.api.security.CurrentUser;
+import com.prodwatch.api.security.RoleChecker;
 import com.prodwatch.api.security.TenantContext;
 
 import org.springframework.stereotype.Service;
@@ -27,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class WarehouseService {
 
+    private final WarehouseAccess access;
     private final WarehouseRepository warehouseRepository;
     private final ProductRepository productRepository;
     private final StockMovementRepository stockMovementRepository;
@@ -37,6 +39,7 @@ public class WarehouseService {
     private final RedisCacheTtls cacheTtls;
 
     public WarehouseService(
+            WarehouseAccess access,
             WarehouseRepository warehouseRepository,
             ProductRepository productRepository,
             StockMovementRepository stockMovementRepository,
@@ -45,6 +48,7 @@ public class WarehouseService {
             EcosystemRepository ecosystemRepository,
             RedisCacheService cacheService,
             RedisCacheTtls cacheTtls) {
+        this.access = access;
         this.warehouseRepository = warehouseRepository;
         this.productRepository = productRepository;
         this.stockMovementRepository = stockMovementRepository;
@@ -57,6 +61,8 @@ public class WarehouseService {
 
     public List<WarehouseResponse> list(CurrentUser user) {
         UUID ecosystemId = TenantContext.requireEcosystemId(user);
+        WarehouseAccess.Scope scope = access.forUser(user);
+        if (!scope.workspaceWide()) return listForEcosystem(ecosystemId).stream().filter(w -> scope.allows(w.id())).toList();
         String cacheKey = RedisCacheKeys.warehousesList(ecosystemId);
         return cacheService
                 .cacheGetList(cacheKey, WarehouseResponse.class)
@@ -68,7 +74,8 @@ public class WarehouseService {
     }
 
     public List<WarehouseResponse> listFresh(CurrentUser user) {
-        return listForEcosystem(TenantContext.requireEcosystemId(user));
+        var scope = access.forUser(user);
+        return listForEcosystem(TenantContext.requireEcosystemId(user)).stream().filter(w -> scope.allows(w.id())).toList();
     }
 
     private List<WarehouseResponse> listForEcosystem(UUID ecosystemId) {
@@ -79,6 +86,7 @@ public class WarehouseService {
 
     public WarehouseResponse get(UUID id, CurrentUser user) {
         UUID ecosystemId = TenantContext.requireEcosystemId(user);
+        access.forUser(user).require(id);
         String cacheKey = RedisCacheKeys.warehouse(ecosystemId, id);
         return cacheService
                 .cacheGet(cacheKey, WarehouseResponse.class)
@@ -91,11 +99,13 @@ public class WarehouseService {
 
     @Transactional
     public WarehouseResponse create(WarehouseCreate dto, CurrentUser user) {
+        RoleChecker.requireAdmin(user);
         return create(dto, lockEcosystem(user), user);
     }
 
     @Transactional
     public WarehouseResponse initializeFirst(WarehouseCreate dto, CurrentUser user) {
+        RoleChecker.requireAdmin(user);
         Ecosystem ecosystem = lockEcosystem(user);
         return warehouseRepository.findFirstByEcosystem_IdOrderByCreatedAtAscIdAsc(ecosystem.getId())
                 .map(this::toResponse)
@@ -110,7 +120,7 @@ public class WarehouseService {
 
     private WarehouseResponse create(WarehouseCreate dto, Ecosystem ecosystem, CurrentUser user) {
         Warehouse warehouse = warehouseRepository.save(Warehouse.create(dto.name(), dto.location(), ecosystem));
-        auditService.log(user.getUserId(), "WAREHOUSE_CREATED", "warehouse", warehouse.getId(), warehouse.getName());
+        auditService.logAt(user.getUserId(), "WAREHOUSE_CREATED", "warehouse", warehouse.getId(), warehouse.getName(), warehouse.getId());
         evictWarehouseCaches(ecosystem.getId(), warehouse.getId());
         return toResponse(warehouse);
     }
@@ -126,7 +136,7 @@ public class WarehouseService {
             warehouse.setLocation(dto.location());
         }
         warehouse = warehouseRepository.save(warehouse);
-        auditService.log(user.getUserId(), "WAREHOUSE_UPDATED", "warehouse", id, warehouse.getName());
+        auditService.logAt(user.getUserId(), "WAREHOUSE_UPDATED", "warehouse", id, warehouse.getName(), warehouse.getId());
         evictWarehouseCaches(ecosystemId, id);
         return toResponse(warehouse);
     }
@@ -146,7 +156,7 @@ public class WarehouseService {
             throw new BusinessRuleException("Cannot delete warehouse with remaining stock");
         }
         warehouseRepository.delete(warehouse);
-        auditService.log(user.getUserId(), "WAREHOUSE_DELETED", "warehouse", id, warehouse.getName());
+        auditService.logAt(user.getUserId(), "WAREHOUSE_DELETED", "warehouse", id, warehouse.getName(), warehouse.getId());
         evictWarehouseCaches(ecosystemId, id);
     }
 
@@ -157,6 +167,7 @@ public class WarehouseService {
 
     private Warehouse load(UUID id, CurrentUser user) {
         UUID ecosystemId = TenantContext.requireEcosystemId(user);
+        access.forUser(user).require(id);
         return warehouseRepository
                 .findByIdAndEcosystem_Id(id, ecosystemId)
                 .orElseThrow(() -> new ResourceNotFoundException("Warehouse not found"));

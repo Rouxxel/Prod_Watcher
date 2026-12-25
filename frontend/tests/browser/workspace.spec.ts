@@ -851,3 +851,18 @@ for (const lang of ["en", "es"] as const) {
     await expect(modal.getByRole("checkbox", { name: south.name })).toBeChecked();
   });
 }
+
+test("employees without assignments see administrator guidance in both languages", async ({
+  page,
+}) => {
+  await mockWorkspace(page, "inventory", "warehouse_manager", []);
+  await page.goto("/warehouses");
+  await expect(
+    page.getByText("Pide a tu administrador que te asigne un almacén en Usuarios y roles."),
+  ).toBeVisible();
+  await page.getByRole("combobox", { name: "Idioma", exact: true }).selectOption("en");
+  await expect(
+    page.getByText("Ask your administrator to assign a warehouse in Users & Roles."),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add first location" })).toHaveCount(0);
+});

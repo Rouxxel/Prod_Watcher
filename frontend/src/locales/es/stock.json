@@ -67,6 +67,7 @@
   "stock.warehouses.singleMode": "El modo de una sola sede está activo",
   "stock.warehouses.singleHint": "Activa el modo de varias sedes en Configuración para mostrar las opciones de almacén en el espacio de trabajo.",
   "stock.warehouses.none": "No hay almacenes",
+  "stock.warehouses.unassigned": "Pide a tu administrador que te asigne un almacén en Usuarios y roles.",
   "stock.warehouses.start": "Agrega tu primera sede para empezar a llevar el inventario.",
   "stock.skus": "SKU",
   "stock.units": "Unidades",

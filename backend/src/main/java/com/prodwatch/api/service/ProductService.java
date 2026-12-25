@@ -2,6 +2,7 @@ package com.prodwatch.api.service;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
@@ -44,28 +45,28 @@ public class ProductService {
     private static final Pattern BARCODE = Pattern.compile("[!-~]{1,128}");
     private static final String BARCODE_UNIQUE_CONSTRAINT = "product_barcodes_tenant_code_unique";
 
+    private final WarehouseAccess access;
     private final ProductRepository productRepository;
     private final StockMovementRepository stockMovementRepository;
     private final WarehouseRepository warehouseRepository;
-    private final InventoryBalanceService inventoryBalanceService;
     private final AuditService auditService;
     private final RedisCacheService cacheService;
     private final RedisCacheTtls cacheTtls;
     private final SettingsService settingsService;
 
     public ProductService(
+            WarehouseAccess access,
             ProductRepository productRepository,
             StockMovementRepository stockMovementRepository,
             WarehouseRepository warehouseRepository,
-            InventoryBalanceService inventoryBalanceService,
             AuditService auditService,
             RedisCacheService cacheService,
             RedisCacheTtls cacheTtls,
             SettingsService settingsService) {
+        this.access = access;
         this.productRepository = productRepository;
         this.stockMovementRepository = stockMovementRepository;
         this.warehouseRepository = warehouseRepository;
-        this.inventoryBalanceService = inventoryBalanceService;
         this.auditService = auditService;
         this.cacheService = cacheService;
         this.cacheTtls = cacheTtls;
@@ -76,6 +77,8 @@ public class ProductService {
     public List<ProductResponse> list(
             String category, String search, Boolean lowStock, UUID stockWarehouseId, CurrentUser user) {
         UUID ecosystemId = TenantContext.requireEcosystemId(user);
+        var scope = access.forUser(user);
+        if (stockWarehouseId != null) scope.require(stockWarehouseId);
         List<Product> products;
         if (category != null && !category.isBlank() && search != null && !search.isBlank()) {
             products = productRepository.findByEcosystem_IdAndCategoryIgnoreCaseAndNameContainingIgnoreCase(
@@ -84,12 +87,14 @@ public class ProductService {
             products = productRepository.findByEcosystem_IdAndCategoryIgnoreCase(ecosystemId, category);
         } else if (search != null && !search.isBlank()) {
             products = productRepository.findByEcosystem_IdAndNameContainingIgnoreCase(ecosystemId, search);
-        } else if (Boolean.TRUE.equals(lowStock)) {
-            products = inventoryBalanceService.getLowStockProducts(ecosystemId);
         } else {
             products = productRepository.findAllByEcosystem_Id(ecosystemId);
         }
-        return products.stream().map(product -> toResponse(product, stockWarehouseId, ecosystemId)).toList();
+        var balances = access.balances(user, null);
+        return products.stream().map(product -> toResponse(toMeta(product), stockWarehouseId, scope,
+                        balances.getOrDefault(product.getId(), Map.of())))
+                .filter(p -> !Boolean.TRUE.equals(lowStock) || ((scope.workspaceWide() || !scope.sites().isEmpty())
+                        && p.stock().compareTo(BigDecimal.valueOf(p.lowStockThreshold())) <= 0)).toList();
     }
 
     @Transactional(readOnly = true)
@@ -105,12 +110,14 @@ public class ProductService {
                     cacheService.cacheSet(cacheKey, loaded, cacheTtls.productMeta());
                     return loaded;
                 });
-        return toResponse(meta, null, ecosystemId);
+        return toResponse(meta, null, access.forUser(user), access.balances(user, id).getOrDefault(id, Map.of()));
     }
 
     @Transactional(readOnly = true)
     public ProductBarcodeResponse getByBarcode(String barcode, UUID stockWarehouseId, CurrentUser user) {
         UUID ecosystemId = TenantContext.requireEcosystemId(user);
+        var scope = access.forUser(user);
+        if (stockWarehouseId != null) scope.require(stockWarehouseId);
         if (barcode == null) {
             throw new BusinessRuleException("A barcode is required");
         }
@@ -122,12 +129,14 @@ public class ProductService {
         if (baseUnitsPerScan == null) {
             throw new BusinessRuleException("Case barcode requires a case conversion");
         }
-        return new ProductBarcodeResponse(toResponse(product, stockWarehouseId, ecosystemId), kind, baseUnitsPerScan);
+        return new ProductBarcodeResponse(toResponse(toMeta(product), stockWarehouseId, scope,
+                access.balances(user, product.getId()).getOrDefault(product.getId(), Map.of())), kind, baseUnitsPerScan);
     }
 
     @Transactional
     public ProductResponse create(ProductCreate dto, CurrentUser user) {
         UUID ecosystemId = TenantContext.requireEcosystemId(user);
+        access.forUser(user).require(dto.warehouseId());
         if (productRepository.existsByEcosystem_IdAndSku(ecosystemId, dto.sku())) {
             throw new BusinessRuleException("SKU already exists");
         }
@@ -152,8 +161,9 @@ public class ProductService {
         }
         product = save(product);
 
-        auditService.log(user.getUserId(), "PRODUCT_CREATED", "product", product.getId(), product.getSku());
-        return toResponse(product, null, ecosystemId);
+        auditService.logAt(user.getUserId(), "PRODUCT_CREATED", "product", product.getId(), product.getSku(), product.getDefaultWarehouse().getId());
+        return toResponse(toMeta(product), null, access.forUser(user),
+                access.balances(user, product.getId()).getOrDefault(product.getId(), Map.of()));
     }
 
     @Transactional
@@ -162,6 +172,9 @@ public class ProductService {
         Product product = productRepository.findForUpdateByIdAndEcosystem_Id(id, ecosystemId)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found"));
 
+        var scope = access.forUser(user);
+        scope.require(product.getDefaultWarehouse().getId());
+        if (dto.warehouseId() != null) scope.require(dto.warehouseId());
         if (dto.sku() != null && !dto.sku().equals(product.getSku())) {
             if (productRepository.existsByEcosystem_IdAndSku(ecosystemId, dto.sku())) {
                 throw new BusinessRuleException("SKU already exists");
@@ -203,17 +216,19 @@ public class ProductService {
             applyUnits(product, dto.units());
         }
         product = save(product);
-        auditService.log(user.getUserId(), "PRODUCT_UPDATED", "product", id, product.getSku());
+        auditService.logAt(user.getUserId(), "PRODUCT_UPDATED", "product", id, product.getSku(), product.getDefaultWarehouse().getId());
         evictProductMeta(ecosystemId, id);
-        return toResponse(product, null, ecosystemId);
+        return toResponse(toMeta(product), null, access.forUser(user),
+                access.balances(user, product.getId()).getOrDefault(product.getId(), Map.of()));
     }
 
     @Transactional
     public void delete(UUID id, CurrentUser user) {
         UUID ecosystemId = TenantContext.requireEcosystemId(user);
         Product product = load(id, user);
+        access.forUser(user).require(product.getDefaultWarehouse().getId());
         productRepository.delete(product);
-        auditService.log(user.getUserId(), "PRODUCT_DELETED", "product", id, product.getSku());
+        auditService.logAt(user.getUserId(), "PRODUCT_DELETED", "product", id, product.getSku(), product.getDefaultWarehouse().getId());
         evictProductMeta(ecosystemId, id);
     }
 
@@ -301,14 +316,12 @@ public class ProductService {
                         product.getBarcode(Kind.BASE), product.getBarcode(Kind.CASE)));
     }
 
-    private ProductResponse toResponse(Product product, UUID stockWarehouseId, UUID ecosystemId) {
-        return toResponse(toMeta(product), stockWarehouseId, ecosystemId);
-    }
-
-    private ProductResponse toResponse(ProductMeta meta, UUID stockWarehouseId, UUID ecosystemId) {
-        BigDecimal stock = stockWarehouseId != null
-                ? inventoryBalanceService.getStock(ecosystemId, meta.id(), stockWarehouseId)
-                : inventoryBalanceService.getStockAtDefaultWarehouse(ecosystemId, meta.id());
+    private ProductResponse toResponse(ProductMeta meta, UUID stockWarehouseId, WarehouseAccess.Scope scope,
+            Map<UUID, BigDecimal> balances) {
+        UUID defaultSite = scope.allows(meta.defaultWarehouseId()) ? meta.defaultWarehouseId() : null;
+        BigDecimal stock = stockWarehouseId != null ? balances.getOrDefault(stockWarehouseId, BigDecimal.ZERO)
+                : scope.workspaceWide() ? balances.getOrDefault(defaultSite, BigDecimal.ZERO)
+                : balances.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
         return new ProductResponse(
                 meta.id(),
                 meta.name(),
@@ -317,9 +330,10 @@ public class ProductService {
                 meta.price(),
                 meta.priceCurrency(),
                 stock,
-                meta.defaultWarehouseId(),
+                defaultSite,
                 meta.lowStockThreshold(),
                 meta.images(),
-                meta.units());
+                meta.units(),
+                balances);
     }
 }

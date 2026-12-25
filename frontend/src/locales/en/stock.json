@@ -67,6 +67,7 @@
   "stock.warehouses.singleMode": "Single-location mode is active",
   "stock.warehouses.singleHint": "Switch to multi-location in Settings to show warehouse choices throughout the workspace.",
   "stock.warehouses.none": "No warehouses",
+  "stock.warehouses.unassigned": "Ask your administrator to assign a warehouse in Users & Roles.",
   "stock.warehouses.start": "Add your first location to start tracking inventory.",
   "stock.skus": "SKUs",
   "stock.units": "Units",

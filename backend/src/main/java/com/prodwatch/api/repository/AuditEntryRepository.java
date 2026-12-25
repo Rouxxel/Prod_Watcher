@@ -23,19 +23,25 @@ public interface AuditEntryRepository extends JpaRepository<AuditEntry, UUID> {
 
     Optional<AuditEntry> findByIdAndEcosystem_Id(UUID id, UUID ecosystemId);
 
-    @Query("""
-            SELECT ae FROM AuditEntry ae
-            WHERE ae.ecosystem.id = :ecosystemId
-              AND (:entity IS NULL OR ae.entity = :entity)
-              AND (:userId IS NULL OR ae.user.id = :userId)
-              AND ae.createdAt >= COALESCE(:from, ae.createdAt)
-              AND ae.createdAt <= COALESCE(:to, ae.createdAt)
-            ORDER BY ae.createdAt DESC
-            """)
+    @Query(value = """
+            select ae.* from audit_entries ae where ae.ecosystem_id = :ecosystemId
+              and (cast(:entity as varchar) is null or ae.entity = :entity)
+              and (cast(:userId as uuid) is null or ae.user_id = :userId)
+              and ae.created_at >= coalesce(:from, ae.created_at)
+              and ae.created_at <= coalesce(:to, ae.created_at)
+              and (:wide or exists (
+                  select 1 from audit_warehouse_sites s left join warehouse_assignments a
+                    on a.ecosystem_id = s.ecosystem_id and a.warehouse_id = s.warehouse_id and a.user_id = :actor
+                  where s.ecosystem_id = ae.ecosystem_id and s.audit_id = ae.id group by s.audit_id
+                  having count(a.warehouse_id) = count(*)))
+              order by ae.created_at desc
+            """, nativeQuery = true)
     List<AuditEntry> findWithFilters(
             @Param("ecosystemId") UUID ecosystemId,
             @Param("entity") String entity,
             @Param("userId") UUID userId,
             @Param("from") Instant from,
-            @Param("to") Instant to);
+            @Param("to") Instant to,
+            @Param("actor") UUID actor,
+            @Param("wide") boolean workspaceWide);
 }

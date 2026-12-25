@@ -291,3 +291,10 @@ CREATE TABLE IF NOT EXISTS warehouse_assignments (
     FOREIGN KEY (ecosystem_id, warehouse_id) REFERENCES warehouses (ecosystem_id, id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS warehouse_assignments_site_idx ON warehouse_assignments (ecosystem_id, warehouse_id);
+
+CREATE TABLE IF NOT EXISTS audit_warehouse_sites (
+    ecosystem_id uuid NOT NULL REFERENCES ecosystems(id),
+    audit_id uuid NOT NULL REFERENCES audit_entries(id) ON DELETE CASCADE,
+    warehouse_id uuid NOT NULL,
+    PRIMARY KEY (audit_id,warehouse_id)
+);

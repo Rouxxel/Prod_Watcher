@@ -66,4 +66,4 @@ In **Stock movements → Physical counts** (**Movimientos de inventario → Cont
 
 Open **Users & Roles**, find the employee, and choose **Assigned locations** (**Usuarios y roles → Ubicaciones asignadas** in Spanish). Select one or more warehouses and save. Clear all checkboxes to remove the assignments. If another administrator edits the selection first, reload and review it before saving.
 
-Administrators manage the whole workspace. Existing employees and new hires start with an empty selection. This release saves assignments in preparation for warehouse access enforcement. Assign sites before enforcement goes live so staff can continue working at the intended locations.
+Administrators manage the whole workspace. Existing employees and new hires start with an empty selection. Employees can work only at their assigned locations. An employee with an empty selection can still look up shared products, but has no warehouse balances, receipts or stock operations. Assign at least one site for receiving or selling. A manager can edit their assigned locations. Only an administrator creates new locations.

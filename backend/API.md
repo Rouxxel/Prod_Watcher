@@ -345,7 +345,7 @@ Partial update — all fields optional in body (same fields as create). Omitting
 
 **Roles:** any authenticated user.
 
-Pass `fresh=true` to read current workspace locations directly from the database before posting a movement.
+Pass `fresh=true` to read the caller’s currently permitted locations directly from the database before posting a movement.
 
 **Response 200**
 
@@ -365,7 +365,7 @@ Pass `fresh=true` to read current workspace locations directly from the database
 
 ### POST `/api/v1/warehouses`
 
-**Roles:** admin, warehouse_manager.
+**Roles:** admin.
 
 **Body**
 
@@ -379,7 +379,7 @@ Pass `fresh=true` to read current workspace locations directly from the database
 
 ### POST `/api/v1/warehouses/first`
 
-**Roles:** admin, warehouse_manager.
+**Roles:** admin.
 
 Accepts the same body as warehouse creation. Returns **200** with the created `WarehouseResponse` when the workspace has no warehouses. When a warehouse already exists, returns the workspace's earliest warehouse. Concurrent setup requests for the same workspace return the same warehouse.
 
@@ -931,3 +931,9 @@ Each count includes its SKU, name, base unit and precision, warehouse, opening e
 An active workspace administrator can read `GET /api/v1/users/{id}/warehouse-assignments`. The response contains `workspaceWide` and `warehouseIds`. An administrator has workspace-wide access independently of assigned IDs. Employees begin with an empty list, including employees present before the migration.
 
 `PATCH /api/v1/users/{id}/warehouse-assignments` replaces an employee's entire selection. Supply the previously read `expectedWarehouseIds` and the desired `warehouseIds` as arrays of UUIDs. An empty selection clears all assignments. Repeating an already-applied selection succeeds. A stale selection returns 409 with `WAREHOUSE_ASSIGNMENTS_CHANGED`; reload before submitting again. Requests for employees or warehouses outside the workspace return 404. Administrators retain workspace-wide access and cannot be restricted through this endpoint.
+
+## Warehouse scope
+
+A workspace administrator can create locations and assign employees through Users & Roles. Each request uses the employee's current assigned locations. Newly provisioned and existing staff start with none. Employees can read shared SKU metadata. A product's `warehouseId` is null if its default is outside the caller's assignments. Query `/products?warehouseId=…` or the barcode endpoint with an assigned site for that location's exact stock. Product responses include `stockByWarehouse`, a map of recorded balances visible to the caller. Without a site parameter, `stock` sums assigned balances for employees; an administrator's unfiltered `stock` retains the product default-location balance.
+
+Requests for an unassigned warehouse or a site-bound record outside scope return 404. Counts and audit lists, their totals and direct lookups use the same scope. Opening-import previews report an unavailable location as unknown. Every imported site, sale line or transfer endpoint must be assigned to read the complete receipt or movement or to submit the operation. Legacy sales without identified sites and audit events without provable site attribution remain administrator-only. An administrator retains access to all workspace records. Raw Supabase product rows include a default-site identifier and are therefore visible to an authenticated client only when that site is permitted. Use the Spring product endpoints for the complete shared catalog.

@@ -78,7 +78,7 @@ export function ProductFormDialog({
           sku: initial.sku,
           category: initial.category,
           stock: initial.stock,
-          warehouseId: initial.warehouseId,
+          warehouseId: initial.warehouseId ?? "",
           lowStockThreshold: initial.lowStockThreshold,
           price: initial.price,
           images: [...initial.images],

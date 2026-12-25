@@ -15,30 +15,26 @@ import type {
   WarehouseInput,
 } from "@/types";
 
-export const useProducts = (warehouseId?: string) =>
-  useQuery({
-    queryKey: ["products", warehouseId ?? "all"],
-    queryFn: () => productsService.list(warehouseId),
-  });
-
-export function useWarehouses(fresh = false) {
+function useScopedQuery<T>(name: string, load: () => Promise<T>, variant?: string | boolean) {
   const { user } = useCurrentUser();
   return useQuery({
-    queryKey: ["warehouses", user?.id, user?.ecosystemId, fresh],
-    queryFn: () => warehousesService.list(fresh),
+    queryKey: [name, user?.id, user?.ecosystemId, user?.role, variant],
+    queryFn: load,
     enabled: Boolean(user),
   });
 }
 
-export const useMovements = () =>
-  useQuery({ queryKey: ["movements"], queryFn: () => movementsService.list() });
+export const useProducts = (warehouseId?: string) =>
+  useScopedQuery("products", () => productsService.list(warehouseId), warehouseId ?? "all");
 
-export const useAudit = () => useQuery({ queryKey: ["audit"], queryFn: () => auditService.list() });
+export const useWarehouses = (fresh = false) =>
+  useScopedQuery("warehouses", () => warehousesService.list(fresh), fresh);
 
+export const useMovements = () => useScopedQuery("movements", () => movementsService.list());
+export const useAudit = () => useScopedQuery("audit", () => auditService.list());
 export const useTransactions = () =>
-  useQuery({ queryKey: ["transactions"], queryFn: () => transactionsService.list() });
-
-export const useUsers = () => useQuery({ queryKey: ["users"], queryFn: () => usersService.list() });
+  useScopedQuery("transactions", () => transactionsService.list());
+export const useUsers = () => useScopedQuery("users", () => usersService.list());
 
 export const useCreateProduct = () => {
   const qc = useQueryClient();
