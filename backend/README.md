@@ -221,7 +221,10 @@ The Dockerfile runs `./gradlew clean bootJar` and starts `java -jar app.jar` on 
 1. Create a **Web Service** pointing at the `backend/` directory (or connect the repo and set root directory to `backend`).
 2. **Build command:** `./gradlew clean bootJar -x test`
 3. **Start command:** `java -jar build/libs/app.jar`
-4. Set environment variables (same as `.env.example`). For `DATABASE_URL`, use the **session pooler** on port 5432 with the host and username from the Supabase Connect dialog. For the default role the pooled username is `postgres.<project-ref>`. Render uses outbound IPv4. A direct connection using the default `postgres` username is an option if the Supabase project has the IPv4 add-on. Set the full JDBC URL with TLS and an encoded database password. The other connection reference variables in the template do not override it.
+4. Set the full JDBC connection in `DATABASE_URL` as shown in `.env.example`. Use TLS and percent-encode reserved characters in the password.
+   - **Session pooler:** Copy the host and user from Supabase **Connect → Session pooler**. The default pooled user is `postgres.<project-ref>` on port 5432. The other connection references in the template do not override `DATABASE_URL`.
+   - **Direct:** The default direct user is `postgres`. Render uses IPv4 egress, so the direct endpoint requires the Supabase IPv4 add-on. [Render connection guide](https://render.com/articles/how-to-connect-a-render-service-to-supabase-postgres) · [Supabase connection modes](https://supabase.com/docs/guides/database/connecting-to-postgres)
+   - **Connection budget:** With the current defaults, each running backend process can hold 10 Hikari connections. Include all replicas, old and new instances during deployment, and other database clients when comparing demand with the project's session pool and Postgres connection limits.
 5. Set `CORS_ALLOWED_ORIGINS` to your Vercel URL + local dev origins.
 6. **Production security hardening:**
    - Set `SPRING_PROFILES_ACTIVE=prod` to activate production profile
