@@ -1,5 +1,59 @@
-import type { StockMovement, StockMovementInput } from "@/types";
+import type { ProductUnits, StockMovement, StockMovementInput } from "@/types";
 import { apiGet, apiPost } from "./api";
+
+export interface PhysicalCount {
+  id: string;
+  productId: string;
+  sku: string;
+  productName: string;
+  baseUnit: ProductUnits["baseUnit"];
+  quantityPrecision: number;
+  warehouseName: string;
+  startedBy: string;
+  startedByName: string | null;
+  startedAt: string;
+  baselineQuantity: number;
+  baselineCutoff: number;
+  finishedBy: string | null;
+  finishedByName: string | null;
+  finishedAt: string | null;
+  countedQuantity: number | null;
+  expectedQuantity: number | null;
+  reason: string | null;
+  adjustmentId: string | null;
+}
+export interface CountDetail {
+  count: PhysicalCount;
+  review: { quantity: number; cutoff: number };
+}
+interface CountActivity {
+  movementId: string;
+  type: StockMovement["type"];
+  change: number;
+  createdAt: string;
+  userId: string;
+  userName: string | null;
+}
+interface CountPage<T> {
+  content: T[];
+  total: number;
+  size: number;
+}
+
+export const countService = {
+  list: (page: number) => apiGet<CountPage<PhysicalCount>>(`/stock-counts?page=${page}`),
+  start: (productId: string, warehouseId: string) =>
+    apiPost<CountDetail>("/stock-counts", { productId, warehouseId }),
+  get: (id: string) => apiGet<CountDetail>(`/stock-counts/${id}`),
+  activity: (id: string, page: number) =>
+    apiGet<CountPage<CountActivity>>(`/stock-counts/${id}/movements?page=${page}`),
+  finish: (id: string, reviewedCutoff: number, countedQuantity: number, reason: string) =>
+    apiPost<CountDetail>(`/stock-counts/${id}/finalize`, {
+      reviewedCutoff,
+      countedQuantity,
+      reason,
+    }),
+};
 
 export const movementsService = {
   async list(): Promise<StockMovement[]> {

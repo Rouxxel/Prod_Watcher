@@ -26,6 +26,7 @@ import {
 import { TableSkeleton } from "@/components/common/TableSkeleton";
 import { EmptyState } from "@/components/common/EmptyState";
 import { MovementFormDialog } from "@/components/movements/MovementFormDialog";
+import { PhysicalCountDialog } from "@/components/movements/PhysicalCountDialog";
 import { MovementDetailDialog } from "@/components/movements/MovementDetailDialog";
 import { useCreateMovement, useMovements, useProducts } from "@/hooks/queries";
 import { useCurrentUser } from "@/hooks/use-current-user";
@@ -54,6 +55,7 @@ function MovementsPage() {
   const products = useProducts();
   const { warehouses, current, remember, refresh } = useWorkingLocation();
   const createMut = useCreateMovement();
+  const [countsOpen, setCountsOpen] = useState(false);
   const [filter, setFilter] = useState<string>("all");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [selected, setSelected] = useState<StockMovement | null>(null);
@@ -77,14 +79,21 @@ function MovementsPage() {
         title={t("stock.movements.title")}
         description={readOnly ? t("stock.movements.readOnly") : t("stock.movements.description")}
         actions={
-          !readOnly ? (
-            <Button
-              disabled={!products.data || !warehouses.data}
-              onClick={() => setDialogOpen(true)}
-            >
-              <Plus className="mr-2 h-4 w-4" /> {t("stock.movements.record")}
-            </Button>
-          ) : undefined
+          <div className="flex flex-wrap gap-2">
+            {user && user.role !== "cashier" && (
+              <Button variant="outline" onClick={() => setCountsOpen(true)}>
+                {t("counts.title")}
+              </Button>
+            )}
+            {!readOnly && (
+              <Button
+                disabled={!products.data || !warehouses.data}
+                onClick={() => setDialogOpen(true)}
+              >
+                <Plus className="mr-2 h-4 w-4" /> {t("stock.movements.record")}
+              </Button>
+            )}
+          </div>
         }
       />
       <Card className="p-4">
@@ -190,6 +199,15 @@ function MovementsPage() {
         />
       )}
 
+      {countsOpen && user && (
+        <PhysicalCountDialog
+          onClose={() => setCountsOpen(false)}
+          products={products.data ?? []}
+          warehouses={warehouses.data ?? []}
+          location={current?.id ?? ""}
+          readOnly={readOnly}
+        />
+      )}
       <MovementDetailDialog
         movement={selected}
         open={selected !== null}
