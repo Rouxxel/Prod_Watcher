@@ -176,5 +176,13 @@
   "management.salesEnabled": "Sales enabled",
   "management.fieldRate": "Tax rate",
   "management.fieldFooter": "Receipt footer",
-  "management.fieldLogo": "Receipt logo URL"
+  "management.fieldLogo": "Receipt logo URL",
+  "management.assignedLocations": "Assigned locations",
+  "management.assignmentFor": "Choose the locations assigned to {name}.",
+  "management.allLocations": "Administrators have access to every location.",
+  "management.noAssignmentSites": "Create a warehouse to assign a location.",
+  "management.assignmentFailed": "Could not load or save warehouse assignments.",
+  "management.assignmentsChanged": "Another administrator changed these assignments. Reload to review the current selection.",
+  "management.reloadAssignments": "Reload assignments",
+  "management.action.WAREHOUSE_ASSIGNMENTS_UPDATED": "Warehouse assignments updated"
 }

@@ -14,7 +14,7 @@ Owners can set the shop's country, base currency, business time zone and sales p
 
 ## 3. Regional expansion requirements
 
-The outcomes below describe the intended expansion for businesses in Venezuela and Germany. Opening-stock imports, barcode receiving and physical counts with attributed corrections are available in both languages. Staged transfers, location-assigned staff, consolidated exports, tender conversion and fiscal issuance are expansion requirements. The current walkthrough above covers operations available today.
+The outcomes below describe the intended expansion for businesses in Venezuela and Germany. Opening-stock imports, barcode receiving and physical counts with attributed corrections are available in both languages. Administrators can now assign employee locations from Users & Roles. Enforcement of employee warehouse scope, staged transfers, consolidated exports, tender conversion and fiscal issuance are expansion requirements. The current walkthrough above covers operations available today.
 
 | User | Required outcome |
 | --- | --- |

@@ -464,3 +464,7 @@ The [migration guide](../backend/src/main/resources/db/migration/README.md) list
 ### Physical counts
 
 `stock_counts` records the original quantity and ledger cutoff for one workspace SKU at one location. Finalization records the reviewed quantity and cutoff, physical quantity, employee, time, reason and any adjustment movement UUID. Completed records keep both snapshots. New stock movements receive a `ledger_position` while holding a shared product lock. Review and finalization obtain an exclusive product lock so concurrent receipts cannot appear behind a reviewed cutoff. Historical movements keep a null position and remain included in starting balances.
+
+### Warehouse assignments
+
+`warehouse_assignments` records explicit employee access decisions with primary key `(ecosystem_id, user_id, warehouse_id)`. Composite foreign keys enforce that the profile and warehouse belong to the same workspace. Removing a profile or warehouse clears the corresponding assignments. Row-level security is enabled and the admin API manages these records. The initial migration creates no employee grants. Administrator access follows the workspace role.

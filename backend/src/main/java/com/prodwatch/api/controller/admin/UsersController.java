@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.UUID;
 
 import com.prodwatch.api.config.RateLimit;
+import com.prodwatch.api.dto.user.WarehouseAssignments;
+import com.prodwatch.api.service.WarehouseAssignmentService;
 import com.prodwatch.api.dto.user.AdminStepDownRequest;
 import com.prodwatch.api.dto.user.LanguageUpdateRequest;
 import com.prodwatch.api.dto.user.UserProvisionRequest;
@@ -38,7 +40,10 @@ public class UsersController {
 
     private final UserService userService;
 
-    public UsersController(UserService userService) {
+    private final WarehouseAssignmentService assignments;
+
+    public UsersController(UserService userService, WarehouseAssignmentService assignments) {
+        this.assignments = assignments;
         this.userService = userService;
     }
 
@@ -67,6 +72,19 @@ public class UsersController {
     public UserResponse stepDownAdmin(
             @Valid @RequestBody AdminStepDownRequest body, @AuthenticationPrincipal CurrentUser user) {
         return userService.stepDownFromAdmin(body, user);
+    }
+
+    @RateLimit("users_endpoint")
+    @GetMapping("/{id}/warehouse-assignments")
+    public WarehouseAssignments assignments(@PathVariable UUID id, @AuthenticationPrincipal CurrentUser actor) {
+        return assignments.get(id, actor);
+    }
+
+    @RateLimit("users_endpoint")
+    @PatchMapping("/{id}/warehouse-assignments")
+    public WarehouseAssignments replaceAssignments(@PathVariable UUID id,
+            @Valid @RequestBody WarehouseAssignments.Update update, @AuthenticationPrincipal CurrentUser actor) {
+        return assignments.replace(id, update, actor);
     }
 
     @RateLimit("users_endpoint")

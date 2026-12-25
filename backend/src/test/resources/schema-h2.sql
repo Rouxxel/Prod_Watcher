@@ -278,3 +278,16 @@ CREATE TABLE IF NOT EXISTS stock_counts (
             ((counted_quantity = expected_quantity) = (adjustment_id IS NULL))))
 );
 CREATE INDEX IF NOT EXISTS stock_counts_history_idx ON stock_counts(ecosystem_id, started_at DESC, id);
+
+ALTER TABLE profiles ADD CONSTRAINT IF NOT EXISTS profiles_workspace_id_unique UNIQUE (ecosystem_id, id);
+ALTER TABLE warehouses ADD CONSTRAINT IF NOT EXISTS warehouses_workspace_id_unique UNIQUE (ecosystem_id, id);
+
+CREATE TABLE IF NOT EXISTS warehouse_assignments (
+    ecosystem_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    warehouse_id uuid NOT NULL,
+    PRIMARY KEY (ecosystem_id, user_id, warehouse_id),
+    FOREIGN KEY (ecosystem_id, user_id) REFERENCES profiles (ecosystem_id, id) ON DELETE CASCADE,
+    FOREIGN KEY (ecosystem_id, warehouse_id) REFERENCES warehouses (ecosystem_id, id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS warehouse_assignments_site_idx ON warehouse_assignments (ecosystem_id, warehouse_id);

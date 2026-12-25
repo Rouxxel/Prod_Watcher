@@ -30,7 +30,7 @@ docs/                           Earlier product/design documents and database gu
 ## 2. Module Boundaries & Responsibilities
 
 - Inventory and POS screens call hooks and domain-specific clients. The router creates the QueryClient. The shared HTTP client resolves paths against `VITE_API_BASE_URL`, attaches the access token to protected requests, and clears it on an authenticated 401.
-- Spring controllers accept DTOs and delegate to services. The security layer establishes request identity and tenant context. Repository queries scope business records to an ecosystem. Each owner signup creates a workspace. Provisioned staff belong to their admin's workspace.
+- Spring controllers accept DTOs and delegate to services. The security layer establishes request identity and tenant context. Repository queries scope business records to an ecosystem. Each owner signup creates a workspace. Provisioned staff belong to their admin's workspace. WarehouseAssignmentService stores each employee's selected warehouses, validates both sides against that workspace and serializes replacements per employee. Administrators retain workspace-wide access independently from this table.
 - Inventory balances derive from stock movements. The POS flow records sales against products and warehouses. Settings, users and audit entries are scoped to the workspace. See the [schema reference](../../docs/DATABASE_SCHEMA.md).
 
 ### Stock and sales

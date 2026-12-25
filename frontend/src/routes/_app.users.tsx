@@ -36,6 +36,7 @@ import { TableSkeleton } from "@/components/common/TableSkeleton";
 import { EmptyState } from "@/components/common/EmptyState";
 import { RoleBadge } from "@/components/layout/RoleBadge";
 import { ProvisionUserDialog } from "@/components/users/ProvisionUserDialog";
+import { WarehouseAssignmentsDialog } from "@/components/users/WarehouseAssignmentsDialog";
 import { ResetPasswordDialog } from "@/components/users/ResetPasswordDialog";
 import { StepDownAdminDialog } from "@/components/users/StepDownAdminDialog";
 import {
@@ -76,6 +77,7 @@ function UsersPage() {
   const reactivateMut = useReactivateUser();
 
   const [provisionOpen, setProvisionOpen] = useState(false);
+  const [assignmentUser, setAssignmentUser] = useState<User | null>(null);
   const [resetUser, setResetUser] = useState<User | null>(null);
   const [promoteUser, setPromoteUser] = useState<User | null>(null);
   const [deleteUser, setDeleteUser] = useState<User | null>(null);
@@ -212,6 +214,16 @@ function UsersPage() {
                               {t("management.grantAdmin")}
                             </Button>
                           )}
+                          {u.role !== "admin" && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={busy}
+                              onClick={() => setAssignmentUser(u)}
+                            >
+                              {t("management.assignedLocations")}
+                            </Button>
+                          )}
                           {isSelf && showStepDown && (
                             <Button
                               size="sm"
@@ -271,6 +283,13 @@ function UsersPage() {
         }
       />
 
+      {assignmentUser && (
+        <WarehouseAssignmentsDialog
+          key={assignmentUser.id}
+          user={assignmentUser}
+          onClose={() => setAssignmentUser(null)}
+        />
+      )}
       <ResetPasswordDialog
         user={resetUser}
         open={!!resetUser}

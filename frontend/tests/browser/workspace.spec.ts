@@ -818,3 +818,36 @@ for (const language of ["en", "es"] as const) {
     },
   );
 }
+
+for (const lang of ["en", "es"] as const) {
+  test(`admin assigns multiple employee locations in ${lang}`, async ({ page }) => {
+    const south = { ...warehouse, id: "warehouse-2", name: "Sur" };
+    await mockWorkspace(page, "inventory", "admin", [warehouse, south]);
+    const manager = { ...operator, role: "warehouse_manager", id: "manager-1", name: "Sol" };
+    await page.route("**/api/v1/users", (route) => route.fulfill({ json: [operator, manager] }));
+    let saved: string[] = [];
+    await page.route("**/api/v1/users/manager-1/warehouse-assignments", async (route) => {
+      if (route.request().method() === "PATCH") {
+        const request = route.request().postDataJSON();
+        expect(request.expectedWarehouseIds).toEqual(saved);
+        saved = request.warehouseIds;
+      }
+      await route.fulfill({ json: { workspaceWide: false, warehouseIds: saved } });
+    });
+    await page.goto("/users");
+    if (lang === "en")
+      await page.getByRole("combobox", { name: "Idioma", exact: true }).selectOption("en");
+    const title = lang === "en" ? "Assigned locations" : "Ubicaciones asignadas";
+    await page.getByRole("button", { name: title }).click();
+    const modal = page.getByRole("dialog");
+    await modal.getByRole("checkbox", { name: warehouse.name }).check();
+    await modal.getByRole("checkbox", { name: south.name }).check();
+    await modal
+      .getByRole("button", { name: lang === "en" ? "Save changes" : "Guardar cambios" })
+      .click();
+    await expect(modal).toBeHidden();
+    expect(saved).toEqual([warehouse.id, south.id]);
+    await page.getByRole("button", { name: title }).click();
+    await expect(modal.getByRole("checkbox", { name: south.name })).toBeChecked();
+  });
+}
