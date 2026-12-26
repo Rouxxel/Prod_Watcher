@@ -1,6 +1,7 @@
 package com.prodwatch.api.service;
 
 import java.math.BigDecimal;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.List;
@@ -32,6 +33,10 @@ public class WarehouseAccess {
     }
 
     public Map<UUID, Map<UUID, BigDecimal>> balances(CurrentUser user, UUID product) {
+        return balancesForProducts(user, product == null ? null : List.of(product));
+    }
+
+    public Map<UUID, Map<UUID, BigDecimal>> balancesForProducts(CurrentUser user, List<UUID> products) {
         Map<UUID, Map<UUID, BigDecimal>> result = new HashMap<>();
         String sql = """
                 select product_id, warehouse_id, quantity from inventory_balances b where b.ecosystem_id = ?
@@ -42,9 +47,10 @@ public class WarehouseAccess {
         args.add(TenantContext.requireEcosystemId(user));
         args.add(user.getRole() == AppRole.admin);
         args.add(user.getUserId());
-        if (product != null) {
-            sql += " and b.product_id = ?";
-            args.add(product);
+        if (products != null) {
+            if (products.isEmpty()) return result;
+            sql += " and b.product_id in (" + String.join(",", Collections.nCopies(products.size(), "?")) + ")";
+            args.addAll(products);
         }
         jdbc.query(sql, rs -> {
             result.computeIfAbsent(rs.getObject("product_id", UUID.class), ignored -> new HashMap<>())

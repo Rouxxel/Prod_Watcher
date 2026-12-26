@@ -248,7 +248,7 @@ Public.
 
 **Query:** `category`, `search`, `lowStock` (optional), `warehouseId` (optional UUID).
 
-When **`warehouseId`** is omitted, `stock` is the on-hand quantity at the product's **default warehouse** (`warehouseId` field). When **`warehouseId`** is set, `stock` is the quantity **at that warehouse** (any location in the network). The `warehouseId` on each product row is always the catalog default, not the query filter.
+With a warehouse filter, `stock` is the quantity at that site and employees must be assigned there. Without the filter, admins see the default-site quantity and employees see the sum at assigned sites. The row's `warehouseId` identifies the default site when the caller can access it. Each row's `stockByWarehouse` contains only authorized balances. The array includes shared catalog products even when they have no stock at the requested site.
 
 **Response 200** — array of:
 
@@ -283,6 +283,14 @@ Product prices carry a `priceCurrency`. Creation accepts an optional code and de
 Product responses include a `units` object. `baseUnit` is `PIECE`, `KG`, or `L` and stays fixed after creation. `quantityPrecision` is 0 for pieces and 0 through 3 for measured units. When a product has a case, `unitsPerCase` is the number of base units in one case. The conversion must be positive, below 1,000,000,000, and representable at the product's quantity precision.
 
 Barcodes are optional JSON strings of 1 to 128 printable ASCII characters without spaces. Each string identifies exactly one base or case unit within a workspace. Comparison preserves case and leading zeroes. A `caseBarcode` requires `unitsPerCase`. An attempt to reuse a barcode in the same workspace returns 422 with `BARCODE_ALREADY_EXISTS`.
+
+### GET `/api/v1/products/search`
+
+Any authenticated workspace member can page the shared catalog. Supply `page` (zero-based, default 0), `size` (1 to 100, default 50) and `sort` (`NAME` or `SKU`, default `NAME`). Sorting is case-insensitive ascending with a product ID tie-breaker. The response contains `content` (product rows), `page`, `size` and `total` (all matching rows). A page past the end has empty content. Each request reads a consistent snapshot. Changes between requests can move rows.
+
+`search` matches a literal substring of the name or SKU, ignoring case. `category` matches the complete category, ignoring case. An optional `warehouseId` limits results to products whose default is that site or whose ledger has activity there, including a zero balance. An unassigned site returns 404 for employees. Without a site filter, shared catalog metadata is visible throughout the workspace. Staff see balances only at assigned sites and a hidden default site appears as null.
+
+`lowStock=true` includes quantities at or below the product threshold. With a warehouse filter it uses that site's quantity. Without one it uses the default site for admins and the sum across assigned sites for employees. An employee with no assignments has no low-stock results.
 
 ### GET `/api/v1/products/by-barcode?barcode=0004202`
 

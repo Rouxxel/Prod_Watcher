@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.UUID;
 
 import com.prodwatch.api.config.RateLimit;
+import com.prodwatch.api.dto.PageResponse;
+import com.prodwatch.api.dto.product.CatalogSort;
 import com.prodwatch.api.dto.product.ProductBarcodeResponse;
 import com.prodwatch.api.dto.product.ProductCreate;
 import com.prodwatch.api.dto.product.ProductResponse;
@@ -51,6 +53,20 @@ public class ProductsController {
             @RequestParam(required = false) UUID warehouseId,
             @AuthenticationPrincipal CurrentUser user) {
         return productService.list(category, search, lowStock, warehouseId, user);
+    }
+
+    @RateLimit("products_endpoint")
+    @GetMapping("/search")
+    public PageResponse<ProductResponse> search(
+            @RequestParam(required = false) String category,
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "false") boolean lowStock,
+            @RequestParam(required = false) UUID warehouseId,
+            @RequestParam(defaultValue = "NAME") CatalogSort sort,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size,
+            @AuthenticationPrincipal CurrentUser user) {
+        return productService.search(category, search, lowStock, warehouseId, sort, page, size, user);
     }
 
     @RateLimit("products_endpoint")

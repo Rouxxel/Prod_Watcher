@@ -36,6 +36,9 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
             """)
     Optional<Product> findByBarcode(UUID ecosystemId, String barcode);
 
+    @Query("select distinct p from Product p left join fetch p.barcodes where p.ecosystem.id = :tenant and p.id in :ids")
+    List<Product> fetchCatalogPage(UUID tenant, List<UUID> ids);
+
     boolean existsByEcosystem_IdAndSku(UUID ecosystemId, String sku);
 
     boolean existsByEcosystem_IdAndDefaultWarehouse_Id(UUID ecosystemId, UUID warehouseId);

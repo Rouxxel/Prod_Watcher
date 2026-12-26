@@ -14,6 +14,7 @@ import java.util.UUID;
 
 import com.prodwatch.api.dto.movement.StockMovementCreate;
 import com.prodwatch.api.dto.product.ProductCreate;
+import com.prodwatch.api.dto.product.CatalogSort;
 import com.prodwatch.api.dto.product.ProductResponse;
 import com.prodwatch.api.dto.product.ProductUnits;
 import com.prodwatch.api.dto.product.ProductUpdate;
@@ -89,6 +90,49 @@ class ProductCatalogTest extends AbstractIntegrationTest {
         TestFixtures.seedUser(profiles, roles, ecosystems, TestFixtures.WORKER_ID, AppRole.warehouse_worker);
         warehouse = TestFixtures.saveWarehouse(warehouses, ecosystems, "Main", "Fixture");
         assignWarehouse(warehouse.getId(), TestFixtures.WORKER_ID);
+    }
+
+    @Test
+    void catalogPagesKeepTiesStableAndFilterBeforeTakingThePage() throws Exception {
+        var remote = TestFixtures.saveWarehouse(warehouses, ecosystems, "Remote", "Fixture");
+        var admin = TestFixtures.currentUser(TestFixtures.ADMIN_ID, AppRole.admin);
+        TestFixtures.seedUser(profiles, roles, ecosystems, TestFixtures.ADMIN_ID, AppRole.admin);
+        var first = products.create(create("PAGE_%1", warehouse, ProductUnits.PIECES), worker);
+        var second = products.create(create("PAGE_%2", remote,
+                new ProductUnits(ProductUnit.PIECE, 0, null, "00991", null)), admin);
+        products.create(create("PAGE_AX3", remote, ProductUnits.PIECES), admin);
+        movements.create(new StockMovementCreate(StockMovementType.IN, second.id(), 3,
+                null, warehouse.getId(), "Fixture", null, null), worker);
+        var other = TestFixtures.otherEcosystem(ecosystems);
+        var foreign = TestFixtures.saveWarehouse(warehouses, other, "Elsewhere", "Fixture");
+        productRepository.saveAndFlush(Product.create("Sample", "PAGE_%1", "GENERAL", BigDecimal.ONE,
+                foreign, 0, new String[0]));
+        entityManager.flush();
+        entityManager.clear();
+
+        var a = products.search("GENERAL", "page", false, warehouse.getId(), CatalogSort.NAME, 0, 1, worker);
+        var b = products.search("GENERAL", "page", false, warehouse.getId(), CatalogSort.NAME, 1, 1, worker);
+        assertThat(a.total()).isEqualTo(2);
+        assertThat(List.of(a.content().get(0).id(), b.content().get(0).id()))
+                .containsExactlyInAnyOrder(first.id(), second.id());
+        assertThat(products.search("general", "page_%", true, warehouse.getId(), CatalogSort.SKU, 0, 5, worker)
+                .content()).extracting(ProductResponse::id).containsExactly(first.id());
+        assertThat(products.search(null, "PAGE", false, null, CatalogSort.SKU, 0, 10, worker).total()).isEqualTo(3);
+        assertThat(products.search(null, "%", false, null, CatalogSort.SKU, 0, 10, worker).total()).isEqualTo(2);
+        assertThat(products.search(null, null, false, warehouse.getId(), CatalogSort.NAME, Integer.MAX_VALUE, 100,
+                worker).content()).isEmpty();
+
+        String token = TestFixtures.bearerHeader(TestFixtures.WORKER_ID);
+        mvc.perform(get("/api/v1/products/search").header("Authorization", token)
+                        .param("warehouseId", warehouse.getId().toString()).param("sort", "SKU"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(2))
+                .andExpect(jsonPath("$.content[1].units.baseBarcode").value("00991"))
+                .andExpect(jsonPath("$.content[1].warehouseId").isEmpty())
+                .andExpect(jsonPath("$.content[1].stock").value(3));
+        mvc.perform(get("/api/v1/products/search").header("Authorization", token)
+                        .param("warehouseId", remote.getId().toString())).andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/products/search").header("Authorization", token).param("size", "101"))
+                .andExpect(status().isUnprocessableEntity());
     }
 
     @Test

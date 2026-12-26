@@ -60,3 +60,11 @@ The CI definitions are in [frontend.yml](../../.github/workflows/frontend.yml), 
 ### Opening-stock batch timing
 
 The disposable PostgreSQL fixture creates 200 distinct piece SKUs at one location, previews an opening sheet through the HTTP API, confirms it, and checks all 200 row links. The fresh-install command above prints both durations. One local Windows/Docker run on PostgreSQL 17.12 took 559 ms for preview and 763 ms for confirmation. These wall-clock measurements include the local Docker and HTTP calls against a warmed application. Production latency, browser rendering and concurrent imports require separate measurements.
+
+### Catalog search benchmark
+
+The fresh and seeded upgrade checks verify that the catalog indexes follow the shipment migration. After dispatch, partial receipt and loss reconciliation, the employee's paged search reports the destination ledger balance, hides the source warehouse and preserves the matching total on an empty second page.
+
+From `backend/`, run `./gradlew bootJar` followed by `bash src/test/postgres/fresh-install.sh --benchmark-catalog`. The disposable PostgreSQL fixture adds 2,000 matching products and 2,000 inbound ledger entries in one workspace at one site. It checks that an employee assigned elsewhere can page shared metadata and sees no rows in their warehouse-filtered search.
+
+After three warm-up requests per route, four concurrent readers each draw from a pool of 20 timed requests per route. The reported nearest-rank p95 includes the HTTP response body transfer on container loopback. Both requests filter on the same name, category and warehouse. The legacy array returns all 2,000 rows and the paged route returns the first 50 plus the matching total. The benchmark measures time to display the first page. One local Windows/Docker run with PostgreSQL 17.12 measured a p95 of 309.682 ms for the array and 104.550 ms for the page, a 66.2% reduction in first-page latency. Merchant workload and latency targets still require pilot agreement.
