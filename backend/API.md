@@ -91,6 +91,7 @@ Errors use a uniform shape:
 | Group | admin | warehouse_manager | warehouse_worker | inspector | cashier |
 | --- | --- | --- | --- | --- | --- |
 | Products | CRUD | CRU | CU | R | R |
+| Suppliers | CRU + archive | — | — | — | — |
 | Warehouses | CRUD | CRUD | R | R | R |
 | Stock movements | CRU | CRU | CRU | R | R |
 | Audit | R | R | R | R | R |
@@ -288,7 +289,7 @@ Barcodes are optional JSON strings of 1 to 128 printable ASCII characters withou
 
 Any authenticated workspace member can page the shared catalog. Supply `page` (zero-based, default 0), `size` (1 to 100, default 50) and `sort` (`NAME` or `SKU`, default `NAME`). Sorting is case-insensitive ascending with a product ID tie-breaker. The response contains `content` (product rows), `page`, `size` and `total` (all matching rows). A page past the end has empty content. Each request reads a consistent snapshot. Changes between requests can move rows.
 
-`search` matches a literal substring of the name or SKU, ignoring case. `category` matches the complete category, ignoring case. An optional `warehouseId` limits results to products whose default is that site or whose ledger has activity there, including a zero balance. An unassigned site returns 404 for employees. Without a site filter, shared catalog metadata is visible throughout the workspace. Staff see balances only at assigned sites and a hidden default site appears as null.
+`search` matches a literal substring of the name, SKU or supplier part number, ignoring case. A product appears once even if several supplier references match. When supplier part numbers match, the product row includes a `matchedSupplierReferences` array with each matching supplier ID, supplier name and original part number. `category` matches the complete category, ignoring case. An optional `warehouseId` limits results to products whose default is that site or whose ledger has activity there, including a zero balance. An unassigned site returns 404 for employees. Without a site filter, shared catalog metadata is visible throughout the workspace. Staff see balances only at assigned sites and a hidden default site appears as null.
 
 `lowStock=true` includes quantities at or below the product threshold. With a warehouse filter it uses that site's quantity. Without one it uses the default site for admins and the sum across assigned sites for employees. An employee with no assignments has no low-stock results.
 
@@ -301,6 +302,8 @@ Any authenticated workspace member can page the shared catalog. Supply `page` (z
 ### GET `/api/v1/products/{id}`
 
 **Roles:** any authenticated user.
+
+Product detail includes `supplierReferences`, an array of `supplierId`, `supplierName` and `partNumber` objects. The array is empty for unlinked products. References are shared catalog metadata within the authenticated workspace.
 
 ---
 
@@ -325,7 +328,11 @@ Any authenticated workspace member can page the shared catalog. Supply `page` (z
 
 **Response 201** — `ProductResponse`.
 
+The product name is required. Omit `sku`, send `null` or send a blank value to assign a SKU from the name and category. The server adds a numeric suffix if needed to keep it unique within the workspace. Use the `sku` in the response as the final assigned value. An explicit SKU must be at most 64 characters. If it is already in use, the response is **422** with code `SKU_ALREADY_EXISTS`.
+
 Omitting `units` or sending `null` defaults to `PIECE` with precision 0 and no conversion or barcodes. Existing catalog items receive the same defaults. Unit metadata leaves the existing stock ledger quantities intact.
+
+Send `"supplierReferences": [{"supplierName":"EMPI","partNumber":"0012-AB"}]` to attach supplier part numbers. Both fields are nonblank JSON strings of up to 128 characters. Supplier names resolve within the workspace after stripping surrounding whitespace and comparing case-insensitively. The first spelling is retained and the supplier receives a stable ID. Part numbers keep their exact characters, including case, leading zeros, spaces and punctuation. Each supplier's exact part number identifies at most one product within its workspace. Another supplier or workspace can reuse it. A conflicting assignment returns **422**.
 
 Opening stock is **not** set on create; record an `IN` stock movement separately.
 
@@ -337,6 +344,12 @@ Opening stock is **not** set on create; record an `IN` stock movement separately
 
 Partial update — all fields optional in body (same fields as create). Omitting `units` or sending `null` preserves its current values. Sending a `units` object replaces the complete configuration and requires the original `baseUnit` and an explicit `quantityPrecision`. Omit `unitsPerCase`, `baseBarcode`, or `caseBarcode`, or set any of them to `null`, to clear that field. Clearing `unitsPerCase` also requires omitting or clearing `caseBarcode` in the same request. A lower `quantityPrecision` is accepted only when it can represent all past movements for the SKU.
 
+Omitting `sku` or sending `null` preserves it, including when the name or category changes. Send a different nonblank SKU to change it. A duplicate explicit SKU returns **422** with code `SKU_ALREADY_EXISTS`.
+
+Omitting `supplierReferences` or sending `null` preserves the assignments. An array replaces the entire set. Send `[]` to clear it. Create and patch return the saved references. Product edits, including reference changes, require the usual access to the product's default warehouse.
+
+Catalog ingestion can call the read-only `ProductService.findBySupplierPart(supplierId, partNumber, user)` with a workspace supplier ID and the literal part number. It returns an optional product ID and has no price or stock inputs.
+
 ---
 
 ### DELETE `/api/v1/products/{id}`
@@ -346,6 +359,22 @@ Partial update — all fields optional in body (same fields as create). Omitting
 **Response 204** — no body.
 
 ---
+
+## Suppliers
+
+Workspace administrators maintain supplier names, contact details and payment terms through the supplier directory.
+
+| Method | Path | Behavior |
+| --- | --- | --- |
+| GET | `/api/v1/suppliers` | List active suppliers. Optional `search` matches a literal, case-insensitive substring of the supplier name. Use `includeArchived=true` to also show archived suppliers. |
+| GET | `/api/v1/suppliers/{id}` | Read one supplier record, including an archived record. |
+| POST | `/api/v1/suppliers` | Create a supplier. Returns 201 and the new record. |
+| PATCH | `/api/v1/suppliers/{id}` | Replace the contact and payment fields and update the name of an active supplier. Returns the updated record. |
+| POST | `/api/v1/suppliers/{id}/archive` | Archive the supplier. Repeating the request returns the same archival timestamp. |
+
+Create and update require a nonblank `name` of at most 128 characters. Optional fields are `contactName` (128), `contactEmail` (254), `contactPhone` (64) and `paymentTerms` (500). Omitted, blank and null optional values are stored as null. The response adds the immutable UUID `id` and nullable `archivedAt`. Names are case-insensitively unique in the workspace, including archived suppliers. The API returns 422 with `SUPPLIER_NAME_ALREADY_EXISTS` for a duplicate name and `SUPPLIER_ARCHIVED` for an edit to an archived supplier. A workspace administrator receives 404 for another workspace's UUID.
+
+Supplier part references continue to use the supplier UUID after a change of name or archival. Product details show the current supplier name. Historical stock movements retain their stored provider labels.
 
 ## Warehouses
 
@@ -544,7 +573,15 @@ Read-only append-only log.
 
 **Roles:** any authenticated user.
 
-**Query:** `entity`, `userId`, `from`, `to`.
+| Query parameter | Description |
+| --- | --- |
+| `action` | Exact audit action code, for example `PRODUCT_CREATED` |
+| `entity` | Exact record type, for example `product` |
+| `userId` | ID of the employee who recorded the action |
+| `from`, `to` | Inclusive ISO 8601 timestamp bounds |
+| `fromDay`, `toDay` | Inclusive calendar dates (`YYYY-MM-DD`) in the workspace business time zone, or UTC when the workspace has no time zone configured |
+
+All parameters are optional and combine with each other. Results contain matching entries authorized for the caller, newest first.
 
 **Response 200**
 
@@ -741,7 +778,9 @@ Workspace configuration **per ecosystem** (tax, receipts, business mode). Persis
   "baseCurrency": "VES",
   "businessTimeZone": "America/Caracas",
   "salesEnabled": true,
-  "updatedAt": "2026-07-15T12:00:00Z"
+  "updatedAt": "2026-07-15T12:00:00Z",
+  "acceptedTenderCurrencies": [],
+  "tenderExchangePolicy": null
 }
 ```
 
@@ -753,6 +792,8 @@ Workspace configuration **per ecosystem** (tax, receipts, business mode). Persis
 | `baseCurrency` | Uppercase ISO 4217 currency with defined minor units (for example `EUR`, `VES` or `USD`). Defaults to `null`. Amounts on historical sales without a recorded currency retain an unknown denomination. |
 | `businessTimeZone` | IANA time zone ID such as `Europe/Berlin` or `America/Caracas`. Defaults to `null`. |
 | `salesEnabled` | Workspace sales preference. Defaults to `true` for new and existing workspaces. |
+| `acceptedTenderCurrencies` | Additional ISO 4217 codes accepted at checkout. The workspace base (USD when unset) and the quote currency are always accepted. Defaults to `[]`. |
+| `tenderExchangePolicy` | Current administrator-configured rates and their maximum age. Defaults to `null`. Foreign tender requires a current rate for the exact pair. |
 
 ### PATCH `/api/v1/settings`
 
@@ -777,23 +818,67 @@ New sign-ups get a fresh settings row when they first open Settings or when POS 
 
 ---
 
+### Workspace tax schedules
+
+`GET /api/v1/settings/tax-rates` lists the authenticated workspace's schedule ordered by category code and start time. An administrator adds a version with `POST /api/v1/settings/tax-rates` (201, empty body). The first version creates the category. Codes are case-sensitive and consist of 1 to 64 ASCII letters, digits, underscores or hyphens.
+
+```json
+{"categoryCode":"sample","effectiveFrom":"2030-04-01T00:00:00Z","effectiveUntil":null,"rate":0.0375,"exempt":false}
+```
+
+Use absolute timestamps with up to six fractional second digits. The latest version starting at or before the sale instant wins. Its optional end is exclusive. Once it expires, the category has a gap until another version starts. Duplicate starts are rejected. Rates are decimal fractions from 0 to 1 with up to six fractional digits. Use `"exempt":true` with a zero rate to identify an exemption.
+
+Product create and patch accept an optional administrator-set `tax` object, for example `{"categoryCode":"sample","priceConvention":"GROSS"}`. `GROSS` denotes a catalog amount including tax and `NET` denotes an amount before tax. The category must already exist in the same workspace. Product reads return the assignment or `null` for unclassified products. Omitting `tax` or passing `null` in a patch preserves the assignment. Historical receipts retain the amounts and taxes originally booked.
+
 ### GET `/api/v1/settings/currencies`
 
 Authenticated users receive the supported denominations sorted by code, for example `[{"code":"JPY","minorUnits":0}, ...]`. The registry uses the published [SIX ISO 4217 List One](https://www.six-group.com/dam/download/financial-information/data-center/iso-currrency/lists/list-one.xml) with defined numeric minor units and retains monetary codes supported by the Java runtime for backward compatibility. Country and language settings do not filter this list.
 
 ## Transactions (POS)
 
-Tax rate comes from **workspace settings** (`GET /api/v1/settings`). `POS_TAX_RATE` seeds the row on first bootstrap only. Server validates line prices against the product catalog and recalculates tax/total.
+The server validates catalog prices and recalculates totals. Classified products use the effective workspace tax schedule and their stored gross or net price convention. Unclassified products use the flat workspace rate (`GET /api/v1/settings`). `POS_TAX_RATE` seeds the settings row on first bootstrap.
 
 Checkout creates one **`OUT`** stock movement per line. Stock is deducted from **`warehouseId` on each cart item** when present; otherwise from `POS_WAREHOUSE_ID` (if configured) or the product's default warehouse. Each persisted line item stores `warehouseId` in transaction JSON so refunds and voids restore stock to the correct warehouse.
 
-Cart quantities use the same base-unit and SKU precision rules as stock movements. Existing integer cart lines remain readable. Checkout multiplies exact quantities by the current prices, rounds the combined subtotal to the currency's minor units using half-up rounding, then computes and rounds tax on that subtotal.
+Cart quantities use the same base unit and SKU precision rules as stock movements. Existing integer cart lines remain readable. Quote calculation applies the sale currency's booking precision.
 
 ### GET `/api/v1/transactions`
 
 **Roles:** admin, warehouse_manager, cashier.
 
 **Query:** `cashierId`, `status` (`completed` \| `refunded` \| `void`), `from`, `to`.
+
+---
+
+### GET `/api/v1/transactions/settlement`
+
+**Roles:** admin, warehouse_manager, cashier, inspector.
+
+**Query:** Required `businessDate=YYYY-MM-DD` and optional `warehouseId`. A warehouse outside the caller's scope returns 404.
+
+The running X report includes `businessDate`, `timeZone`, `startsAt` (inclusive), `endsBefore` (exclusive), `undatedCorrections`, tender `rows`, and `sales` rows. Day boundaries use the workspace time zone, with UTC when unset. A settings change can move an event into another live report day.
+
+Tender rows identify `attribution`, `warehouseIds`, `currency` and `method`. A single-site filter includes only payments attributed entirely to that site. A multi-site payment appears once under its group of sites. Administrators can also see payments with unrecorded sites. Legacy sales may have an unknown currency or method.
+
+`received`, `change`, `corrections` and `net` are decimal strings in the row's booked currency. Received and change appear on the sale day. A refund or void reverses the original net on the date of the earliest matching audit event at or after the sale. A historical reversal without a usable audit event is counted in `undatedCorrections` on the sale date and retains its original amount.
+
+Sales rows group `sales` (gross), `refunds`, `voids`, `net` and `taxCollected` (net of refunds and voids) by site and booked selling currency. Refunds and voids are positive deductions. Multi-site sales are split when their recorded line amounts reconcile to the booked gross and tax. A sale with incomplete attribution stays in its recorded site group. The caller needs access to every recorded site of a transaction before it can contribute to either set of rows. Amounts are decimal strings.
+
+### GET `/api/v1/transactions/settlement/monthly`
+
+**Roles:** admin, warehouse_manager, cashier, inspector.
+
+**Query:** Required `businessMonth=YYYY-MM` and optional `warehouseId`.
+
+Returns `timeZone`, `startsAt`, `endsBefore`, `undatedCorrections`, monthly sales `rows`, and `days` containing `businessDate` and sales `rows` for each active day. Daily sales rows reconcile to the monthly rows within each site and currency.
+
+### GET and POST `/api/v1/transactions/settlement/close`
+
+**Roles:** admin.
+
+**Query:** Required `businessDate=YYYY-MM-DD`.
+
+POST saves a workspace-wide operational Z report once the business day ends. Returns `closedAt`, `closedBy`, `warehouseNames` at close time and the saved daily `report`. A repeated or concurrent POST returns the same snapshot. An open day returns 422 (`SETTLEMENT_DAY_OPEN`). GET returns the saved snapshot or 404. Later corrections affect live reports on their posting date. The stored Z report retains its original data, including the time zone and site labels. Fiscal issuance and jurisdiction-specific validation use separate workflows.
 
 ---
 
@@ -834,6 +919,23 @@ Cart quantities use the same base-unit and SKU precision rules as stock movement
 
 ---
 
+### POST `/api/v1/transactions/quote`
+
+Admins and cashiers may preview a basket before checkout. Send `{"items":[{"productId":"<uuid>","qty":1,"warehouseId":"<uuid>"}]}`. Warehouse selection follows checkout defaults. The quote checks current stock and sales permissions without reserving inventory.
+
+The 200 response contains `items`, `currency`, `subtotal` (net), `tax`, `total` (gross) and an opaque `quoteToken`. Each item includes the server's productId, name, sku, qty, unitPrice, warehouseId and an `amounts` object:
+
+| Field | Meaning |
+| --- | --- |
+| categoryCode, priceConvention, rate, effectiveFrom, exempt | Effective tax classification, GROSS or NET convention, fractional rate, UTC start instant and exemption flag. Unclassified items use the flat workspace rate and NET convention, with null category and start. |
+| bookingPrecision | Number of currency decimal places used to book this sale, preserved with the receipt. |
+| net, tax, gross | Booked line amounts. Net plus tax equals gross, and the receipt totals sum the lines. |
+| rounding | Signed difference between the booked catalog line amount and exact unitPrice times qty. This adjustment can contain fractions of a minor unit. |
+
+For classified products the server rounds each extended price half up to the transaction currency's minor units. With GROSS prices it divides the booked gross by one plus the rate and rounds net, then takes tax as the difference. With NET prices it rounds tax on the booked net. Unclassified products retain basket-level rounding. Their lines receive the successive differences in rounded net and tax within the unclassified basket, in input order.
+
+Submit the quote response as the checkout body. Checkout recomputes the quote and requires the token for classified items. Refresh on HTTP 422 `CART_PRICE_CHANGED`; a changed effective schedule invalidates the token even if totals match. A missing effective rate yields `NO_EFFECTIVE_TAX_RATE`. Successful checkout stores each line's accepted amounts and rate. Earlier receipts omit `amounts` when the original line had no breakdown.
+
 ### POST `/api/v1/transactions`
 
 **Roles:** admin, cashier. Checkout — creates transaction + OUT movements per line.
@@ -867,13 +969,45 @@ Cart quantities use the same base-unit and SKU precision rules as stock movement
 }
 ```
 
-Supply the optional top-level `currency` to confirm the denomination the cashier saw. Every product must have the same recorded currency. The server sums catalog line amounts and rounds tax once, half up, to that currency's minor units. The response snapshots the sale currency across subsequent settings changes, refunds, and voids. Legacy receipts return `currency: null`. Checkout returns HTTP 422 with `CART_PRICE_CHANGED` for stale or mixed denominations, SKU changes, or price mismatches, and `SALES_DISABLED` when the workspace disables sales.
+Supply the optional top-level `currency` to confirm the denomination the cashier saw. Every product must have the same recorded currency. Unclassified carts continue to accept this tokenless request and use the workspace flat rate. The response snapshots the sale currency across subsequent settings changes, refunds, and voids. Legacy receipts return `currency: null`. Checkout returns HTTP 422 with `CART_PRICE_CHANGED` for stale or mixed denominations, SKU changes, or price mismatches, and `SALES_DISABLED` when the workspace disables sales.
 
 A single checkout may include lines from **multiple warehouses**. `warehouseId` per line is optional; omit only when `POS_WAREHOUSE_ID` or default-warehouse fallback is intended.
 
 **Response 201** — `TransactionResponse`. Returns **409** on oversell at the resolved warehouse for any line.
 
 ---
+
+### Tender and change
+
+To record payment, include the current `quoteToken` and an ordered `tenders` array of 1–32 entries in the checkout request. Each tender contains `method` (`CASH`, `CARD`, `TRANSFER`, or `OTHER`), `currency`, and a positive decimal `amount` with that currency's minor units. Use one entry per payment. This endpoint records payment received by the merchant.
+
+For tender in a different currency from the quote, each entry must confirm the workspace's current configured `exchangeRate` by copying the matching rate object from settings. A rate states that one unit of `fromCurrency` buys `rate` units of `toCurrency`. The server multiplies or divides according to that direction. Rates are returned as decimal strings so clients can confirm them without losing precision. It converts each currency's cumulative amount to the sale currency using half-up rounding at the sale's booking precision. Each tender's `saleAmount` is the increase in that cumulative credit. Splitting an amount into separate entries cannot change the total credit for that currency.
+
+Include `changeCurrency` when payment exceeds the sale total. It identifies a currency represented by a cash tender in this checkout. The server calculates change at that currency's precision and requires the remaining net tender to reconcile to the sale total. It rejects change larger than the amount received in cash in that currency. Exact payment returns `change: null`.
+
+An administrator can configure the following sample policy. The reference is synthetic. For a live shop, the merchant determines the authorized source, the current observation and the freshness window.
+
+```json
+{
+  "acceptedTenderCurrencies": ["VES"],
+  "tenderExchangePolicy": {
+    "maxRateAgeSeconds": 3600,
+    "rates": [{
+      "fromCurrency": "USD",
+      "toCurrency": "VES",
+      "rate": "50",
+      "source": "Synthetic reference",
+      "asOf": "2026-07-15T12:00:00Z"
+    }]
+  }
+}
+```
+
+PATCH replaces the supplied currency array or exchange policy as a whole. Use an empty currency array to remove extra currencies or an empty `rates` array to clear the rates. Use one rate per distinct pair, in either direction, with a positive value and a source. The `asOf` instant is the source observation time. Rates observed in the future or older than `maxRateAgeSeconds` fail checkout. Corrections replace the current rate and require new checkouts to confirm the corrected observation. Existing sales retain their original rate data.
+
+With a USD 10.00 quote and the above rate while it is current, USD 4.00 plus VES 350.00 books USD 11.00 in tender. Selecting VES change returns VES 50.00. The sale response contains `tenders` and `change` with their original currency, amount, `currencyMinorUnits`, `saleAmount` in the quote currency, and the exact applied `exchangeRate` where needed. Legacy and tenderless sales return `tenders: []` and `change: null`. Refunds and voids retain the original payment details.
+
+Send the same `Idempotency-Key` and checkout request on retry. A successful replay returns the recorded payment and affects neither stock nor tender a second time, even after the rates change. Changing the tender details for the same key returns HTTP 409. Checkout returns HTTP 422 for `INVALID_TENDER`, `TENDER_CURRENCY_NOT_ACCEPTED`, `TENDER_RATE_UNAVAILABLE`, `TENDER_RATE_STALE`, `TENDER_RATE_CHANGED`, `INSUFFICIENT_TENDER`, or `TENDER_CHANGE_UNAVAILABLE`.
 
 ### POST `/api/v1/transactions/{id}/refund`
 
@@ -909,7 +1043,11 @@ HTTP 200 returns `previewId`, `valid`, and ordered `rows`. Each row includes its
 
 `POST /api/v1/opening-imports/apply` accepts the same inventory roles as preview. Supply `importKey` (a UUID chosen once by the client), `previewId`, and `source` (the original preview request including any mapped columns). Confirming a valid preview posts one positive adjustment per row, including the warehouse, measured base quantity and submitting user. The receipt, adjustments and source-row links commit together.
 
-A successful submission or identical retry returns HTTP 200 with `{"importKey":"…","previewId":"…","postedRows":2}`. Retain the key through network retries. `GET /api/v1/opening-imports/{importKey}` returns the same receipt within its workspace and returns 404 for an unknown key. A completed retry can retrieve its receipt after catalog changes.
+A successful submission or identical retry returns HTTP 200 with `{"importKey":"…","previewId":"…","postedRows":2}`. Keep the same key, preview ID and source through network retries. `GET /api/v1/opening-imports/{importKey}` returns the same receipt. A completed retry can retrieve its receipt after catalog changes.
+
+`GET /api/v1/opening-imports/{importKey}/progress` returns the committed outcome with `importKey`, `previewId`, `status: "COMPLETED"`, `postedRows` and ordered `rows`. Each row contains its original physical `rowNumber` and the committed `movementId`. Empty source lines can leave gaps in row numbers. The response includes at most 5,000 row links. Both receipt endpoints require access to every warehouse in the import.
+
+Confirmation is synchronous. After a timeout or interruption, look up the original key. A 404 can mean the confirmation has yet to commit, the key has no receipt, or the caller lacks access. Retrying the identical confirmation with the original key either returns the committed receipt or runs the original atomic confirmation. An interrupted transaction rolls back its adjustments, audit entry and row links together. The server retains the receipt, request fingerprint and movement links.
 
 HTTP 409 codes include `IMPORT_KEY_CONFLICT` for a key reused with different input, `STALE_OPENING_PREVIEW` when the reviewed sheet or its catalog resolution has changed, and `PREVIEW_ALREADY_APPLIED` when another key already posted the same preview. A preview with row errors returns HTTP 422 and leaves balances unchanged.
 
@@ -976,8 +1114,8 @@ Each summary contains `id, productId, productName, fromWarehouseId, fromWarehous
 | `businessDay` | Optional ISO date in the configured workspace time zone (UTC for an unconfigured workspace). Defaults to the day of `asOf`. |
 | `asOf` | Optional ISO instant, inclusive, up to the current time. A historical business day ends just before the next local midnight, including on DST changes. |
 | `cutoff` | UUID returned by the first request. Supply it instead of `businessDay` and `asOf` for subsequent pages, drills and downloads. |
-| `warehouseId`, `productId` | Optional filters, shared by all three endpoints. |
-| `page`, `size` | Zero-based page and page size from 1 to 100 (default 50). The CSV contains all matching rows. |
+| `warehouseId`, `productId` | Optional filters shared by the report, movement and export endpoints. |
+| `page`, `size` | Zero-based page and page size from 1 to 100 (default 50). Both downloads contain all matching rows. |
 
 The summary returns `cutoff`, `businessDay`, `businessTimeZone`, `asOf`, `items`, `page`, `size`, `total` (matching SKU/site rows) and `totals` (all matching rows grouped by base unit). Each row contains `productId`, `sku`, `productName`, `warehouseId`, `warehouseName`, `baseUnit`, `opening`, `movement`, `closing` and `inTransit`. Totals contain the same four quantities and the base unit. Quantities are exact decimal strings. Opening is the on-hand balance before local midnight. Movement is the signed change during that business day through the cutoff. Closing is their sum. Shipment dispatch assigns in-transit quantity to its destination exactly once. A receipt moves it to destination on-hand at the receipt posting's timestamp. A loss reduces only transit.
 
@@ -985,4 +1123,21 @@ The summary returns `cutoff`, `businessDay`, `businessTimeZone`, `asOf`, `items`
 
 `GET /api/v1/stock-movements/report/export.csv` streams UTF-8 CSV in the same SKU/site order as the summary, with exact numeric columns, quoted text and formula-leading text prefixed with an apostrophe. The response includes `X-Report-Cutoff`. Reuse the dashboard cutoff for a matching export.
 
+`GET /api/v1/stock-movements/report/export.xlsx` returns an Excel workbook with Summary, Products, Warehouses, Stock by Warehouse, Stock Movements and Inventory Audit. Pass `language=es` for Spanish labels and filenames. The workbook uses the same ledger cutoff and scope as the summary, and captures authorized catalog, prices, locations, and audit rows in one read transaction. It labels the business date, ledger cutoff, catalog capture time, timezone and scope. Movement and inventory audit history run through the selected date and cutoff. The product inbound, outbound and net totals cover the selected business date.
+
+The indicative retail valuation multiplies on-hand stock by the selling price captured during workbook generation. It groups values by currency and quantities by unit, with warehouse subtotals. Zero-price stock is marked unpriced. Transit is reported separately and has no value in inventory totals. Decimal values above Excel's 15-significant-digit limit are stored as exact text. The XLSX response includes `X-Report-Cutoff` and `Cache-Control: no-store`. If workbook limits are exceeded, HTTP 422 returns `REPORT_WORKBOOK_LIMIT`. Request a smaller warehouse scope or an earlier business date to retry.
+
 A cutoff pins committed movements and shipment losses as well as the regional day boundaries. New or initially uncommitted backdated postings appear in a newly requested report. Location access is checked again on each request, and the displayed SKU and location labels are current. Each cutoff belongs to its original workspace and user, expires after 24 hours and returns 404 when unavailable. Request a new report to refresh it. Each new cutoff removes up to 128 expired records.
+
+`GET /api/v1/stock-movements/report/export.pdf` returns the same six report tables in one PDF. Set
+`section=products`, `warehouses`, `stock-movements` or `inventory-audit` to download one table. Omit `section`
+or use `section=full` for the complete report. Pass the same cutoff, warehouse, product and language
+parameters as for the workbook. The PDF contains all qualifying rows in the same order and repeats column
+headers, business day, ledger cutoff, catalog capture time, warehouse scope and page number on each page.
+The response is an attachment and includes `X-Report-Cutoff` and `Cache-Control: no-store`.
+
+PDFs and workbooks capture current catalog and selling prices when each download runs. The ledger cutoff
+applies to ledger postings. It does not make catalog names, prices or location assignments historical.
+If the PDF exceeds its limits, HTTP 422 returns `REPORT_PDF_LIMIT`. Retry with a section, a smaller warehouse
+scope or an earlier business date. If a field contains a character outside the embedded font, HTTP 422
+returns `REPORT_PDF_UNSUPPORTED_TEXT`. The workbook can still represent those fields.

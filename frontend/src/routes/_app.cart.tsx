@@ -19,7 +19,7 @@ function CartPage() {
   const { t, language } = useI18n();
   const cart = useCart();
   const { salesEnabled, settings } = useSettingsContext();
-  if (!settings || !salesEnabled) {
+  if ((!settings || !salesEnabled) && !cart.attempt) {
     return (
       <PageHeader
         title={t("shop.cart")}
@@ -59,7 +59,7 @@ function CartPage() {
                     <div className="text-xs text-muted-foreground">{i.warehouseName}</div>
                   )}
                 </div>
-                <div className="flex items-center gap-1">
+                <fieldset className="flex items-center gap-1" disabled={cart.locked}>
                   {i.units && (i.units.baseUnit !== "PIECE" || i.units.unitsPerCase) ? (
                     <MeasuredCartQuantity
                       qty={i.qty}
@@ -101,14 +101,12 @@ function CartPage() {
                       </Button>
                     </>
                   )}
-                </div>
-                <div className="w-24 text-right text-sm tabular-nums">
-                  {currency(i.qty * i.unitPrice, language, i.priceCurrency, cart.minorUnits)}
-                </div>
+                </fieldset>
                 <Button
                   aria-label={t("shop.remove", { name: i.name })}
                   size="icon"
                   variant="ghost"
+                  disabled={cart.locked}
                   onClick={() => cart.remove(i.productId, i.warehouseId)}
                 >
                   <Trash2 className="h-4 w-4" />
@@ -118,36 +116,22 @@ function CartPage() {
           </Card>
 
           <Card className="p-4">
-            <div className="space-y-1 text-sm">
-              <div className="flex justify-between text-muted-foreground">
-                <span>{t("shop.subtotal")}</span>
-                <span className="tabular-nums">
-                  {cart.preview
-                    ? currency(cart.preview.subtotal, language, cart.currencyCode, cart.minorUnits)
-                    : "—"}
-                </span>
-              </div>
-              <div className="flex justify-between text-muted-foreground">
-                <span>{cart.taxLineLabel}</span>
-                <span className="tabular-nums">
-                  {cart.preview
-                    ? currency(cart.preview.tax, language, cart.currencyCode, cart.minorUnits)
-                    : "—"}
-                </span>
-              </div>
-              <div className="flex justify-between pt-2 text-base font-semibold">
-                <span>{t("shop.total")}</span>
-                <span className="tabular-nums">
-                  {cart.preview
-                    ? currency(cart.preview.total, language, cart.currencyCode, cart.minorUnits)
-                    : "—"}
-                </span>
-              </div>
-            </div>
+            {cart.attempt && (
+              <p role="status" className="text-sm">
+                {t("shop.payment.pending")}
+              </p>
+            )}
             <Button asChild className="mt-4 w-full">
-              <Link to="/cashier">{t("shop.continue")}</Link>
+              <Link to="/cashier" search={{ checkout: true }}>
+                {t(cart.attempt ? "shop.payment.resume" : "shop.continue")}
+              </Link>
             </Button>
-            <Button variant="ghost" className="mt-2 w-full" onClick={cart.clear}>
+            <Button
+              variant="ghost"
+              className="mt-2 w-full"
+              disabled={cart.locked}
+              onClick={cart.clear}
+            >
               {t("shop.clear")}
             </Button>
           </Card>

@@ -16,12 +16,22 @@ const settingsFields: Record<string, string> = {
   salesEnabled: "salesEnabled",
 };
 
-export function auditLabels(entry: AuditEntry, t: (key: string) => string) {
-  function label(prefix: string, code: string) {
-    const key = "management." + prefix + "." + code;
-    return Object.hasOwn(messages, key) ? t(key) : code;
-  }
+export function auditLabel(
+  prefix: "action" | "entity" | "role",
+  code: string,
+  t: (key: string) => string,
+) {
+  const key = "management." + prefix + "." + code;
+  return Object.hasOwn(messages, key) ? t(key) : code;
+}
 
+export function auditActorLabel(entry: AuditEntry, t: (key: string) => string) {
+  return (
+    entry.userName?.trim() || (entry.userId ? shortId(entry.userId) : t("management.deletedActor"))
+  );
+}
+
+export function auditLabels(entry: AuditEntry, t: (key: string) => string) {
   let details = entry.details?.trim() ?? "";
   if (details && entry.action === "SETTINGS_UPDATED") {
     details = details
@@ -35,15 +45,13 @@ export function auditLabels(entry: AuditEntry, t: (key: string) => string) {
     (entry.action === "ROLE_CHANGED" || entry.action === "ROLE_STEPPED_DOWN_FROM_ADMIN")
   ) {
     const role = details.toLowerCase();
-    if (Object.hasOwn(messages, "management.role." + role)) details = label("role", role);
+    if (Object.hasOwn(messages, "management.role." + role)) details = auditLabel("role", role, t);
   }
 
   return {
-    action: label("action", entry.action),
-    entity: label("entity", entry.entity),
-    actor:
-      entry.userName?.trim() ||
-      (entry.userId ? shortId(entry.userId) : t("management.deletedActor")),
+    action: auditLabel("action", entry.action, t),
+    entity: auditLabel("entity", entry.entity, t),
+    actor: auditActorLabel(entry, t),
     details,
   };
 }

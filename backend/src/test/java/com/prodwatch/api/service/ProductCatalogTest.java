@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -18,6 +19,8 @@ import com.prodwatch.api.dto.product.CatalogSort;
 import com.prodwatch.api.dto.product.ProductResponse;
 import com.prodwatch.api.dto.product.ProductUnits;
 import com.prodwatch.api.dto.product.ProductUpdate;
+import com.prodwatch.api.dto.product.SupplierPartInput;
+import com.prodwatch.api.dto.product.SupplierPartReference;
 import com.prodwatch.api.entity.AppRole;
 import com.prodwatch.api.entity.Ecosystem;
 import com.prodwatch.api.entity.Product;
@@ -93,6 +96,54 @@ class ProductCatalogTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void generatesBoundedUniqueSkusAndPreservesExistingAssignments() throws Exception {
+        var existing = products.create(new ProductCreate("Existing", "PANADERIA-CAFE", "Other",
+                BigDecimal.ONE, "USD", warehouse.getId(), 0, List.of()), worker);
+        var accented = products.create(new ProductCreate("Café", null, "Panadería",
+                BigDecimal.ONE, "USD", warehouse.getId(), 0, List.of()), worker);
+        assertThat(accented.sku()).isEqualTo("PANADERIA-CAFE-2");
+        var longProduct = new ProductCreate("é".repeat(255), "  ", "Á".repeat(128),
+                BigDecimal.ONE, "USD", warehouse.getId(), 0, List.of());
+        var firstLong = products.create(longProduct, worker);
+        var secondLong = products.create(longProduct, worker);
+        assertThat(firstLong.sku()).hasSize(64);
+        assertThat(secondLong.sku()).hasSize(64).endsWith("-2").isNotEqualTo(firstLong.sku());
+        var punctuation = products.create(new ProductCreate("!?", "", "!?@",
+                BigDecimal.ONE, "USD", warehouse.getId(), 0, List.of()), worker);
+        assertThat(punctuation.sku()).isEqualTo("ITEM");
+
+        var renamed = products.update(accented.id(),
+                new ProductUpdate("Coffee", null, "Drinks", null, null, null, null, null), worker);
+        assertThat(renamed.sku()).isEqualTo(accented.sku());
+        assertThat(products.update(renamed.id(),
+                new ProductUpdate(null, "MY-CAFE", null, null, null, null, null, null), worker).sku())
+                .isEqualTo("MY-CAFE");
+        assertThatThrownBy(() -> products.update(renamed.id(),
+                new ProductUpdate(null, existing.sku(), null, null, null, null, null, null), worker))
+                .isInstanceOfSatisfying(BusinessRuleException.class,
+                        ex -> assertThat(ex.getCode()).isEqualTo("SKU_ALREADY_EXISTS"));
+    }
+
+    @Test
+    void productCreateApiAcceptsOmittedSkuAndRejectsBlankNamesAndExplicitDuplicates() throws Exception {
+        var body = """
+                {"name":"%s","category":"Drinks","price":1,"priceCurrency":"USD",
+                 "warehouseId":"%s","images":[]%s}
+                """;
+        String token = TestFixtures.bearerHeader(TestFixtures.WORKER_ID);
+        mvc.perform(post("/api/v1/products").header("Authorization", token).contentType(APPLICATION_JSON)
+                        .content(body.formatted("Café", warehouse.getId(), "")))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.sku").value("DRINKS-CAFE"));
+        mvc.perform(post("/api/v1/products").header("Authorization", token).contentType(APPLICATION_JSON)
+                        .content(body.formatted("Different", warehouse.getId(), ",\"sku\":\"DRINKS-CAFE\"")))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("SKU_ALREADY_EXISTS"));
+        mvc.perform(post("/api/v1/products").header("Authorization", token).contentType(APPLICATION_JSON)
+                        .content(body.formatted("  ", warehouse.getId(), "")))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void catalogPagesKeepTiesStableAndFilterBeforeTakingThePage() throws Exception {
         var remote = TestFixtures.saveWarehouse(warehouses, ecosystems, "Remote", "Fixture");
         var admin = TestFixtures.currentUser(TestFixtures.ADMIN_ID, AppRole.admin);
@@ -151,6 +202,111 @@ class ProductCatalogTest extends AbstractIntegrationTest {
         assertThatThrownBy(() -> products.update(id, update(new ProductUnits(ProductUnit.KG, 3, null, null, null)), worker))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessageContaining("base unit is fixed");
+    }
+
+    @Test
+    void supplierLookupUsesLiteralPartsWithinTheWorkspace() throws Exception {
+        var refs = List.of(new SupplierPartInput("EMPI", "0012-AB"),
+                new SupplierPartInput("empi", "0012-ab"), new SupplierPartInput("Otro", "0012-AB"));
+        var units = new ProductUnits(ProductUnit.PIECE, 0, BigDecimal.TEN, "0012-AB", "012-AB");
+        var first = products.create(new ProductCreate("Adapter", "ADAPTER", "general", BigDecimal.TEN,
+                "USD", warehouse.getId(), 0, List.of(), units, null, refs), worker);
+        var supplier = first.supplierReferences().get(0).supplierId();
+        assertThat(first.supplierReferences()).extracting(SupplierPartReference::supplierName)
+                .containsExactly("EMPI", "EMPI", "Otro");
+        assertThat(first.supplierReferences().get(1).supplierId()).isEqualTo(supplier);
+        assertThat(products.findBySupplierPart(supplier, "0012-AB", worker)).contains(first.id());
+        assertThat(products.findBySupplierPart(supplier, "0012-ab", worker)).contains(first.id());
+        assertThat(products.findBySupplierPart(supplier, "012-AB", worker)).isEmpty();
+        assertThat(products.findBySupplierPart(supplier, "0012-AB ", worker)).isEmpty();
+        assertThat(products.getByBarcode("0012-AB", null, worker).product().id()).isEqualTo(first.id());
+
+        Ecosystem other = TestFixtures.otherEcosystem(ecosystems);
+        TestFixtures.seedUserInEcosystem(profiles, roles, other, TestFixtures.OTHER_ADMIN_ID, AppRole.admin);
+        var otherAdmin = TestFixtures.currentUser(TestFixtures.OTHER_ADMIN_ID, other.getId(), AppRole.admin);
+        var otherWarehouse = TestFixtures.saveWarehouse(warehouses, other, "Other", "Fixture");
+        var foreign = products.create(new ProductCreate("Other adapter", "ADAPTER", "general", BigDecimal.ONE,
+                "USD", otherWarehouse.getId(), 0, List.of(), null, null, refs.subList(0, 1)), otherAdmin);
+        var otherSupplier = foreign.supplierReferences().get(0).supplierId();
+        assertThat(otherSupplier).isNotEqualTo(supplier);
+        assertThat(products.findBySupplierPart(supplier, "0012-AB", otherAdmin)).isEmpty();
+        assertThat(products.findBySupplierPart(otherSupplier, "0012-AB", otherAdmin)).contains(foreign.id());
+
+        var token = TestFixtures.bearerHeader(TestFixtures.WORKER_ID);
+        mvc.perform(patch("/api/v1/products/{id}", first.id()).header("Authorization", token)
+                        .contentType(APPLICATION_JSON).content("{\"price\":24}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sku").value("ADAPTER"))
+                .andExpect(jsonPath("$.supplierReferences[0].partNumber").value("0012-AB"))
+                .andExpect(jsonPath("$.units.baseBarcode").value("0012-AB"));
+        assertThat(products.findBySupplierPart(supplier, "0012-AB", worker)).contains(first.id());
+        var changed = products.get(first.id(), worker);
+        assertThat(changed.price()).isEqualByComparingTo("24");
+        assertThat(changed.stock()).isZero();
+
+        mvc.perform(patch("/api/v1/products/{id}", first.id()).header("Authorization", token)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"supplierReferences":[{"supplierName":"EMPI","partNumber":12}]}
+                                """))
+                .andExpect(status().isBadRequest());
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(patch("/api/v1/products/{id}", first.id()).header("Authorization", token)
+                            .contentType(APPLICATION_JSON).content("{\"supplierReferences\":[]}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.supplierReferences").isEmpty());
+        }
+        assertThat(products.findBySupplierPart(supplier, "0012-AB", worker)).isEmpty();
+    }
+
+    @Test
+    void catalogPagesMatchLiteralSupplierPartsWithoutDuplicatingProducts() throws Exception {
+        var first = products.create(new ProductCreate("Adapter", "ADAPTER", "general", BigDecimal.TEN,
+                "USD", warehouse.getId(), 0, List.of(), ProductUnits.PIECES, null, List.of(
+                        new SupplierPartInput("EMPI", "0012-AB_%"),
+                        new SupplierPartInput("EMPI", "0012-AB_%B"),
+                        new SupplierPartInput("EMPI", "OTHER"))), worker);
+        TestFixtures.seedUser(profiles, roles, ecosystems, TestFixtures.ADMIN_ID, AppRole.admin);
+        var admin = TestFixtures.currentUser(TestFixtures.ADMIN_ID, AppRole.admin);
+        var remote = TestFixtures.saveWarehouse(warehouses, ecosystems, "Remote", "Fixture");
+        var second = products.create(new ProductCreate("Bracket", "BRACKET", "general", BigDecimal.ONE,
+                "USD", remote.getId(), 0, List.of(), ProductUnits.PIECES, null,
+                List.of(new SupplierPartInput("Otro", "0012-AB_%"))), admin);
+        var other = TestFixtures.otherEcosystem(ecosystems);
+        TestFixtures.seedUserInEcosystem(profiles, roles, other, TestFixtures.OTHER_ADMIN_ID, AppRole.admin);
+        var otherAdmin = TestFixtures.currentUser(TestFixtures.OTHER_ADMIN_ID, other.getId(), AppRole.admin);
+        var foreignSite = TestFixtures.saveWarehouse(warehouses, other, "Foreign", "Fixture");
+        products.create(new ProductCreate("Foreign", "FOREIGN", "general", BigDecimal.ONE, "USD",
+                foreignSite.getId(), 0, List.of(), ProductUnits.PIECES, null,
+                List.of(new SupplierPartInput("EMPI", "0012-AB_%"))), otherAdmin);
+
+        var token = TestFixtures.bearerHeader(TestFixtures.WORKER_ID);
+        mvc.perform(get("/api/v1/products/search").header("Authorization", token)
+                        .param("search", "0012-ab_%").param("size", "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(2))
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(first.id().toString()))
+                .andExpect(jsonPath("$.content[0].sku").value("ADAPTER"))
+                .andExpect(jsonPath("$.content[0].supplierReferences").doesNotExist())
+                .andExpect(jsonPath("$.content[0].matchedSupplierReferences.length()").value(2))
+                .andExpect(jsonPath("$.content[0].matchedSupplierReferences[0].supplierName").value("EMPI"))
+                .andExpect(jsonPath("$.content[0].matchedSupplierReferences[1].partNumber").value("0012-AB_%B"));
+        mvc.perform(get("/api/v1/products/search").header("Authorization", token)
+                        .param("search", "12-AB").param("size", "1").param("page", "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(2))
+                .andExpect(jsonPath("$.content[0].id").value(second.id().toString()))
+                .andExpect(jsonPath("$.content[0].warehouseId").isEmpty())
+                .andExpect(jsonPath("$.content[0].matchedSupplierReferences[0].supplierName").value("Otro"));
+        mvc.perform(get("/api/v1/products/search").header("Authorization", token)
+                        .param("search", "_%").param("warehouseId", warehouse.getId().toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(first.id().toString()));
+        mvc.perform(get("/api/v1/products/search").header("Authorization", token)
+                        .param("search", "0012-AB").param("warehouseId", remote.getId().toString()))
+                .andExpect(status().isNotFound());
+        assertThat(products.search(null, "ADAPTER", false, null, CatalogSort.NAME, 0, 10, worker)
+                .content().get(0).matchedSupplierReferences()).isNull();
+        assertThat(products.search(null, "EMPI", false, null, CatalogSort.NAME, 0, 10, worker)
+                .content()).isEmpty();
     }
 
     @Test

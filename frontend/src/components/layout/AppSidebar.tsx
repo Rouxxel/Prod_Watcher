@@ -13,6 +13,8 @@ import {
   Receipt,
   Users,
   Settings,
+  Truck,
+  ClipboardList,
 } from "lucide-react";
 import {
   Sidebar,
@@ -30,6 +32,7 @@ import {
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { RoleBadge } from "./RoleBadge";
 import { useCurrentUser } from "@/hooks/use-current-user";
+import { useSettingsContext } from "@/hooks/use-settings";
 import type { Role } from "@/types";
 
 type Item = { title: string; url: string; icon: typeof Package; roles?: Role[] };
@@ -39,6 +42,12 @@ const inventoryItems: Item[] = [
   { title: "management.products", url: "/products", icon: Package },
   { title: "management.warehouses", url: "/warehouses", icon: Warehouse },
   { title: "management.stockMovements", url: "/stock-movements", icon: ArrowLeftRight },
+  {
+    title: "purchaseOrders.title",
+    url: "/purchase-orders",
+    icon: ClipboardList,
+    roles: ["admin", "warehouse_manager", "warehouse_worker", "inspector"],
+  },
   {
     title: "management.inventoryAudit",
     url: "/audit",
@@ -64,6 +73,7 @@ const sellingItems: Item[] = [
 ];
 
 const adminItems: Item[] = [
+  { title: "suppliers.title", url: "/suppliers", icon: Truck, roles: ["admin"] },
   { title: "management.usersRoles", url: "/users", icon: Users, roles: ["admin"] },
   { title: "management.settings", url: "/settings", icon: Settings, roles: ["admin"] },
 ];
@@ -74,6 +84,7 @@ export function AppSidebar() {
   const collapsed = state === "collapsed";
   const path = useRouterState({ select: (s) => s.location.pathname });
   const { user } = useCurrentUser();
+  const { businessName } = useSettingsContext();
   const { mode } = useAppMode();
 
   const visible = (items: Item[]) =>
@@ -144,6 +155,11 @@ export function AppSidebar() {
       </SidebarContent>
       {user && (
         <SidebarFooter className={collapsed ? "px-1 py-3" : "px-3 py-3"}>
+          {!collapsed && businessName.trim() && (
+            <div className="truncate text-sm font-semibold" title={businessName}>
+              {businessName}
+            </div>
+          )}
           <div className={`flex items-center gap-2 ${collapsed ? "justify-center" : ""}`}>
             <Avatar className="h-8 w-8 shrink-0">
               <AvatarFallback className="bg-primary/20 text-xs text-primary-foreground">
@@ -159,14 +175,6 @@ export function AppSidebar() {
                 <div className="min-w-0 flex-1 leading-tight">
                   <div className="truncate text-sm font-medium">{user.name}</div>
                   <div className="truncate text-xs text-muted-foreground">{user.email}</div>
-                  {user.ecosystemName && (
-                    <div
-                      className="truncate text-[10px] text-muted-foreground/80"
-                      title={user.ecosystemId}
-                    >
-                      {user.ecosystemName}
-                    </div>
-                  )}
                 </div>
                 <RoleBadge role={user.role} />
               </>

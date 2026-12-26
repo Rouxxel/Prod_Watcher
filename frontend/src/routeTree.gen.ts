@@ -18,8 +18,10 @@ import { Route as AppAuditRouteImport } from './routes/_app.audit'
 import { Route as AppCartRouteImport } from './routes/_app.cart'
 import { Route as AppCashierRouteImport } from './routes/_app.cashier'
 import { Route as AppProductsRouteImport } from './routes/_app.products'
+import { Route as AppPurchaseOrdersRouteImport } from './routes/_app.purchase-orders'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppStockMovementsRouteImport } from './routes/_app.stock-movements'
+import { Route as AppSuppliersRouteImport } from './routes/_app.suppliers'
 import { Route as AppTransactionsRouteImport } from './routes/_app.transactions'
 import { Route as AppUsersRouteImport } from './routes/_app.users'
 import { Route as AppWarehousesRouteImport } from './routes/_app.warehouses'
@@ -68,6 +70,11 @@ const AppProductsRoute = AppProductsRouteImport.update({
   path: '/products',
   getParentRoute: () => AppRoute,
 } as any)
+const AppPurchaseOrdersRoute = AppPurchaseOrdersRouteImport.update({
+  id: '/purchase-orders',
+  path: '/purchase-orders',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppSettingsRoute = AppSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -76,6 +83,11 @@ const AppSettingsRoute = AppSettingsRouteImport.update({
 const AppStockMovementsRoute = AppStockMovementsRouteImport.update({
   id: '/stock-movements',
   path: '/stock-movements',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSuppliersRoute = AppSuppliersRouteImport.update({
+  id: '/suppliers',
+  path: '/suppliers',
   getParentRoute: () => AppRoute,
 } as any)
 const AppTransactionsRoute = AppTransactionsRouteImport.update({
@@ -103,8 +115,10 @@ export interface FileRoutesByFullPath {
   '/cart': typeof AppCartRoute
   '/cashier': typeof AppCashierRoute
   '/products': typeof AppProductsRoute
+  '/purchase-orders': typeof AppPurchaseOrdersRoute
   '/settings': typeof AppSettingsRoute
   '/stock-movements': typeof AppStockMovementsRoute
+  '/suppliers': typeof AppSuppliersRoute
   '/transactions': typeof AppTransactionsRoute
   '/users': typeof AppUsersRoute
   '/warehouses': typeof AppWarehousesRoute
@@ -117,8 +131,10 @@ export interface FileRoutesByTo {
   '/cart': typeof AppCartRoute
   '/cashier': typeof AppCashierRoute
   '/products': typeof AppProductsRoute
+  '/purchase-orders': typeof AppPurchaseOrdersRoute
   '/settings': typeof AppSettingsRoute
   '/stock-movements': typeof AppStockMovementsRoute
+  '/suppliers': typeof AppSuppliersRoute
   '/transactions': typeof AppTransactionsRoute
   '/users': typeof AppUsersRoute
   '/warehouses': typeof AppWarehousesRoute
@@ -134,8 +150,10 @@ export interface FileRoutesById {
   '/_app/cart': typeof AppCartRoute
   '/_app/cashier': typeof AppCashierRoute
   '/_app/products': typeof AppProductsRoute
+  '/_app/purchase-orders': typeof AppPurchaseOrdersRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/stock-movements': typeof AppStockMovementsRoute
+  '/_app/suppliers': typeof AppSuppliersRoute
   '/_app/transactions': typeof AppTransactionsRoute
   '/_app/users': typeof AppUsersRoute
   '/_app/warehouses': typeof AppWarehousesRoute
@@ -152,8 +170,10 @@ export interface FileRouteTypes {
     | '/cart'
     | '/cashier'
     | '/products'
+    | '/purchase-orders'
     | '/settings'
     | '/stock-movements'
+    | '/suppliers'
     | '/transactions'
     | '/users'
     | '/warehouses'
@@ -166,8 +186,10 @@ export interface FileRouteTypes {
     | '/cart'
     | '/cashier'
     | '/products'
+    | '/purchase-orders'
     | '/settings'
     | '/stock-movements'
+    | '/suppliers'
     | '/transactions'
     | '/users'
     | '/warehouses'
@@ -182,8 +204,10 @@ export interface FileRouteTypes {
     | '/_app/cart'
     | '/_app/cashier'
     | '/_app/products'
+    | '/_app/purchase-orders'
     | '/_app/settings'
     | '/_app/stock-movements'
+    | '/_app/suppliers'
     | '/_app/transactions'
     | '/_app/users'
     | '/_app/warehouses'
@@ -262,6 +286,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppProductsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/purchase-orders': {
+      id: '/_app/purchase-orders'
+      path: '/purchase-orders'
+      fullPath: '/purchase-orders'
+      preLoaderRoute: typeof AppPurchaseOrdersRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/settings': {
       id: '/_app/settings'
       path: '/settings'
@@ -274,6 +305,13 @@ declare module '@tanstack/react-router' {
       path: '/stock-movements'
       fullPath: '/stock-movements'
       preLoaderRoute: typeof AppStockMovementsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/suppliers': {
+      id: '/_app/suppliers'
+      path: '/suppliers'
+      fullPath: '/suppliers'
+      preLoaderRoute: typeof AppSuppliersRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/transactions': {
@@ -305,8 +343,10 @@ interface AppRouteChildren {
   AppCartRoute: typeof AppCartRoute
   AppCashierRoute: typeof AppCashierRoute
   AppProductsRoute: typeof AppProductsRoute
+  AppPurchaseOrdersRoute: typeof AppPurchaseOrdersRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppStockMovementsRoute: typeof AppStockMovementsRoute
+  AppSuppliersRoute: typeof AppSuppliersRoute
   AppTransactionsRoute: typeof AppTransactionsRoute
   AppUsersRoute: typeof AppUsersRoute
   AppWarehousesRoute: typeof AppWarehousesRoute
@@ -318,8 +358,10 @@ const AppRouteChildren: AppRouteChildren = {
   AppCartRoute: AppCartRoute,
   AppCashierRoute: AppCashierRoute,
   AppProductsRoute: AppProductsRoute,
+  AppPurchaseOrdersRoute: AppPurchaseOrdersRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppStockMovementsRoute: AppStockMovementsRoute,
+  AppSuppliersRoute: AppSuppliersRoute,
   AppTransactionsRoute: AppTransactionsRoute,
   AppUsersRoute: AppUsersRoute,
   AppWarehousesRoute: AppWarehousesRoute,

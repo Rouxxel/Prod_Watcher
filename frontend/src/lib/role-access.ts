@@ -52,7 +52,7 @@ export function canAdminStepDown(
   return countActiveAdmins(users) >= 2;
 }
 
-export const ADMIN_ONLY_PATHS = ["/users", "/settings"] as const;
+export const ADMIN_ONLY_PATHS = ["/users", "/settings", "/suppliers"] as const;
 
 export function isAdminOnlyPath(path: string): boolean {
   return ADMIN_ONLY_PATHS.some((p) => path === p || path.startsWith(`${p}/`));

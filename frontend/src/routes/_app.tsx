@@ -34,9 +34,15 @@ export const Route = createFileRoute("/_app")({
   component: AppLayout,
 });
 
-const INVENTORY_PATHS = ["/", "/products", "/warehouses", "/stock-movements", "/audit"];
+const INVENTORY_PATHS = [
+  "/",
+  "/products",
+  "/warehouses",
+  "/stock-movements",
+  "/purchase-orders",
+  "/audit",
+];
 const SELLING_PATHS = ["/cashier", "/cart", "/transactions"];
-const ADMIN_PATHS = ["/users", "/settings"];
 
 function WorkingLocationProvider({ children }: { children: ReactNode }) {
   const location = useLocationState();
@@ -89,7 +95,7 @@ function AppLayout() {
     return <ModeSelectScreen />;
   }
 
-  const isAdmin = ADMIN_PATHS.some((p) => path === p || path.startsWith(p + "/"));
+  const isAdmin = isAdminOnlyPath(path);
   const inInventory = INVENTORY_PATHS.some((p) => (p === "/" ? path === "/" : path.startsWith(p)));
   const inSelling = SELLING_PATHS.some((p) => path.startsWith(p));
 
@@ -101,7 +107,7 @@ function AppLayout() {
     return <Navigate to={defaultPathForRole(user.role)} />;
   }
 
-  if (!isAdminRole(user.role) && isAdminOnlyPath(path)) {
+  if (!isAdminRole(user.role) && isAdmin) {
     return <Navigate to={defaultPathForRole(user.role)} />;
   }
 

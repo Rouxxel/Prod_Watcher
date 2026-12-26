@@ -6,6 +6,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import com.prodwatch.api.dto.product.ProductTax;
+import com.prodwatch.api.dto.product.ProductTax.PriceConvention;
+
 import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -45,6 +48,13 @@ public class Product {
 
     @Column(name = "category", nullable = false)
     private String category;
+
+    @Column(name = "tax_category_code", length = 64)
+    private String taxCategoryCode;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "price_convention", length = 5)
+    private PriceConvention priceConvention;
 
     @Column(name = "price", nullable = false, precision = 14, scale = 4)
     private BigDecimal price;
@@ -153,6 +163,15 @@ public class Product {
 
     public void setCategory(String category) {
         this.category = category;
+    }
+
+    public ProductTax getTax() {
+        return taxCategoryCode == null ? null : new ProductTax(taxCategoryCode, priceConvention);
+    }
+
+    public void setTax(ProductTax tax) {
+        taxCategoryCode = tax.categoryCode();
+        priceConvention = tax.priceConvention();
     }
 
     public BigDecimal getPrice() {

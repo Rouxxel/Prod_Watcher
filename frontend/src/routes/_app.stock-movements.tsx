@@ -188,7 +188,7 @@ function MovementsPage() {
         <MovementFormDialog
           open={dialogOpen}
           onOpenChange={setDialogOpen}
-          products={products.data}
+          defaultProduct={products.data[0]}
           warehouses={warehouses.data}
           workingWarehouseId={current?.id ?? null}
           refreshWarehouses={refresh}

@@ -36,9 +36,44 @@ CREATE TABLE IF NOT EXISTS warehouses (
     id            UUID NOT NULL PRIMARY KEY,
     name          VARCHAR(255) NOT NULL,
     location      VARCHAR(255) NOT NULL,
+    country_code  VARCHAR(2),
+    region_code   VARCHAR(6),
+    street_address VARCHAR(255),
     ecosystem_id  UUID         NOT NULL DEFAULT '33333333-3333-4333-8333-333333333301' REFERENCES ecosystems (id),
     created_at    TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at    TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+    updated_at    TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    address_status varchar(16) NOT NULL DEFAULT 'UNVERIFIED',
+    CONSTRAINT warehouses_address_status_valid CHECK (
+        address_status = 'UNVERIFIED'
+        OR (country_code IS NOT NULL AND address_status IN ('VERIFIED', 'REVIEW_REQUESTED'))
+    ),
+    CONSTRAINT warehouses_address_complete CHECK (
+        (country_code IS NULL AND region_code IS NULL AND street_address IS NULL)
+        OR
+        (country_code IS NOT NULL AND REGEXP_LIKE(country_code, '^[A-Z]{2}$')
+            AND street_address IS NOT NULL AND TRIM(street_address) <> ''
+            AND (region_code IS NULL OR (
+                REGEXP_LIKE(region_code, '^[A-Z]{2}-[A-Z0-9]{1,3}$') AND LEFT(region_code, 2) = country_code
+            )))
+    )
+);
+
+CREATE TABLE IF NOT EXISTS tax_categories (
+    ecosystem_id uuid NOT NULL REFERENCES ecosystems(id),
+    code varchar(64) NOT NULL,
+    PRIMARY KEY (ecosystem_id, code)
+);
+
+CREATE TABLE IF NOT EXISTS tax_rates (
+    ecosystem_id uuid NOT NULL,
+    category_code varchar(64) NOT NULL,
+    effective_from timestamp with time zone NOT NULL,
+    effective_until timestamp with time zone,
+    rate numeric(7,6) NOT NULL CHECK (rate BETWEEN 0 AND 1),
+    exempt boolean NOT NULL CHECK (NOT exempt OR rate = 0),
+    PRIMARY KEY (ecosystem_id, category_code, effective_from),
+    FOREIGN KEY (ecosystem_id, category_code) REFERENCES tax_categories(ecosystem_id, code),
+    CHECK (effective_until IS NULL OR effective_until > effective_from)
 );
 
 CREATE TABLE IF NOT EXISTS products (
@@ -57,6 +92,10 @@ CREATE TABLE IF NOT EXISTS products (
     base_unit             VARCHAR(5) NOT NULL DEFAULT 'PIECE',
     quantity_precision    INT NOT NULL DEFAULT 0,
     units_per_case        DECFLOAT(40),
+    tax_category_code VARCHAR(64),
+    price_convention VARCHAR(5) CHECK (price_convention IN ('GROSS', 'NET')),
+    CHECK ((tax_category_code IS NULL) = (price_convention IS NULL)),
+    FOREIGN KEY (ecosystem_id, tax_category_code) REFERENCES tax_categories(ecosystem_id, code),
     CONSTRAINT products_ecosystem_sku_unique UNIQUE (ecosystem_id, sku),
     CONSTRAINT products_ecosystem_id_unique UNIQUE (ecosystem_id, id),
     CONSTRAINT products_unit_precision_check CHECK (
@@ -79,6 +118,30 @@ CREATE TABLE IF NOT EXISTS product_barcodes (
     barcode VARCHAR(128) NOT NULL CHECK (REGEXP_LIKE(barcode, '^[!-~]+$')),
     PRIMARY KEY (product_id, kind),
     CONSTRAINT product_barcodes_tenant_code_unique UNIQUE (ecosystem_id, barcode),
+    FOREIGN KEY (ecosystem_id, product_id) REFERENCES products (ecosystem_id, id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS suppliers (
+    id UUID PRIMARY KEY,
+    ecosystem_id UUID NOT NULL REFERENCES ecosystems (id),
+    name VARCHAR(128) NOT NULL CHECK (CHAR_LENGTH(TRIM(name)) > 0),
+    name_key VARCHAR NOT NULL CHECK (CHAR_LENGTH(name_key) > 0),
+    contact_name VARCHAR(128),
+    contact_email VARCHAR(254),
+    contact_phone VARCHAR(64),
+    payment_terms VARCHAR(500),
+    archived_at TIMESTAMP WITH TIME ZONE,
+    UNIQUE (ecosystem_id, id),
+    UNIQUE (ecosystem_id, name_key)
+);
+
+CREATE TABLE IF NOT EXISTS product_supplier_references (
+    ecosystem_id UUID NOT NULL,
+    supplier_id UUID NOT NULL,
+    part_number VARCHAR(128) NOT NULL CHECK (CHAR_LENGTH(TRIM(part_number)) > 0),
+    product_id UUID NOT NULL,
+    PRIMARY KEY (ecosystem_id, supplier_id, part_number),
+    FOREIGN KEY (ecosystem_id, supplier_id) REFERENCES suppliers (ecosystem_id, id),
     FOREIGN KEY (ecosystem_id, product_id) REFERENCES products (ecosystem_id, id) ON DELETE CASCADE
 );
 
@@ -119,6 +182,7 @@ CREATE TABLE IF NOT EXISTS audit_entries (
 CREATE TABLE IF NOT EXISTS transactions (
     id            UUID NOT NULL PRIMARY KEY,
     items         JSON         NOT NULL,
+    payment       JSON,
     currency      VARCHAR(3),
     subtotal      DECIMAL(14, 4) NOT NULL CHECK (subtotal >= 0),
     tax           DECIMAL(14, 4) NOT NULL CHECK (tax >= 0),
@@ -126,7 +190,43 @@ CREATE TABLE IF NOT EXISTS transactions (
     cashier_id    UUID         NOT NULL REFERENCES profiles (id),
     status        VARCHAR(32)  NOT NULL DEFAULT 'completed' CHECK (status IN ('completed', 'refunded', 'void_')),
     ecosystem_id  UUID         NOT NULL DEFAULT '33333333-3333-4333-8333-333333333301' REFERENCES ecosystems (id),
-    created_at    TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at    TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT transactions_workspace_id_unique UNIQUE (ecosystem_id, id)
+);
+
+-- PostgreSQL tests exercise the deferred links and the costing trigger.
+CREATE TABLE IF NOT EXISTS inventory_cost_inputs (
+    movement_id uuid PRIMARY KEY,
+    transaction_id uuid,
+    line_index integer,
+    sale boolean NOT NULL DEFAULT false,
+    source_movement_id uuid,
+    source_offset numeric(13,3) NOT NULL DEFAULT 0,
+    unit_cost numeric(18,6),
+    currency varchar(3),
+    UNIQUE (transaction_id, line_index, sale)
+);
+
+CREATE TABLE IF NOT EXISTS external_sale_references (
+    ecosystem_id uuid NOT NULL REFERENCES ecosystems(id) ON DELETE CASCADE,
+    provider varchar(120) NOT NULL CHECK (length(trim(provider)) > 0),
+    external_reference varchar(240) NOT NULL CHECK (length(trim(external_reference)) > 0),
+    kind varchar(10) NOT NULL CHECK (kind IN ('SALE', 'CORRECTION')),
+    transaction_id uuid,
+    original_external_reference varchar(240),
+    correction_type varchar(6) CHECK (correction_type IN ('REFUND', 'VOID')),
+    issued_at varchar(40),
+    request_hash varchar(64) NOT NULL,
+    PRIMARY KEY (ecosystem_id, provider, external_reference),
+    UNIQUE (ecosystem_id, transaction_id, kind),
+    FOREIGN KEY (ecosystem_id, transaction_id) REFERENCES transactions(ecosystem_id, id),
+    FOREIGN KEY (ecosystem_id, provider, original_external_reference)
+        REFERENCES external_sale_references(ecosystem_id, provider, external_reference),
+    CHECK (
+        (kind = 'SALE' AND original_external_reference IS NULL AND correction_type IS NULL)
+        OR (kind = 'CORRECTION' AND original_external_reference IS NOT NULL AND correction_type IS NOT NULL
+            AND original_external_reference <> external_reference)
+    )
 );
 
 CREATE TABLE IF NOT EXISTS workspace_settings (
@@ -140,6 +240,8 @@ CREATE TABLE IF NOT EXISTS workspace_settings (
     business_mode       VARCHAR(32) NOT NULL DEFAULT 'auto',
     business_country    VARCHAR(2) CHECK (business_country IN ('DE', 'VE')),
     base_currency       VARCHAR(3) CHECK (REGEXP_LIKE(base_currency, '^[A-Z]{3}$')),
+    accepted_tender_currencies JSON NOT NULL DEFAULT JSON '[]',
+    tender_exchange_policy     JSON,
     business_time_zone  VARCHAR(128),
     sales_enabled       BOOLEAN NOT NULL DEFAULT TRUE,
     ecosystem_id        UUID NOT NULL DEFAULT '33333333-3333-4333-8333-333333333301' REFERENCES ecosystems (id),
@@ -332,3 +434,38 @@ CREATE TABLE shipment_resolutions (
     CHECK (kind <> 'LOSS' OR (reason IS NOT NULL AND length(trim(reason)) > 0))
 );
 CREATE INDEX shipment_resolutions_history_idx ON shipment_resolutions(shipment_id, created_at, id);
+
+ALTER TABLE transactions ADD CONSTRAINT IF NOT EXISTS transactions_workspace_id_unique UNIQUE (ecosystem_id, id);
+
+CREATE TABLE fiscal_issuance_requests (
+    id uuid PRIMARY KEY,
+    ecosystem_id uuid NOT NULL,
+    transaction_id uuid NOT NULL,
+    provider varchar(120) NOT NULL CHECK (length(trim(provider)) > 0),
+    kind varchar(10) NOT NULL CHECK (kind IN ('SALE', 'CORRECTION')),
+    original_operation_id uuid,
+    language varchar(64) NOT NULL CHECK (length(trim(language)) > 0),
+    payload bytea NOT NULL CHECK (octet_length(payload) > 0),
+    created_at timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (ecosystem_id, transaction_id, kind),
+    UNIQUE (ecosystem_id, transaction_id, id),
+    FOREIGN KEY (ecosystem_id, transaction_id) REFERENCES transactions (ecosystem_id, id),
+    CHECK ((kind = 'SALE' AND original_operation_id IS NULL)
+        OR (kind = 'CORRECTION' AND original_operation_id IS NOT NULL AND original_operation_id <> id))
+);
+
+CREATE TABLE fiscal_documents (
+    operation_id uuid PRIMARY KEY,
+    ecosystem_id uuid NOT NULL,
+    transaction_id uuid NOT NULL,
+    provider_reference varchar(240) NOT NULL CHECK (length(trim(provider_reference)) > 0),
+    media_type varchar(120) NOT NULL CHECK (length(trim(media_type)) > 0),
+    artifact bytea NOT NULL CHECK (octet_length(artifact) > 0),
+    recorded_at timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (ecosystem_id, transaction_id, operation_id),
+    FOREIGN KEY (ecosystem_id, transaction_id, operation_id)
+        REFERENCES fiscal_issuance_requests (ecosystem_id, transaction_id, id)
+);
+
+ALTER TABLE fiscal_issuance_requests ADD FOREIGN KEY (ecosystem_id, transaction_id, original_operation_id)
+    REFERENCES fiscal_documents (ecosystem_id, transaction_id, operation_id);

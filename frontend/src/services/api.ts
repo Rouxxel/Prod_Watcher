@@ -29,6 +29,7 @@ type RequestOptions = {
   /** Attach Authorization header (default true). Set false for public auth routes. */
   auth?: boolean;
   operationKey?: string;
+  accept?: string;
 };
 
 function getBaseUrl(): string {
@@ -85,21 +86,21 @@ function redirectToLogin(): void {
   window.location.assign("/login");
 }
 
-async function request<T>(
+async function requestRaw(
   method: string,
   path: string,
   body?: unknown,
   options: RequestOptions = {},
-): Promise<T> {
+): Promise<Response> {
   const withAuth = options.auth !== false;
   const headers: Record<string, string> = {
-    Accept: "application/json",
+    Accept: options.accept ?? "application/json",
   };
 
   if (options.operationKey) headers["Idempotency-Key"] = options.operationKey;
 
   if (body !== undefined) {
-    headers["Content-Type"] = "application/json";
+    headers["Content-Type"] = body instanceof Blob ? body.type : "application/json";
   }
 
   if (withAuth) {
@@ -115,7 +116,7 @@ async function request<T>(
     res = await fetch(buildUrl(path), {
       method,
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: body instanceof Blob ? body : body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch {
     const networkError = new ApiError(0, "Network Error", "Could not reach the server");
@@ -135,6 +136,16 @@ async function request<T>(
     throw apiError;
   }
 
+  return res;
+}
+
+async function request<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  options?: RequestOptions,
+): Promise<T> {
+  const res = await requestRaw(method, path, body, options);
   if (res.status === 204) {
     return undefined as T;
   }
@@ -145,6 +156,10 @@ async function request<T>(
   }
 
   return JSON.parse(text) as T;
+}
+
+export async function apiGetBlob(path: string, accept = "text/csv"): Promise<Blob> {
+  return (await requestRaw("GET", path, undefined, { accept })).blob();
 }
 
 export function apiGet<T>(path: string, options?: RequestOptions): Promise<T> {

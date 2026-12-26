@@ -1,6 +1,7 @@
 package com.prodwatch.api.controller.inventory;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -34,12 +35,15 @@ public class AuditController {
     @RateLimit("audit_endpoint")
     @GetMapping
     public List<AuditEntryResponse> list(
+            @RequestParam(required = false) String action,
             @RequestParam(required = false) String entity,
             @RequestParam(required = false) UUID userId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDay,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDay,
             @AuthenticationPrincipal CurrentUser user) {
-        return auditQueryService.list(entity, userId, from, to, user);
+        return auditQueryService.list(action, entity, userId, from, to, fromDay, toDay, user);
     }
 
     @RateLimit("audit_endpoint")

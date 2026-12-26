@@ -10,6 +10,9 @@ import com.prodwatch.api.error.BusinessRuleException;
 import com.prodwatch.api.repository.ProfileRepository;
 import com.prodwatch.api.repository.UserRoleRepository;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,16 +23,22 @@ public class AuthBootstrapService {
     private final ProfileRepository profileRepository;
     private final EcosystemService ecosystemService;
     private final AuthContextService authContextService;
+    private final SettingsService settingsService;
+    private final EntityManager entityManager;
 
     public AuthBootstrapService(
             UserRoleRepository userRoleRepository,
             ProfileRepository profileRepository,
             EcosystemService ecosystemService,
-            AuthContextService authContextService) {
+            AuthContextService authContextService,
+            SettingsService settingsService,
+            EntityManager entityManager) {
         this.userRoleRepository = userRoleRepository;
         this.profileRepository = profileRepository;
         this.ecosystemService = ecosystemService;
         this.authContextService = authContextService;
+        this.settingsService = settingsService;
+        this.entityManager = entityManager;
     }
 
     /** Public sign-up is always available; each confirmed sign-up receives the admin role. */
@@ -46,8 +55,8 @@ public class AuthBootstrapService {
 
     /** Public sign-up users receive admin; idempotent if role already exists. */
     @Transactional
-    public void ensureAdminRoleFromSignup(UUID userId) {
-        createEcosystemIfAbsent(userId);
+    public void ensureAdminRoleFromSignup(UUID userId, String signupBusinessName) {
+        createEcosystemIfAbsent(userId, signupBusinessName);
         if (userRoleRepository.findByUser_Id(userId).isPresent()) {
             authContextService.evict(userId);
             return;
@@ -58,15 +67,29 @@ public class AuthBootstrapService {
 
     @Transactional
     public Ecosystem createEcosystemIfAbsent(UUID userId) {
-        Profile profile = profileRepository
-                .findById(userId)
+        return createEcosystemIfAbsent(userId, null);
+    }
+
+    private Ecosystem createEcosystemIfAbsent(UUID userId, String signupBusinessName) {
+        // Confirmation and login may both try to bootstrap the same profile.
+        Profile profile = entityManager
+                .createQuery("SELECT p FROM Profile p WHERE p.id = :id", Profile.class)
+                .setParameter("id", userId)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+                .getResultList()
+                .stream()
+                .findFirst()
                 .orElseThrow(() -> new BusinessRuleException("Profile not found for user"));
 
         if (profile.getEcosystem() != null) {
             return profile.getEcosystem();
         }
 
-        return ecosystemService.createForOwner(userId, profile.getName() + "'s workspace");
+        Ecosystem ecosystem = ecosystemService.createForOwner(userId, profile.getName() + "'s workspace");
+        if (signupBusinessName != null) {
+            settingsService.initializeBusinessName(ecosystem, signupBusinessName);
+        }
+        return ecosystem;
     }
 
     private void assignAdminRole(UUID userId) {

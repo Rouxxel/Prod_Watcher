@@ -16,6 +16,8 @@ import org.springframework.web.client.RestClientResponseException;
 @Service
 public class SupabaseAuthService {
 
+    private static final String SIGNUP_BUSINESS_NAME = "signup_business_name";
+
     private final RestClient anonClient;
     private final RestClient adminClient;
     private final String emailRedirectTo;
@@ -41,16 +43,17 @@ public class SupabaseAuthService {
                 .build();
     }
 
-    public AuthSession signUp(String email, String password, String name) {
+    public AuthSession signUp(String email, String password, String name, String businessName) {
+        Map<String, String> metadata = Map.of("name", name, SIGNUP_BUSINESS_NAME, businessName);
         Map<String, Object> payload;
         if (emailRedirectTo != null && !emailRedirectTo.isBlank()) {
             payload = Map.of(
                     "email", email,
                     "password", password,
-                    "data", Map.of("name", name),
+                    "data", metadata,
                     "options", Map.of("emailRedirectTo", emailRedirectTo.trim()));
         } else {
-            payload = Map.of("email", email, "password", password, "data", Map.of("name", name));
+            payload = Map.of("email", email, "password", password, "data", metadata);
         }
         JsonNode body = postJson(anonClient, "/auth/v1/signup", payload);
         return parseSession(body);
@@ -184,15 +187,23 @@ public class SupabaseAuthService {
         Long expiresIn = body.has("expires_in") ? body.get("expires_in").asLong() : null;
         UUID userId = null;
         Boolean emailConfirmed = null;
+        String signupBusinessName = null;
 
         JsonNode user = body.get("user");
         if (user != null && user.hasNonNull("id")) {
             userId = UUID.fromString(user.get("id").asText());
             emailConfirmed =
                     user.hasNonNull("email_confirmed_at") && !user.get("email_confirmed_at").isNull();
+            JsonNode businessName = user.path("user_metadata").path(SIGNUP_BUSINESS_NAME);
+            if (businessName.isTextual()) {
+                String name = businessName.asText().strip();
+                if (!name.isEmpty() && name.length() <= 255) {
+                    signupBusinessName = name;
+                }
+            }
         }
 
-        return new AuthSession(accessToken, refreshToken, expiresIn, userId, emailConfirmed);
+        return new AuthSession(accessToken, refreshToken, expiresIn, userId, emailConfirmed, signupBusinessName);
     }
 
     private static String textOrNull(JsonNode node, String field) {
@@ -242,5 +253,6 @@ public class SupabaseAuthService {
             String refreshToken,
             Long expiresIn,
             UUID userId,
-            Boolean emailConfirmed) {}
+            Boolean emailConfirmed,
+            String signupBusinessName) {}
 }

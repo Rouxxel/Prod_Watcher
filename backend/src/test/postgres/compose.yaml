@@ -22,7 +22,8 @@ services:
       SUPABASE_SERVICE_ROLE_KEY: fixture
       REDIS_ENABLED: "false"
       SPRING_FLYWAY_BASELINE_VERSION: "0"
-    command: ["java", "-jar", "/app.jar"]
+    # Keep repeated class loading on the container filesystem when the JAR is mounted from Windows.
+    command: ["sh", "-c", "cp /app.jar /tmp/app.jar && exec java -jar /tmp/app.jar"]
     healthcheck:
       test:
         - CMD-SHELL

@@ -113,10 +113,10 @@ class AuthBootstrapServiceTest extends AbstractIntegrationTest {
         UUID userId = UUID.randomUUID();
         profileRepository.save(Profile.create(userId, "owner@test.local", "Owner", true));
 
-        authBootstrapService.ensureAdminRoleFromSignup(userId);
+        authBootstrapService.ensureAdminRoleFromSignup(userId, null);
         Ecosystem firstEcosystem =
                 profileRepository.findById(userId).orElseThrow().getEcosystem();
-        authBootstrapService.ensureAdminRoleFromSignup(userId);
+        authBootstrapService.ensureAdminRoleFromSignup(userId, null);
 
         assertThat(userRoleRepository.findByUser_Id(userId)).get().extracting(UserRole::getRole).isEqualTo(AppRole.admin);
         assertThat(profileRepository.findById(userId).orElseThrow().getEcosystem().getId())

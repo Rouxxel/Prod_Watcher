@@ -10,7 +10,9 @@ import {
   type Pack,
 } from "@/components/products/stock-quantity";
 import { useI18n } from "@/hooks/use-i18n";
-import { useState, type FormEvent } from "react";
+import { useCatalog } from "@/hooks/queries";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { X } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -20,6 +22,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { SupplierPartMatches } from "@/components/products/SupplierPartMatches";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -36,7 +39,7 @@ import type { Product, StockMovementInput, StockMovementType, Warehouse } from "
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  products: Product[];
+  defaultProduct?: Product;
   warehouses: Warehouse[];
   workingWarehouseId: string | null;
   refreshWarehouses: () => Promise<Warehouse[]>;
@@ -46,13 +49,16 @@ interface Props {
 }
 
 const TYPES: StockMovementType[] = ["IN", "OUT", "TRANSFER", "ADJUSTMENT"];
+const PRODUCT_PAGE_SIZE = 20;
+
+const productLabel = (product: Product) => `${product.name} (${product.sku})`;
 
 type AdjustmentDirection = "add" | "remove";
 
 export function MovementFormDialog({
   open,
   onOpenChange,
-  products,
+  defaultProduct,
   warehouses,
   workingWarehouseId,
   refreshWarehouses,
@@ -66,9 +72,8 @@ export function MovementFormDialog({
   const [shipped, setShipped] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [dispatchFailed, setDispatchFailed] = useState(false);
-  const [form, setForm] = useState<StockMovementInput>(() => ({
+  const [form, setForm] = useState<Omit<StockMovementInput, "productId">>(() => ({
     type: "IN",
-    productId: products[0]?.id ?? "",
     qty: 1,
     fromWarehouseId: null,
     toWarehouseId: workingWarehouseId,
@@ -85,10 +90,28 @@ export function MovementFormDialog({
   const [pack, setPack] = useState<Pack>("BASE");
   const [quantityText, setQuantityText] = useState("1");
   const [scanPending, setScanPending] = useState(false);
+  const [cameraActive, setCameraActive] = useState(false);
   const [scanKey, setScanKey] = useState(0);
-  const [scanned, setScanned] = useState<Product | null>(null);
-  const options = scanned ? [scanned, ...products.filter((p) => p.id !== scanned.id)] : products;
-  const units = options.find((p) => p.id === form.productId)?.units ?? pieceUnits;
+  const [product, setProduct] = useState<Product | null>(defaultProduct ?? null);
+  const [productOpen, setProductOpen] = useState(false);
+  const [productText, setProductText] = useState("");
+  const [catalogTerm, setCatalogTerm] = useState("");
+  const [productPage, setProductPage] = useState(0);
+  const [highlight, setHighlight] = useState(-1);
+  const productInput = useRef<HTMLInputElement>(null);
+  const searchTerm = productText.trim();
+  const waitingForSearch = searchTerm !== catalogTerm;
+  useEffect(() => {
+    const timer = window.setTimeout(() => setCatalogTerm(searchTerm), 200);
+    return () => window.clearTimeout(timer);
+  }, [searchTerm]);
+  const catalog = useCatalog(
+    { search: catalogTerm, page: productPage, size: PRODUCT_PAGE_SIZE },
+    open && productOpen && !waitingForSearch,
+  );
+  const productResults = waitingForSearch || catalog.isError ? undefined : catalog.data;
+  const suggestions = productResults?.content ?? [];
+  const units = product?.units ?? pieceUnits;
   const quantity = baseQuantity(quantityText, units, pack, language);
   const busy = checking || pending;
   const destinations = useQuery({
@@ -107,11 +130,82 @@ export function MovementFormDialog({
   const visibleLocation = (id: string | null | undefined) =>
     warehouses.some((warehouse) => warehouse.id === id) ? (id ?? "") : "";
 
-  const set = <K extends keyof StockMovementInput>(key: K, value: StockMovementInput[K]) =>
+  const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
 
+  function closeProductSearch() {
+    setProductOpen(false);
+    setHighlight(-1);
+  }
+
+  function resetProductSearch() {
+    closeProductSearch();
+    setProductText("");
+    setCatalogTerm("");
+    setProductPage(0);
+  }
+
+  function selectProduct(next: Product, nextPack: Pack) {
+    setProduct(next);
+    setPack(nextPack);
+    setQuantityText("1");
+    resetProductSearch();
+  }
+
+  function cancelBarcodeEntry() {
+    setScanPending(false);
+    setCameraActive(false);
+    setScanKey((key) => key + 1);
+  }
+
+  function editProductSearch(value: string) {
+    if (scanPending || cameraActive) cancelBarcodeEntry();
+    if (product) {
+      setProduct(null);
+      setPack("BASE");
+      setQuantityText("1");
+    }
+    setProductText(value);
+    setProductPage(0);
+    setHighlight(-1);
+    setProductOpen(true);
+  }
+
+  function chooseSuggestion(next: Product) {
+    cancelBarcodeEntry();
+    selectProduct(next, "BASE");
+  }
+
+  function changeProductPage(page: number) {
+    productInput.current?.focus();
+    setHighlight(-1);
+    setProductPage(page);
+  }
+
+  function onProductKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      if (productOpen && suggestions[highlight]) chooseSuggestion(suggestions[highlight]);
+    }
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    event.preventDefault();
+    setProductOpen(true);
+    if (!suggestions.length) return;
+    const next =
+      event.key === "ArrowDown"
+        ? Math.min(highlight + 1, suggestions.length - 1)
+        : highlight <= 0
+          ? suggestions.length - 1
+          : highlight - 1;
+    setHighlight(next);
+    document
+      .getElementById(`movement-product-option-${next}`)
+      ?.scrollIntoView({ block: "nearest" });
+  }
+
   const validate = (): boolean => {
-    if (!form.productId) {
+    if (!product) {
       notify.error(t("stock.movements.selectProduct"));
       return false;
     }
@@ -159,7 +253,7 @@ export function MovementFormDialog({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || scanPending || !validate() || quantity === null) return;
+    if (busy || cameraActive || scanPending || !validate() || !product || quantity === null) return;
     setChecking(true);
     setLocationError(null);
     const from =
@@ -206,7 +300,7 @@ export function MovementFormDialog({
         try {
           const detail = await shipmentService.dispatch(
             {
-              productId: form.productId,
+              productId: product.id,
               fromWarehouseId: from,
               toWarehouseId: to,
               qty: quantity,
@@ -235,6 +329,7 @@ export function MovementFormDialog({
 
     onSubmit({
       ...form,
+      productId: product.id,
       qty: quantity,
       fromWarehouseId: from,
       toWarehouseId: to,
@@ -263,7 +358,7 @@ export function MovementFormDialog({
                 {t("shipments.confirmSummary", {
                   qty: quantity === null ? quantityText : formatQuantity(quantity, language),
                   unit: t(`stock.units.${units.baseUnit}`),
-                  product: options.find((p) => p.id === form.productId)?.name ?? form.productId,
+                  product: product?.name ?? "",
                   from: warehouses.find((w) => w.id === form.fromWarehouseId)?.name ?? "",
                   to: destinationOptions.find((w) => w.id === form.toWarehouseId)?.name ?? "",
                 })}
@@ -290,7 +385,14 @@ export function MovementFormDialog({
         if (!busy) onOpenChange(next);
       }}
     >
-      <DialogContent className="sm:max-w-md">
+      <DialogContent
+        className="sm:max-w-md"
+        onEscapeKeyDown={(event) => {
+          if (!productOpen) return;
+          event.preventDefault();
+          closeProductSearch();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{t("stock.movements.recordTitle")}</DialogTitle>
           <DialogDescription>{t("stock.movements.immutable")}</DialogDescription>
@@ -349,40 +451,135 @@ export function MovementFormDialog({
           </div>
           <BarcodeEntry
             key={scanKey}
+            onCameraActive={(active) => {
+              setCameraActive(active);
+              if (active) closeProductSearch();
+            }}
             onPending={(pending) => {
               setScanPending(pending);
-              if (pending) set("productId", "");
-            }}
-            onMatch={(p, kind) => {
-              setScanned(p);
-              set("productId", p.id);
-              setPack(kind);
-              setQuantityText("1");
-            }}
-          />
-          <div className="space-y-1.5">
-            <Label htmlFor="movement-product">{t("stock.product")}</Label>
-            <select
-              id="movement-product"
-              className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-              value={form.productId}
-              onChange={(e) => {
-                set("productId", e.target.value);
+              if (pending) {
+                setProduct(null);
                 setPack("BASE");
                 setQuantityText("1");
-                setScanPending(false);
-                setScanKey((k) => k + 1);
-              }}
-            >
-              <option value="" disabled>
-                {t("stock.movements.productPlaceholder")}
-              </option>
-              {options.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} ({p.sku})
-                </option>
-              ))}
-            </select>
+                resetProductSearch();
+              }
+            }}
+            onMatch={selectProduct}
+          />
+          <div
+            className="relative space-y-1.5"
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) closeProductSearch();
+            }}
+          >
+            <Label htmlFor="movement-product">{t("stock.product")}</Label>
+            <div className="relative">
+              <Input
+                ref={productInput}
+                id="movement-product"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded={productOpen}
+                aria-controls={productOpen ? "movement-product-results" : undefined}
+                aria-activedescendant={
+                  productOpen && suggestions[highlight]
+                    ? `movement-product-option-${highlight}`
+                    : undefined
+                }
+                autoComplete="off"
+                placeholder={t("stock.movements.searchProduct")}
+                className="pr-10"
+                value={product ? productLabel(product) : productText}
+                onFocus={(event) => {
+                  if (product) event.currentTarget.select();
+                  setProductOpen(true);
+                }}
+                onClick={(event) => {
+                  if (product) event.currentTarget.select();
+                  setProductOpen(true);
+                }}
+                onChange={(event) => editProductSearch(event.target.value)}
+                onKeyDown={onProductKeyDown}
+              />
+              {(product || productText) && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="absolute inset-y-0 right-0"
+                  aria-label={t("stock.movements.clearProduct")}
+                  onClick={() => {
+                    editProductSearch("");
+                    productInput.current?.focus();
+                  }}
+                >
+                  <X aria-hidden="true" />
+                </Button>
+              )}
+            </div>
+            {productOpen && (
+              <div className="absolute inset-x-0 top-full z-10 rounded-md border bg-popover text-popover-foreground shadow-md">
+                <ul
+                  id="movement-product-results"
+                  role="listbox"
+                  aria-label={t("stock.movements.productResults")}
+                  aria-busy={waitingForSearch || catalog.isPending}
+                  className="max-h-44 overflow-y-auto p-1 empty:p-0"
+                >
+                  {suggestions.map((suggestion, index) => (
+                    <li
+                      key={suggestion.id}
+                      id={`movement-product-option-${index}`}
+                      role="option"
+                      aria-selected={suggestion.id === product?.id}
+                      className="cursor-pointer break-words rounded-sm px-2 py-2 text-sm hover:bg-accent aria-selected:font-semibold data-[highlighted=true]:bg-accent"
+                      data-highlighted={index === highlight}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => chooseSuggestion(suggestion)}
+                    >
+                      {productLabel(suggestion)}
+                      <SupplierPartMatches product={suggestion} />
+                    </li>
+                  ))}
+                </ul>
+                {(waitingForSearch ||
+                  catalog.isPending ||
+                  catalog.isError ||
+                  !suggestions.length) && (
+                  <p role="status" className="px-3 py-2 text-sm text-muted-foreground">
+                    {t(
+                      waitingForSearch || catalog.isPending
+                        ? "stock.movements.productLoading"
+                        : catalog.isError
+                          ? "stock.movements.productSearchFailed"
+                          : "stock.movements.noProducts",
+                    )}
+                  </p>
+                )}
+                {productResults && productResults.total > PRODUCT_PAGE_SIZE && (
+                  <div className="flex justify-between border-t p-1">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={productPage === 0}
+                      onClick={() => changeProductPage(productPage - 1)}
+                    >
+                      {t("common.previous")}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={(productPage + 1) * PRODUCT_PAGE_SIZE >= productResults.total}
+                      onClick={() => changeProductPage(productPage + 1)}
+                    >
+                      {t("common.next")}
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
           <QuantityEntry
             raw={quantityText}
@@ -537,7 +734,7 @@ export function MovementFormDialog({
             </Button>
             <Button
               type="submit"
-              disabled={busy || scanPending || !form.productId || quantity === null}
+              disabled={busy || cameraActive || scanPending || !product || quantity === null}
             >
               {t(shipped ? "shipments.review" : "stock.movements.record")}
             </Button>

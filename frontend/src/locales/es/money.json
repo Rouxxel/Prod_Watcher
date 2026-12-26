@@ -1,5 +1,7 @@
 {
   "money.currency": "Moneda del precio",
+  "money.searchCurrency": "Buscar por código, nombre o país",
+  "money.clearCurrencySearch": "Borrar búsqueda de monedas",
   "money.unknownAmount": "{amount} (moneda desconocida)",
   "money.mixedCart": "Este carrito usa {code}. Inicia otra venta para los productos en otra moneda.",
   "money.priceChanged": "Cambió un precio o una moneda del catálogo. Quita el producto afectado y vuelve a agregarlo para revisar su nuevo precio.",

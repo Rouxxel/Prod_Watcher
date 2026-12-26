@@ -95,7 +95,7 @@ public class PostingOperations {
         return result;
     }
 
-    private String fingerprint(Object input) {
+    String fingerprint(Object input) {
         try {
             byte[] bytes = json.writeValueAsBytes(json.valueToTree(input));
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));

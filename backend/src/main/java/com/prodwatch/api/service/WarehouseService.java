@@ -1,8 +1,20 @@
 package com.prodwatch.api.service;
 
+import java.io.IOException;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.prodwatch.api.dto.warehouse.WarehouseAddress;
+import com.prodwatch.api.dto.warehouse.WarehouseAddressCheck;
+import com.prodwatch.api.dto.warehouse.WarehouseAddressStatus;
+import com.prodwatch.api.dto.warehouse.WarehouseCountry;
 import com.prodwatch.api.dto.warehouse.WarehouseCreate;
 import com.prodwatch.api.dto.warehouse.WarehouseResponse;
 import com.prodwatch.api.dto.warehouse.WarehouseUpdate;
@@ -22,6 +34,7 @@ import com.prodwatch.api.security.CurrentUser;
 import com.prodwatch.api.security.RoleChecker;
 import com.prodwatch.api.security.TenantContext;
 
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,6 +50,9 @@ public class WarehouseService {
     private final EcosystemRepository ecosystemRepository;
     private final RedisCacheService cacheService;
     private final RedisCacheTtls cacheTtls;
+    private final WarehouseAddressVerifier addressVerifier;
+    private final List<WarehouseCountry> countries;
+    private final Map<String, WarehouseCountry> countriesByCode;
 
     public WarehouseService(
             WarehouseAccess access,
@@ -47,7 +63,9 @@ public class WarehouseService {
             AuditService auditService,
             EcosystemRepository ecosystemRepository,
             RedisCacheService cacheService,
-            RedisCacheTtls cacheTtls) {
+            RedisCacheTtls cacheTtls,
+            WarehouseAddressVerifier addressVerifier,
+            ObjectMapper json) throws IOException {
         this.access = access;
         this.warehouseRepository = warehouseRepository;
         this.productRepository = productRepository;
@@ -57,6 +75,25 @@ public class WarehouseService {
         this.ecosystemRepository = ecosystemRepository;
         this.cacheService = cacheService;
         this.cacheTtls = cacheTtls;
+        this.addressVerifier = addressVerifier;
+        try (var input = new ClassPathResource("warehouse-geography/lookup.json").getInputStream()) {
+            countries = List.copyOf(json.readValue(input, new TypeReference<List<WarehouseCountry>>() {}));
+        }
+        countriesByCode = countries.stream()
+                .collect(Collectors.toUnmodifiableMap(WarehouseCountry::code, Function.identity()));
+    }
+
+    public List<WarehouseCountry> countries() {
+        return countries;
+    }
+
+    public WarehouseAddressCheck checkAddress(UUID warehouseId, WarehouseAddress address, CurrentUser user) {
+        if (warehouseId == null) {
+            RoleChecker.requireAdmin(user);
+        } else {
+            load(warehouseId, user);
+        }
+        return new WarehouseAddressCheck(addressVerifier.verify(validateAddress(address, null), this::validLocation));
     }
 
     public List<WarehouseResponse> list(CurrentUser user) {
@@ -100,16 +137,18 @@ public class WarehouseService {
     @Transactional
     public WarehouseResponse create(WarehouseCreate dto, CurrentUser user) {
         RoleChecker.requireAdmin(user);
-        return create(dto, lockEcosystem(user), user);
+        WarehouseAddress address = validateCreationAddress(dto);
+        return create(dto, address, lockEcosystem(user), user);
     }
 
     @Transactional
     public WarehouseResponse initializeFirst(WarehouseCreate dto, CurrentUser user) {
         RoleChecker.requireAdmin(user);
+        WarehouseAddress address = validateCreationAddress(dto);
         Ecosystem ecosystem = lockEcosystem(user);
         return warehouseRepository.findFirstByEcosystem_IdOrderByCreatedAtAscIdAsc(ecosystem.getId())
                 .map(this::toResponse)
-                .orElseGet(() -> create(dto, ecosystem, user));
+                .orElseGet(() -> create(dto, address, ecosystem, user));
     }
 
     private Ecosystem lockEcosystem(CurrentUser user) {
@@ -118,8 +157,14 @@ public class WarehouseService {
                 .orElseThrow(() -> new ResourceNotFoundException("Ecosystem not found"));
     }
 
-    private WarehouseResponse create(WarehouseCreate dto, Ecosystem ecosystem, CurrentUser user) {
-        Warehouse warehouse = warehouseRepository.save(Warehouse.create(dto.name(), dto.location(), ecosystem));
+    private WarehouseResponse create(
+            WarehouseCreate dto, WarehouseAddress address, Ecosystem ecosystem, CurrentUser user) {
+        String location = address == null ? dto.location() : address.streetAddress();
+        Warehouse warehouse = Warehouse.create(dto.name(), location, ecosystem);
+        if (address != null) {
+            setVerifiedAddress(warehouse, address, dto.reviewAddress());
+        }
+        warehouse = warehouseRepository.save(warehouse);
         auditService.logAt(user.getUserId(), "WAREHOUSE_CREATED", "warehouse", warehouse.getId(), warehouse.getName(), warehouse.getId());
         evictWarehouseCaches(ecosystem.getId(), warehouse.getId());
         return toResponse(warehouse);
@@ -128,11 +173,22 @@ public class WarehouseService {
     @Transactional
     public WarehouseResponse update(UUID id, WarehouseUpdate dto, CurrentUser user) {
         UUID ecosystemId = TenantContext.requireEcosystemId(user);
-        Warehouse warehouse = load(id, user);
+        access.forUser(user).require(id);
+        Warehouse warehouse = warehouseRepository.findForUpdateByIdAndEcosystem_Id(id, ecosystemId)
+                .orElseThrow(() -> new ResourceNotFoundException("Warehouse not found"));
+        if (dto.address() != null) {
+            WarehouseAddress address = validateAddress(dto.address(), dto.location());
+            setVerifiedAddress(warehouse, address, dto.reviewAddress());
+        } else if (dto.reviewAddress() != null) {
+            throw invalidAddress("Provide the structured address to change its review status");
+        }
         if (dto.name() != null) {
             warehouse.setName(dto.name());
         }
         if (dto.location() != null) {
+            if (warehouse.getCountryCode() != null) {
+                throw invalidAddress("Update the structured address for this warehouse");
+            }
             warehouse.setLocation(dto.location());
         }
         warehouse = warehouseRepository.save(warehouse);
@@ -174,6 +230,73 @@ public class WarehouseService {
     }
 
     private WarehouseResponse toResponse(Warehouse warehouse) {
-        return new WarehouseResponse(warehouse.getId(), warehouse.getName(), warehouse.getLocation());
+        if (warehouse.getCountryCode() == null) {
+            return new WarehouseResponse(warehouse.getId(), warehouse.getName(), warehouse.getLocation());
+        }
+        var address = new WarehouseAddress(
+                warehouse.getCountryCode(), warehouse.getRegionCode(), warehouse.getStreetAddress());
+        return new WarehouseResponse(
+                warehouse.getId(), warehouse.getName(), address.streetAddress(), address, warehouse.getAddressStatus());
+    }
+
+    private WarehouseAddress validateCreationAddress(WarehouseCreate dto) {
+        if (dto.address() != null) {
+            return validateAddress(dto.address(), dto.location());
+        }
+        if (dto.reviewAddress()) {
+            throw invalidAddress("Provide a structured address to flag it for review");
+        }
+        // Existing clients can still submit the original free-text location.
+        if (dto.location() == null || dto.location().isBlank()) {
+            throw invalidAddress("Provide a warehouse address");
+        }
+        return null;
+    }
+
+    private WarehouseAddress validateAddress(WarehouseAddress address, String legacyLocation) {
+        if (legacyLocation != null || address.streetAddress() == null || address.streetAddress().isBlank()) {
+            throw invalidAddress("Provide one structured address with a street address");
+        }
+        String countryCode = address.countryCode() == null ? "" : address.countryCode().toUpperCase(Locale.ROOT);
+        WarehouseCountry country = countriesByCode.get(countryCode);
+        if (country == null) {
+            throw invalidAddress("Select a valid country");
+        }
+        String regionCode = address.regionCode() == null ? null : address.regionCode().toUpperCase(Locale.ROOT);
+        if (!validLocation(countryCode, regionCode)) {
+            throw invalidAddress("Select a valid region for the country");
+        }
+        return new WarehouseAddress(countryCode, regionCode, address.streetAddress().strip());
+    }
+
+    private boolean validLocation(String countryCode, String regionCode) {
+        WarehouseCountry country = countryCode == null ? null : countriesByCode.get(countryCode);
+        return country != null && (regionCode == null ? country.regions().isEmpty()
+                : country.regions().stream().anyMatch(region -> region.code().equals(regionCode)));
+    }
+
+    private void setVerifiedAddress(Warehouse warehouse, WarehouseAddress address, Boolean reviewRequested) {
+        boolean unchanged = address.countryCode().equals(warehouse.getCountryCode())
+                && Objects.equals(address.regionCode(), warehouse.getRegionCode())
+                && address.streetAddress().equals(warehouse.getStreetAddress());
+        if (unchanged && warehouse.getAddressStatus() == WarehouseAddressStatus.VERIFIED) {
+            return;
+        }
+        boolean review = reviewRequested != null ? reviewRequested
+                : unchanged && warehouse.getAddressStatus() == WarehouseAddressStatus.REVIEW_REQUESTED;
+        var result = addressVerifier.verify(address, this::validLocation);
+        var status = switch (result) {
+            case MATCHED -> WarehouseAddressStatus.VERIFIED;
+            case UNVERIFIED -> review ? WarehouseAddressStatus.REVIEW_REQUESTED : WarehouseAddressStatus.UNVERIFIED;
+            case COUNTRY_MISMATCH -> throw new BusinessRuleException(
+                    "The street address conflicts with the selected country", "WAREHOUSE_ADDRESS_COUNTRY_MISMATCH");
+            case REGION_MISMATCH -> throw new BusinessRuleException(
+                    "The street address conflicts with the selected region", "WAREHOUSE_ADDRESS_REGION_MISMATCH");
+        };
+        warehouse.setAddress(address.countryCode(), address.regionCode(), address.streetAddress(), status);
+    }
+
+    private BusinessRuleException invalidAddress(String message) {
+        return new BusinessRuleException(message, "INVALID_WAREHOUSE_ADDRESS");
     }
 }

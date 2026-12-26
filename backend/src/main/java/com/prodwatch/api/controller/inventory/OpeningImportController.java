@@ -44,6 +44,12 @@ public class OpeningImportController {
         return imports.get(key, user);
     }
 
+    @GetMapping("/{key}/progress")
+    @RateLimit("movements_endpoint")
+    public OpeningImportService.Progress progress(@PathVariable UUID key, @AuthenticationPrincipal CurrentUser user) {
+        return imports.progress(key, user);
+    }
+
     @PostMapping("/preview")
     @RateLimit("movements_endpoint")
     public OpeningPreviewResponse preview(@Valid @RequestBody OpeningPreviewRequest body,

@@ -6,7 +6,38 @@ function toProductPayload(input: ProductInput) {
   return body;
 }
 
+export interface CatalogSearch {
+  search?: string;
+  category?: string;
+  warehouseId?: string;
+  lowStock?: boolean;
+  sort?: "NAME" | "SKU";
+  page: number;
+  size: number;
+}
+
+interface CatalogPage {
+  content: Product[];
+  page: number;
+  size: number;
+  total: number;
+}
+
 export const productsService = {
+  categories() {
+    return apiGet<string[]>("/products/categories");
+  },
+
+  search({ search, category, warehouseId, lowStock, sort, page, size }: CatalogSearch) {
+    const query = new URLSearchParams({ page: String(page), size: String(size) });
+    if (search) query.set("search", search);
+    if (category) query.set("category", category);
+    if (warehouseId) query.set("warehouseId", warehouseId);
+    if (lowStock) query.set("lowStock", "true");
+    if (sort) query.set("sort", sort);
+    return apiGet<CatalogPage>(`/products/search?${query}`);
+  },
+
   async list(warehouseId?: string): Promise<Product[]> {
     const query = warehouseId ? `?warehouseId=${encodeURIComponent(warehouseId)}` : "";
     return apiGet<Product[]>(`/products${query}`);

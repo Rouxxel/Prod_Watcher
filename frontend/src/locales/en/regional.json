@@ -11,5 +11,9 @@
   "regional.zone": "Business time zone",
   "regional.chooseZone": "Choose time zone",
   "regional.sales": "Enable sales",
-  "regional.salesInfo": "Turn off sales to use this workspace for inventory only."
+  "regional.salesInfo": "Turn off sales to use this workspace for inventory only.",
+  "regional.tenderCurrencies": "Additional tender currencies",
+  "regional.addTenderCurrency": "Add a currency",
+  "regional.tenderCurrenciesInfo": "Add currencies customers can use for payment alongside the base currency.",
+  "regional.removeTenderCurrency": "Remove {code} from additional tender currencies"
 }

@@ -1,0 +1,9 @@
+services:
+  db:
+    pull_policy: never
+  api:
+    pull_policy: never
+
+networks:
+  default:
+    internal: true
