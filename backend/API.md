@@ -966,3 +966,23 @@ Use `/api/v1/shipments` for goods that leave one warehouse before they arrive at
 Administrators, warehouse managers, warehouse workers and inspectors can read scoped shipment history. Administrators, managers and workers can post shipments. Every write requires a UUID `Idempotency-Key` and returns HTTP 201 with `{shipment,events}`. Retry the same payload with the original key to obtain the original result, including after a later resolution. GET the detail for current progress. Changed requests or actors sharing a key return 409. Current assignment at the actual posting site is required on each write and replay. Quantities use the SKU's base unit and precision. Reasons accept up to 240 characters. Attempting to resolve more than the outstanding amount returns 422 with `SHIPMENT_QUANTITY_EXCEEDED`. Missing reasons on losses and follow-up receipts return 422 with `SHIPMENT_REASON_REQUIRED`.
 
 Each summary contains `id, productId, productName, fromWarehouseId, fromWarehouseName, toWarehouseId, toWarehouseName, dispatchedQty, receivedQty, lostQty, inTransitQty, dispatchedAt`. Transit equals dispatched minus received minus lost. Each chronological event contains `id, type, qty, reason, actorId, createdAt, movementId`. Event types are `DISPATCH`, `RECEIPT` and `LOSS`. Dispatch and receipt reference the actual ledger postings. Loss carries a null movement ID.
+
+## Inventory ledger reports
+
+`GET /api/v1/stock-movements/report` returns one row per SKU and warehouse with ledger history through the cutoff. It supports administrators, managers, warehouse workers and inspectors. Administrators see their workspace. Other readers see legs posted to their currently assigned warehouses. An explicit unauthorized site returns 404. A transfer across the authorization boundary reveals only the local leg.
+
+| Parameter | Meaning |
+| --- | --- |
+| `businessDay` | Optional ISO date in the configured workspace time zone (UTC for an unconfigured workspace). Defaults to the day of `asOf`. |
+| `asOf` | Optional ISO instant, inclusive, up to the current time. A historical business day ends just before the next local midnight, including on DST changes. |
+| `cutoff` | UUID returned by the first request. Supply it instead of `businessDay` and `asOf` for subsequent pages, drills and downloads. |
+| `warehouseId`, `productId` | Optional filters, shared by all three endpoints. |
+| `page`, `size` | Zero-based page and page size from 1 to 100 (default 50). The CSV contains all matching rows. |
+
+The summary returns `cutoff`, `businessDay`, `businessTimeZone`, `asOf`, `items`, `page`, `size`, `total` (matching SKU/site rows) and `totals` (all matching rows grouped by base unit). Each row contains `productId`, `sku`, `productName`, `warehouseId`, `warehouseName`, `baseUnit`, `opening`, `movement`, `closing` and `inTransit`. Totals contain the same four quantities and the base unit. Quantities are exact decimal strings. Opening is the on-hand balance before local midnight. Movement is the signed change during that business day through the cutoff. Closing is their sum. Shipment dispatch assigns in-transit quantity to its destination exactly once. A receipt moves it to destination on-hand at the receipt posting's timestamp. A loss reduces only transit.
+
+`GET /api/v1/stock-movements/report/movements` returns the day's individual site legs with the same page and cutoff metadata. Each item contains `id`, `productId`, `warehouseId`, `baseUnit`, `kind`, `occurredAt`, `onHandDelta` and `inTransitDelta`. A cross-site transfer or dispatch can produce two legs with the same ID at different sites. Pass the selected product, warehouse and cutoff to reconcile a summary row.
+
+`GET /api/v1/stock-movements/report/export.csv` streams UTF-8 CSV in the same SKU/site order as the summary, with exact numeric columns, quoted text and formula-leading text prefixed with an apostrophe. The response includes `X-Report-Cutoff`. Reuse the dashboard cutoff for a matching export.
+
+A cutoff pins committed movements and shipment losses as well as the regional day boundaries. New or initially uncommitted backdated postings appear in a newly requested report. Location access is checked again on each request, and the displayed SKU and location labels are current. Each cutoff belongs to its original workspace and user, expires after 24 hours and returns 404 when unavailable. Request a new report to refresh it. Each new cutoff removes up to 128 expired records.
