@@ -1,6 +1,8 @@
 package com.prodwatch.api.service;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -11,8 +13,10 @@ import com.prodwatch.api.cache.RedisCacheService;
 import com.prodwatch.api.cache.RedisCacheTtls;
 import com.prodwatch.api.entity.AuditEntry;
 import com.prodwatch.api.entity.Profile;
+import com.prodwatch.api.entity.WorkspaceSettings;
 import com.prodwatch.api.error.ResourceNotFoundException;
 import com.prodwatch.api.repository.AuditEntryRepository;
+import com.prodwatch.api.repository.WorkspaceSettingsRepository;
 import com.prodwatch.api.security.CurrentUser;
 import com.prodwatch.api.security.TenantContext;
 
@@ -24,6 +28,7 @@ public class AuditQueryService {
 
     private final WarehouseAccess access;
     private final AuditEntryRepository auditEntryRepository;
+    private final WorkspaceSettingsRepository settings;
     private final AuditEntityLabelResolver entityLabelResolver;
     private final RedisCacheService cacheService;
     private final RedisCacheTtls cacheTtls;
@@ -31,11 +36,13 @@ public class AuditQueryService {
     public AuditQueryService(
             WarehouseAccess access,
             AuditEntryRepository auditEntryRepository,
+            WorkspaceSettingsRepository settings,
             AuditEntityLabelResolver entityLabelResolver,
             RedisCacheService cacheService,
             RedisCacheTtls cacheTtls) {
         this.access = access;
         this.auditEntryRepository = auditEntryRepository;
+        this.settings = settings;
         this.entityLabelResolver = entityLabelResolver;
         this.cacheService = cacheService;
         this.cacheTtls = cacheTtls;
@@ -43,10 +50,21 @@ public class AuditQueryService {
 
     @Transactional(readOnly = true)
     public List<AuditEntryResponse> list(
-            String entity, UUID userId, Instant from, Instant to, CurrentUser user) {
+            String action, String entity, UUID userId, Instant from, Instant to,
+            LocalDate fromDay, LocalDate toDay, CurrentUser user) {
         UUID ecosystemId = TenantContext.requireEcosystemId(user);
-        List<AuditEntry> entries = auditEntryRepository.findWithFilters(ecosystemId, entity, userId, from, to,
-                user.getUserId(), access.forUser(user).workspaceWide());
+        Instant before = null;
+        if (fromDay != null || toDay != null) {
+            ZoneId zone = settings.findByEcosystem_Id(ecosystemId)
+                    .map(WorkspaceSettings::getBusinessTimeZone).map(ZoneId::of).orElse(ZoneId.of("UTC"));
+            if (fromDay != null) {
+                Instant start = fromDay.atStartOfDay(zone).toInstant();
+                if (from == null || start.isAfter(from)) from = start;
+            }
+            if (toDay != null) before = toDay.plusDays(1).atStartOfDay(zone).toInstant();
+        }
+        List<AuditEntry> entries = auditEntryRepository.findWithFilters(ecosystemId, action, entity, userId,
+                from, to, before, user.getUserId(), access.forUser(user).workspaceWide());
         Map<String, String> labels = entityLabelResolver.resolveLabels(entries);
         return entries.stream().map(entry -> toResponse(entry, labels)).toList();
     }

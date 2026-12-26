@@ -1,6 +1,6 @@
 import { useI18n } from "@/hooks/use-i18n";
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Plus, Search, Pencil, Trash2, Package } from "lucide-react";
 import { PageHeader } from "@/components/common/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -27,10 +27,11 @@ import { EmptyState } from "@/components/common/EmptyState";
 import { OpeningStockDialog } from "@/components/products/OpeningStockDialog";
 import { ProductFormDialog } from "@/components/products/ProductFormDialog";
 import { ProductImageCarousel } from "@/components/products/ProductImageCarousel";
+import { SupplierPartMatches } from "@/components/products/SupplierPartMatches";
 import { useCurrencies, useSettingsContext } from "@/hooks/use-settings";
 import { useBusinessMode } from "@/hooks/use-business-mode";
 import {
-  useProducts,
+  useCatalog,
   useWarehouses,
   useCreateProduct,
   useUpdateProduct,
@@ -64,8 +65,6 @@ function ProductsPage() {
   const warehouses = useWarehouses();
   const readOnly = !user || !canMutateInventory(user.role) || !warehouses.data?.length;
   const [warehouseFilter, setWarehouseFilter] = useState("all");
-  const stockWarehouseId = warehouseFilter === "all" ? undefined : warehouseFilter;
-  const products = useProducts(stockWarehouseId);
   const createMut = useCreateProduct();
   const updateMut = useUpdateProduct();
   const deleteMut = useDeleteProduct();
@@ -76,33 +75,43 @@ function ProductsPage() {
   }, [warehouses.data, setDetectedWarehouseCount]);
 
   const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("all");
+  const [category, setCategory] = useState("");
   const [stockLevel, setStockLevel] = useState("all");
+  const [sort, setSort] = useState<"NAME" | "SKU">("NAME");
+  const [paging, setPaging] = useState({ search: "", category: "", page: 0 });
+  const warehouseId = !isSingleLocation && warehouseFilter !== "all" ? warehouseFilter : undefined;
+  const products = useCatalog({
+    ...paging,
+    warehouseId,
+    lowStock: stockLevel === "low",
+    sort,
+    size: 50,
+  });
+
+  useEffect(() => {
+    const search = query.trim();
+    const categoryFilter = category.trim();
+    if (search === paging.search && categoryFilter === paging.category) return;
+    const timer = window.setTimeout(() => {
+      setPaging({ search, category: categoryFilter, page: 0 });
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [query, category, paging.search, paging.category]);
+
+  const resetPage = () => setPaging((current) => ({ ...current, page: 0 }));
+  const rows = products.data?.content ?? [];
+  const pageCount = Math.max(1, Math.ceil((products.data?.total ?? 0) / 50));
+  const inputPending = query.trim() !== paging.search || category.trim() !== paging.category;
+  const hasFilter = !!(paging.search || paging.category || warehouseId || stockLevel !== "all");
+
+  useEffect(() => {
+    if (products.data && paging.page >= pageCount) {
+      setPaging((current) => ({ ...current, page: pageCount - 1 }));
+    }
+  }, [products.data, paging.page, pageCount]);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Product | null>(null);
   const [toDelete, setToDelete] = useState<Product | null>(null);
-
-  const categories = useMemo(
-    () => Array.from(new Set(products.data?.map((p) => p.category) ?? [])),
-    [products.data],
-  );
-
-  const filtered = useMemo(() => {
-    return (products.data ?? []).filter((p) => {
-      const q = query.toLowerCase();
-      if (q && !p.name.toLowerCase().includes(q) && !p.sku.toLowerCase().includes(q)) return false;
-      if (category !== "all" && p.category !== category) return false;
-      if (warehouseFilter !== "all") {
-        const stockedHere = p.stock > 0;
-        const defaultHere = p.warehouseId === warehouseFilter;
-        if (!stockedHere && !defaultHere) return false;
-      }
-      if (stockLevel === "out" && p.stock !== 0) return false;
-      if (stockLevel === "low" && (p.stock === 0 || p.stock > p.lowStockThreshold)) return false;
-      if (stockLevel === "ok" && p.stock <= p.lowStockThreshold) return false;
-      return true;
-    });
-  }, [products.data, query, category, stockLevel, warehouseFilter]);
 
   const handleSubmit = (input: ProductInput) => {
     if (editing) {
@@ -118,8 +127,8 @@ function ProductsPage() {
       );
     } else {
       createMut.mutate(input, {
-        onSuccess: () => {
-          toast.success(t("stock.products.created"));
+        onSuccess: (product) => {
+          toast.success(t("stock.products.created", { sku: product.sku }));
           setDialogOpen(false);
         },
       });
@@ -192,21 +201,21 @@ function ProductsPage() {
               className="pl-9"
             />
           </div>
-          <Select value={category} onValueChange={setCategory}>
-            <SelectTrigger aria-label={t("stock.category")} className="w-[160px]">
-              <SelectValue placeholder={t("stock.category")} />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">{t("stock.categories.all")}</SelectItem>
-              {categories.map((c) => (
-                <SelectItem key={c} value={c}>
-                  {c}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Input
+            aria-label={t("stock.category")}
+            placeholder={t("stock.catalog.category")}
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+            className="w-[180px]"
+          />
           {!isSingleLocation && (
-            <Select value={warehouseFilter} onValueChange={setWarehouseFilter}>
+            <Select
+              value={warehouseFilter}
+              onValueChange={(value) => {
+                setWarehouseFilter(value);
+                resetPage();
+              }}
+            >
               <SelectTrigger aria-label={t("stock.warehouse")} className="w-[180px]">
                 <SelectValue placeholder={t("stock.warehouse")} />
               </SelectTrigger>
@@ -220,31 +229,57 @@ function ProductsPage() {
               </SelectContent>
             </Select>
           )}
-          <Select value={stockLevel} onValueChange={setStockLevel}>
+          <Select
+            value={stockLevel}
+            onValueChange={(value) => {
+              setStockLevel(value);
+              resetPage();
+            }}
+          >
             <SelectTrigger aria-label={t("stock.level.label")} className="w-[160px]">
-              <SelectValue placeholder={t("stock.level.label")} />
+              <SelectValue />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">{t("stock.level.all")}</SelectItem>
-              <SelectItem value="out">{t("stock.level.outOfStock")}</SelectItem>
-              <SelectItem value="low">{t("stock.level.lowStock")}</SelectItem>
-              <SelectItem value="ok">{t("stock.level.available")}</SelectItem>
+              <SelectItem value="low">{t("stock.catalog.low")}</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select
+            value={sort}
+            onValueChange={(value) => {
+              setSort(value === "SKU" ? "SKU" : "NAME");
+              resetPage();
+            }}
+          >
+            <SelectTrigger aria-label={t("stock.catalog.sort")} className="w-[160px]">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="NAME">{t("stock.name")}</SelectItem>
+              <SelectItem value="SKU">{t("stock.sku")}</SelectItem>
             </SelectContent>
           </Select>
         </div>
 
-        {products.isLoading ? (
+        {products.isLoading || inputPending ? (
           <TableSkeleton rows={8} cols={6} />
-        ) : filtered.length === 0 ? (
+        ) : products.isError ? (
+          <div role="alert" className="space-y-2">
+            <p>{t("stock.catalog.error")}</p>
+            <Button variant="outline" onClick={() => products.refetch()}>
+              {t("stock.catalog.retry")}
+            </Button>
+          </div>
+        ) : rows.length === 0 ? (
           <EmptyState
             icon={Package}
             title={
-              products.data?.length === 0
+              !hasFilter && paging.page === 0
                 ? t("stock.products.noneYet")
                 : t("stock.products.noneFound")
             }
             description={
-              products.data?.length === 0
+              !hasFilter && paging.page === 0
                 ? t("stock.products.start")
                 : t("stock.products.adjustFilters")
             }
@@ -278,7 +313,7 @@ function ProductsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filtered.map((p) => (
+                {rows.map((p) => (
                   <TableRow key={p.id}>
                     <TableCell>
                       <ProductImageCarousel
@@ -289,7 +324,10 @@ function ProductsPage() {
                         showCounter={false}
                       />
                     </TableCell>
-                    <TableCell className="font-medium">{p.name}</TableCell>
+                    <TableCell className="font-medium">
+                      {p.name}
+                      <SupplierPartMatches product={p} />
+                    </TableCell>
                     <TableCell className="text-muted-foreground">{p.sku}</TableCell>
                     <TableCell>{p.category}</TableCell>
                     <TableCell className="text-right tabular-nums">
@@ -305,7 +343,9 @@ function ProductsPage() {
                     <TableCell>{stockBadge(p)}</TableCell>
                     {!isSingleLocation && (
                       <TableCell className="text-muted-foreground">
-                        {warehouseName(p.warehouseId)}
+                        {!warehouseId && user?.role !== "admin"
+                          ? t("stock.warehouses.all")
+                          : warehouseName(warehouseId ?? p.warehouseId)}
                       </TableCell>
                     )}
                     {!readOnly && (
@@ -339,6 +379,35 @@ function ProductsPage() {
                 ))}
               </TableBody>
             </Table>
+          </div>
+        )}
+        {products.data && !inputPending && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+            <p role="status" className="text-sm text-muted-foreground">
+              {t("stock.catalog.page", {
+                page: Math.min(paging.page + 1, pageCount),
+                pages: pageCount,
+                count: products.data.total,
+              })}
+            </p>
+            {pageCount > 1 && (
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  disabled={paging.page === 0 || products.isFetching}
+                  onClick={() => setPaging({ ...paging, page: paging.page - 1 })}
+                >
+                  {t("common.previous")}
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={paging.page + 1 >= pageCount || products.isFetching}
+                  onClick={() => setPaging({ ...paging, page: paging.page + 1 })}
+                >
+                  {t("common.next")}
+                </Button>
+              </div>
+            )}
           </div>
         )}
       </Card>

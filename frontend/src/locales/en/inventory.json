@@ -36,5 +36,53 @@
     "zero": "No units at {location}",
     "one": "{count} unit at {location}",
     "other": "{count} units at {location}"
-  }
+  },
+  "cost.stock": "Stock at cost",
+  "cost.margin": "Realized gross margin",
+  "cost.allSites": "All accessible locations",
+  "cost.month": "Business month",
+  "cost.loading": "Loading cost report…",
+  "cost.readError": "Could not load the cost report. Check your access and try again.",
+  "cost.method": "Inventory cost method",
+  "cost.methodCurrent": "Cost method · {method}",
+  "cost.method.WEIGHTED_AVERAGE": "Moving weighted average",
+  "cost.method.FIFO": "First in, first out (FIFO)",
+  "cost.saveMethod": "Save method",
+  "cost.methodLocked": "The cost method is fixed after the first movement is posted to the cost ledger.",
+  "cost.methodHelp": "Choose the method before posting the first movement to the cost ledger.",
+  "cost.methodError": "Could not save the cost method. Try again.",
+  "cost.knownTotals": "Known on-hand value by currency",
+  "cost.unknownRows": {
+    "one": "{count} product and location has stock without a recorded cost.",
+    "other": "{count} product and location combinations have stock without a recorded cost."
+  },
+  "cost.onHand": "On hand",
+  "cost.unknownQuantity": "Quantity without cost",
+  "cost.knownCost": "Known stock cost",
+  "cost.noStock": "No on-hand balances in this scope.",
+  "cost.marginHelp": "Margin covers recorded sales and reversals with complete costs in the sale currency. Revenue excludes tax.",
+  "cost.nativeCogs": "Recorded cost of goods sold by original currency",
+  "cost.currency": "Sale currency",
+  "cost.netRevenue": "Net revenue",
+  "cost.coveredRevenue": "Comparable revenue",
+  "cost.coveredCogs": "Comparable cost of goods sold",
+  "cost.coveredMargin": "Comparable gross margin",
+  "cost.incomplete": "Excluded from margin",
+  "cost.missingEvents": {
+    "one": "{count} posting with missing cost",
+    "other": "{count} postings with missing costs"
+  },
+  "cost.currencyEvents": {
+    "one": "{count} posting with a different cost currency",
+    "other": "{count} postings with a different cost currency"
+  },
+  "cost.unknownCurrencyEvents": {
+    "one": "{count} posting without a sale currency",
+    "other": "{count} postings without a sale currency"
+  },
+  "cost.undated": {
+    "one": "{count} correction has no recorded posting date.",
+    "other": "{count} corrections have no recorded posting date."
+  },
+  "cost.noSales": "No sales or reversals in this reporting period."
 }

@@ -2,11 +2,13 @@ package com.prodwatch.api.service;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
 import com.prodwatch.api.dto.settings.SettingsResponse;
+import com.prodwatch.api.dto.settings.TenderExchangePolicy;
 import com.prodwatch.api.dto.settings.SettingsUpdateRequest;
 import com.prodwatch.api.cache.RedisCacheKeys;
 import com.prodwatch.api.cache.RedisCacheService;
@@ -14,6 +16,7 @@ import com.prodwatch.api.cache.RedisCacheTtls;
 import com.prodwatch.api.entity.Ecosystem;
 import com.prodwatch.api.entity.Profile;
 import com.prodwatch.api.entity.WorkspaceSettings;
+import com.prodwatch.api.error.BusinessRuleException;
 import com.prodwatch.api.error.ResourceNotFoundException;
 import com.prodwatch.api.repository.ProfileRepository;
 import com.prodwatch.api.repository.WorkspaceSettingsRepository;
@@ -121,6 +124,21 @@ public class SettingsService {
             settings.setSalesEnabled(dto.salesEnabled());
         }
 
+        if (dto.acceptedTenderCurrencies() != null) {
+            List<String> currencies = dto.acceptedTenderCurrencies().stream().distinct().toList();
+            if (!currencies.equals(settings.getAcceptedTenderCurrencies())) {
+                changes.add("acceptedTenderCurrencies");
+                settings.setAcceptedTenderCurrencies(currencies);
+            }
+        }
+        if (dto.tenderExchangePolicy() != null) {
+            var policy = validatedPolicy(dto.tenderExchangePolicy());
+            if (!policy.equals(settings.getTenderExchangePolicy())) {
+                changes.add("tenderExchangePolicy");
+                settings.setTenderExchangePolicy(policy);
+            }
+        }
+
         Profile updater = profileRepository
                 .findById(admin.getUserId())
                 .orElseThrow(() -> new ResourceNotFoundException("Profile not found"));
@@ -151,6 +169,12 @@ public class SettingsService {
                 });
     }
 
+    void initializeBusinessName(Ecosystem newWorkspace, String businessName) {
+        WorkspaceSettings settings = WorkspaceSettings.createDefault(newWorkspace, defaultTaxRate);
+        settings.setBusinessName(businessName);
+        workspaceSettingsRepository.save(settings);
+    }
+
     private WorkspaceSettings getOrBootstrap(UUID ecosystemId) {
         return workspaceSettingsRepository
                 .findByEcosystem_Id(ecosystemId)
@@ -174,7 +198,21 @@ public class SettingsService {
                 settings.getBaseCurrency(),
                 settings.getBusinessTimeZone(),
                 settings.isSalesEnabled(),
-                settings.getUpdatedAt());
+                settings.getUpdatedAt(),
+                settings.getAcceptedTenderCurrencies(),
+                settings.getTenderExchangePolicy());
+    }
+
+    private static TenderExchangePolicy validatedPolicy(TenderExchangePolicy policy) {
+        var pairs = new HashSet<List<String>>();
+        for (var rate : policy.rates()) {
+            List<String> pair = List.of(rate.fromCurrency(), rate.toCurrency()).stream().sorted().toList();
+            if (rate.fromCurrency().equals(rate.toCurrency()) || !pairs.add(pair)) {
+                throw new BusinessRuleException("Use one exchange rate per pair of distinct currencies",
+                        "INVALID_TENDER_POLICY");
+            }
+        }
+        return new TenderExchangePolicy(policy.maxRateAgeSeconds(), List.copyOf(policy.rates()));
     }
 
     private static String blankToNull(String value) {

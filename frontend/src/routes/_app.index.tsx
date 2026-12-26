@@ -6,11 +6,15 @@ import { StatCard } from "@/components/common/StatCard";
 import { PageHeader } from "@/components/common/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { useProducts, useMovements, useTransactions, useWarehouses } from "@/hooks/queries";
+import { useCatalog, useMovements, useTransactions, useWarehouses } from "@/hooks/queries";
+import { useBusinessMode } from "@/hooks/use-business-mode";
+import { useCurrentUser } from "@/hooks/use-current-user";
+import { InventoryReportPanel } from "@/components/common/InventoryReportPanel";
 import { addCurrencyTotal, formatCurrencyTotals } from "@/lib/currency-totals";
 import { businessDayKey, dateTime, historicalAmount } from "@/lib/format";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { StockMovement } from "@/types";
+import { InventoryCost } from "./-inventory-cost";
 
 export const Route = createFileRoute("/_app/")({
   component: DashboardPage,
@@ -28,15 +32,24 @@ function DashboardPage() {
   const { baseCurrency, businessTimeZone } = useSettingsContext();
   const { data: currencies } = useCurrencies();
   const minorUnits = new Map(currencies?.map(({ code, minorUnits }) => [code, minorUnits]));
-  const products = useProducts();
   const locations = useWarehouses();
+  const { preference } = useBusinessMode();
+  const { user } = useCurrentUser();
+  const smallStore =
+    !locations.isLoading && preference !== "multi" && (locations.data?.length ?? 0) <= 1;
+  const catalog = useCatalog({ page: 0, size: smallStore ? 100 : 1 }, !locations.isLoading);
+  const catalogPage = catalog.data;
+  const completeCatalog =
+    catalogPage && catalogPage.total === catalogPage.content.length
+      ? catalogPage.content
+      : undefined;
   const movements = useMovements();
   const transactions = useTransactions();
 
-  const totalProducts = products.data?.length ?? 0;
+  const totalProducts = catalogPage?.total;
   const stockValue = new Map<string | null, number>();
   let lowStock = 0;
-  for (const p of products.data ?? []) {
+  for (const p of completeCatalog ?? []) {
     const onHand = p.stockByWarehouse
       ? Object.values(p.stockByWarehouse).reduce((sum, qty) => sum + qty, 0)
       : p.stock;
@@ -52,7 +65,7 @@ function DashboardPage() {
   }
 
   const productName = (m: StockMovement) =>
-    m.productName ?? products.data?.find((p) => p.id === m.productId)?.name ?? m.productId;
+    m.productName ?? catalogPage?.content.find((p) => p.id === m.productId)?.name ?? m.productId;
   const userName = (m: StockMovement) => m.userName ?? "—";
 
   return (
@@ -65,23 +78,27 @@ function DashboardPage() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           label={t("stock.dashboard.total")}
-          value={String(totalProducts)}
+          value={totalProducts === undefined ? "—" : String(totalProducts)}
           icon={Package}
           hint={t("stock.dashboard.across")}
           accent
         />
-        <StatCard
-          label={t("stock.dashboard.value")}
-          value={formatCurrencyTotals(stockValue, language, baseCurrency, minorUnits)}
-          icon={DollarSign}
-          hint={t("stock.dashboard.valuation")}
-        />
-        <StatCard
-          label={t("stock.dashboard.alerts")}
-          value={String(lowStock)}
-          icon={AlertTriangle}
-          hint={t("stock.dashboard.threshold")}
-        />
+        {completeCatalog && (
+          <StatCard
+            label={t("stock.dashboard.value")}
+            value={formatCurrencyTotals(stockValue, language, baseCurrency, minorUnits)}
+            icon={DollarSign}
+            hint={t("stock.dashboard.valuation")}
+          />
+        )}
+        {completeCatalog && (
+          <StatCard
+            label={t("stock.dashboard.alerts")}
+            value={String(lowStock)}
+            icon={AlertTriangle}
+            hint={t("stock.dashboard.threshold")}
+          />
+        )}
         <StatCard
           label={t("stock.dashboard.sales")}
           value={formatCurrencyTotals(salesToday, language, baseCurrency, minorUnits)}
@@ -89,6 +106,11 @@ function DashboardPage() {
           hint={t("stock.dashboard.completed")}
         />
       </div>
+
+      {!!locations.data?.length && user?.role !== "cashier" && (
+        <InventoryReportPanel linkWarehouses />
+      )}
+      <InventoryCost mode="stock" />
 
       <div className="mt-6 grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">

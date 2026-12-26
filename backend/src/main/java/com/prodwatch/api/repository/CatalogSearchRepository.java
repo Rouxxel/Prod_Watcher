@@ -1,17 +1,22 @@
 package com.prodwatch.api.repository;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 import com.prodwatch.api.dto.PageResponse;
 import com.prodwatch.api.dto.product.CatalogSort;
+import com.prodwatch.api.dto.product.SupplierPartReference;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 @Repository
 public class CatalogSearchRepository {
+    private static final String PART_MATCH = "lower(r.part_number) like lower(:term) escape '!'";
     private final NamedParameterJdbcTemplate jdbc;
 
     public CatalogSearchRepository(NamedParameterJdbcTemplate jdbc) {
@@ -23,13 +28,16 @@ public class CatalogSearchRepository {
         var params = new MapSqlParameterSource("tenant", tenant);
         var from = new StringBuilder(" from products p where p.ecosystem_id = :tenant");
         if (search != null && !search.isBlank()) {
-            String literal = search.replace("!", "!!").replace("%", "!%").replace("_", "!_");
-            params.addValue("term", "%" + literal + "%");
-            from.append(" and (lower(p.name) like lower(:term) escape '!' or lower(p.sku) like lower(:term) escape '!')");
+            params.addValue("term", containsLiteral(search));
+            from.append("""
+                     and (lower(p.name) like lower(:term) escape '!' or lower(p.sku) like lower(:term) escape '!'
+                     or exists (select 1 from product_supplier_references r
+                                where r.ecosystem_id = p.ecosystem_id and r.product_id = p.id
+                    """).append(" and ").append(PART_MATCH).append("))");
         }
         if (category != null && !category.isBlank()) {
             params.addValue("category", category);
-            from.append(" and lower(p.category) = lower(:category)");
+            from.append(" and ").append(ProductRepository.CATEGORY_KEY).append(" = lower(:category)");
         }
         String balances = " from inventory_balances b where b.ecosystem_id = p.ecosystem_id and b.product_id = p.id";
         if (warehouse != null) {
@@ -57,5 +65,30 @@ public class CatalogSearchRepository {
         var ids = jdbc.queryForList("select p.id" + from + " order by " + order + ", p.id limit :size offset :offset",
                 params, UUID.class);
         return new PageResponse<>(ids, page, size, total);
+    }
+
+    public Map<UUID, List<SupplierPartReference>> matchingSupplierReferences(
+            UUID tenant, List<UUID> productIds, String search) {
+        if (search == null || search.isBlank() || productIds.isEmpty()) return Map.of();
+        var params = new MapSqlParameterSource("tenant", tenant)
+                .addValue("products", productIds)
+                .addValue("term", containsLiteral(search));
+        var matches = new HashMap<UUID, List<SupplierPartReference>>();
+        jdbc.query("""
+                select r.product_id, s.id, s.name, r.part_number
+                from product_supplier_references r
+                join suppliers s on s.ecosystem_id = r.ecosystem_id and s.id = r.supplier_id
+                where r.ecosystem_id = :tenant and r.product_id in (:products)
+                """ + " and " + PART_MATCH + " order by s.name_key, r.part_number", params, row -> {
+            UUID productId = row.getObject("product_id", UUID.class);
+            matches.computeIfAbsent(productId, key -> new ArrayList<>()).add(
+                    new SupplierPartReference(row.getObject("id", UUID.class), row.getString("name"),
+                            row.getString("part_number")));
+        });
+        return matches;
+    }
+
+    private static String containsLiteral(String search) {
+        return "%" + search.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
     }
 }

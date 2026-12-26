@@ -20,6 +20,7 @@ export const Route = createFileRoute("/signup")({
 function SignupPage() {
   const { t } = useI18n();
   const { user, isLoading } = useCurrentUser();
+  const [businessName, setBusinessName] = useState("");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -40,7 +41,7 @@ function SignupPage() {
 
   const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!name.trim() || !email.trim() || !password || !confirmPassword) {
+    if (!businessName.trim() || !name.trim() || !email.trim() || !password || !confirmPassword) {
       setError("shop.requiredSignup");
       return;
     }
@@ -68,6 +69,7 @@ function SignupPage() {
       }
 
       await authService.signup({
+        businessName: businessName.trim(),
         name: name.trim(),
         email: email.trim(),
         password,
@@ -126,6 +128,17 @@ function SignupPage() {
         ) : (
           <>
             <form noValidate className="space-y-4" onSubmit={onSubmit}>
+              <div className="space-y-1.5">
+                <Label htmlFor="business-name">{t("shop.businessName")}</Label>
+                <Input
+                  id="business-name"
+                  autoComplete="organization"
+                  value={businessName}
+                  onChange={(e) => setBusinessName(e.target.value)}
+                  maxLength={255}
+                  required
+                />
+              </div>
               <div className="space-y-1.5">
                 <Label htmlFor="name">{t("shop.name")}</Label>
                 <Input

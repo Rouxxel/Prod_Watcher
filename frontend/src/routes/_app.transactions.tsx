@@ -18,6 +18,8 @@ import { useTransactions } from "@/hooks/queries";
 import { useCurrencies, useSettingsContext } from "@/hooks/use-settings";
 import { historicalAmount, dateTime } from "@/lib/format";
 import type { TransactionStatus } from "@/types";
+import { Settlement } from "./-settlement";
+import { InventoryCost } from "./-inventory-cost";
 
 export const Route = createFileRoute("/_app/transactions")({
   component: TransactionsPage,
@@ -42,6 +44,8 @@ function TransactionsPage() {
   return (
     <div>
       <PageHeader title={t("shop.transactions")} description={t("shop.history")} />
+      <Settlement />
+      <InventoryCost mode="margin" />
       <Card className="p-4">
         {tx.isLoading ? (
           <TableSkeleton rows={6} cols={5} />

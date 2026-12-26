@@ -1,10 +1,16 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
 import type {
   Product,
+  ProductInput,
   StockMovement,
   Transaction,
   TransactionCreateInput,
   Warehouse,
+  WarehouseAddress,
+  WarehouseAddressOutcome,
+  WarehouseCountry,
+  WarehouseInput,
   WorkspaceSettings,
 } from "../../src/types";
 
@@ -16,6 +22,12 @@ const operator = {
   active: true,
 };
 const warehouse = { id: "warehouse-1", name: "Depósito Norte", location: "Local de prueba" };
+const countries: WarehouseCountry[] = JSON.parse(
+  readFileSync(
+    new URL("../../../backend/src/main/resources/warehouse-geography/lookup.json", import.meta.url),
+    "utf8",
+  ),
+);
 const timestamp = "2025-08-12T12:30:00Z";
 const settings = {
   businessName: "Tienda de prueba",
@@ -32,8 +44,9 @@ async function mockWorkspace(
   page: Page,
   mode: "inventory" | "selling",
   role = "admin",
-  locations = [warehouse],
+  locations: Warehouse[] = [warehouse],
   regionalSettings: Partial<WorkspaceSettings> = {},
+  checkAddress: (address: WarehouseAddress) => WarehouseAddressOutcome = () => "UNVERIFIED",
 ) {
   await page.addInitScript((initialMode) => {
     sessionStorage.setItem("prodwatch:access-token", "test-session");
@@ -56,10 +69,42 @@ async function mockWorkspace(
   const scans: { code: string | null; location: string | null }[] = [];
   const account = { ...operator, role, language: "es" };
   const movements: StockMovement[] = [];
+  const productWrites: ProductInput[] = [];
   const transactions: Transaction[] = [];
   await page.route("**/api/v1/**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname.replace("/api/v1", "");
+    const detail = catalog.find(({ id }) => path === `/products/${id}`);
+    if (request.method() === "GET" && detail) {
+      return route.fulfill({
+        json: { ...detail, supplierReferences: detail.supplierReferences ?? [] },
+      });
+    }
+    if (
+      (request.method() === "POST" && path === "/products") ||
+      (request.method() === "PATCH" && detail)
+    ) {
+      const input: ProductInput = request.postDataJSON();
+      productWrites.push(input);
+      const { supplierReferences, ...fields } = input;
+      const saved: Product = detail ?? {
+        ...product,
+        id: `product-${catalog.length + 1}`,
+        sku: input.sku ?? "GENERATED",
+      };
+      Object.assign(saved, fields);
+      if (supplierReferences !== undefined) {
+        saved.supplierReferences = supplierReferences.map((ref) => ({
+          ...ref,
+          supplierId: ref.supplierName,
+        }));
+      }
+      if (!detail) {
+        catalog.push(saved);
+        visible.push(saved);
+      }
+      return route.fulfill({ status: detail ? 200 : 201, json: saved });
+    }
     if (path === "/products/by-barcode" && request.method() === "GET") {
       const query = new URL(request.url()).searchParams;
       const code = query.get("barcode");
@@ -87,14 +132,52 @@ async function mockWorkspace(
       account.language = request.postDataJSON().language;
       return route.fulfill({ json: account });
     }
+    if (request.method() === "POST" && path === "/warehouses/address-check") {
+      return route.fulfill({ json: { outcome: checkAddress(request.postDataJSON()) } });
+    }
     if (request.method() === "POST" && (path === "/warehouses/first" || path === "/warehouses")) {
       if (path.endsWith("/first") && locations.length) return route.fulfill({ json: locations[0] });
+      const input: WarehouseInput = request.postDataJSON();
+      const outcome = input.address ? checkAddress(input.address) : "UNVERIFIED";
+      if (outcome === "COUNTRY_MISMATCH" || outcome === "REGION_MISMATCH") {
+        return route.fulfill({ status: 422, json: { code: `WAREHOUSE_ADDRESS_${outcome}` } });
+      }
       const added: Warehouse = {
-        ...request.postDataJSON(),
+        name: input.name,
+        address: input.address,
+        addressStatus:
+          outcome === "MATCHED"
+            ? "VERIFIED"
+            : input.reviewAddress
+              ? "REVIEW_REQUESTED"
+              : "UNVERIFIED",
+        location: input.address?.streetAddress ?? "",
         id: "warehouse-" + (locations.length + 1),
       };
       locations.push(added);
       return route.fulfill({ status: path.endsWith("/first") ? 200 : 201, json: added });
+    }
+    if (request.method() === "PATCH" && path.startsWith("/warehouses/")) {
+      const location = locations.find((item) => item.id === path.split("/").at(-1));
+      if (!location)
+        return route.fulfill({ status: 404, json: { message: "Warehouse not found" } });
+      const input: WarehouseInput = request.postDataJSON();
+      location.name = input.name;
+      if (input.address) {
+        const outcome = checkAddress(input.address);
+        if (outcome === "COUNTRY_MISMATCH" || outcome === "REGION_MISMATCH") {
+          return route.fulfill({ status: 422, json: { code: `WAREHOUSE_ADDRESS_${outcome}` } });
+        }
+        location.address = input.address;
+        location.addressStatus =
+          outcome === "MATCHED"
+            ? "VERIFIED"
+            : input.reviewAddress
+              ? "REVIEW_REQUESTED"
+              : "UNVERIFIED";
+        location.location = input.address.streetAddress;
+      }
+      return route.fulfill({ json: location });
     }
     if (request.method() === "POST" && path === "/stock-movements") {
       const movement: StockMovement = {
@@ -109,6 +192,27 @@ async function mockWorkspace(
       movements.push(movement);
       return route.fulfill({ status: 201, json: movement });
     }
+    if (request.method() === "POST" && path === "/transactions/quote") {
+      const { items }: { items: TransactionCreateInput["items"] } = request.postDataJSON();
+      const quoted = items.map((item) => ({
+        ...item,
+        name: product.name,
+        sku: product.sku,
+        unitPrice: product.price,
+      }));
+      const subtotal = quoted.reduce((sum, item) => sum + item.unitPrice * item.qty, 0);
+      const tax = Math.round(subtotal * settings.taxRate * 100) / 100;
+      return route.fulfill({
+        json: {
+          items: quoted,
+          subtotal,
+          tax,
+          total: subtotal + tax,
+          currency: "USD",
+          quoteToken: "quote",
+        },
+      });
+    }
     if (request.method() === "POST" && path === "/transactions") {
       const sale: TransactionCreateInput = request.postDataJSON();
       const transaction: Transaction = {
@@ -122,12 +226,72 @@ async function mockWorkspace(
       transactions.push(transaction);
       return route.fulfill({ status: 201, json: transaction });
     }
+    if (request.method() === "GET" && path === "/transactions/settlement") {
+      const businessDate = new URL(request.url()).searchParams.get("businessDate");
+      if (!businessDate) throw new Error("Missing business date in settlement request");
+      const start = new Date(`${businessDate}T00:00:00Z`);
+      const end = new Date(start);
+      end.setUTCDate(end.getUTCDate() + 1);
+      return route.fulfill({
+        json: {
+          businessDate,
+          timeZone: "UTC",
+          startsAt: start.toISOString(),
+          endsBefore: end.toISOString(),
+          undatedCorrections: 0,
+          rows: [],
+          sales: [],
+        },
+      });
+    }
+    if (request.method() === "GET" && path === "/products/search") {
+      const query = new URL(request.url()).searchParams;
+      const page = Number(query.get("page") ?? 0);
+      const size = Number(query.get("size") ?? 50);
+      const term = query.get("search")?.toLowerCase() ?? "";
+      const matches = visible.flatMap(({ supplierReferences, ...row }) => {
+        const matchedSupplierReferences = term
+          ? supplierReferences?.filter(({ partNumber }) => partNumber.toLowerCase().includes(term))
+          : undefined;
+        return row.name.toLowerCase().includes(term) ||
+          row.sku.toLowerCase().includes(term) ||
+          matchedSupplierReferences?.length
+          ? [{ ...row, matchedSupplierReferences }]
+          : [];
+      });
+      return route.fulfill({
+        json: {
+          content: matches.slice(page * size, (page + 1) * size),
+          page,
+          size,
+          total: matches.length,
+        },
+      });
+    }
+    if (request.method() === "GET" && path === "/stock-movements/report") {
+      return route.fulfill({
+        json: {
+          cutoff: "snapshot",
+          businessDay: timestamp.slice(0, 10),
+          businessTimeZone: regionalSettings.businessTimeZone ?? "UTC",
+          asOf: timestamp,
+          items: [],
+          total: 0,
+          totals: [],
+          page: 0,
+          size: 50,
+        },
+      });
+    }
     const responses: Record<string, unknown> = {
       "/users/me": account,
       "/users": [operator],
       "/products": visible,
+      "/products/categories": [...new Set(visible.map(({ category }) => category))],
       "/warehouses": locations,
+      "/warehouses/countries": countries,
       "/settings": { ...settings, ...regionalSettings },
+      "/settings/tax-rates": [],
       "/settings/currencies": [
         { code: "USD", minorUnits: 2 },
         { code: "VES", minorUnits: 2 },
@@ -146,7 +310,7 @@ async function mockWorkspace(
     }
     throw new Error(`Unexpected workspace API request: ${request.method()} ${path}`);
   });
-  return { movements, locations, transactions, product, catalog, visible, scans };
+  return { movements, locations, transactions, product, catalog, visible, scans, productWrites };
 }
 
 const routes = [
@@ -167,8 +331,18 @@ for (const [path, mode, spanish, english] of routes) {
     await mockWorkspace(page, mode);
     await page.goto(path);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(spanish, { timeout: 15000 });
+    if (path === "/transactions") {
+      await expect(page.getByRole("region", { name: "Liquidación diaria" })).toContainText(
+        "No hay movimientos de liquidación para esta fecha y sede",
+      );
+    }
     await page.getByRole("combobox", { name: "Idioma", exact: true }).selectOption("en");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(english);
+    if (path === "/transactions") {
+      await expect(page.getByRole("region", { name: "Daily settlement" })).toContainText(
+        "No settlement activity for this date and site",
+      );
+    }
     await expect(page.getByRole("combobox", { name: "Language", exact: true })).toHaveValue("en");
     expect(new URL(page.url()).pathname).toBe(path);
   });
@@ -180,7 +354,9 @@ test("sets up a named location and keeps it when a second location is added", as
   await page.getByRole("button", { name: "Agregar primera sede" }).click();
   const setup = page.getByRole("dialog", { name: "Agregar primera sede" });
   await setup.getByLabel("Nombre", { exact: true }).fill("Tienda principal");
-  await setup.getByLabel("Ubicación", { exact: true }).fill("Local uno");
+  await setup.getByLabel("País o territorio").selectOption("VE");
+  await setup.getByLabel("Estado o región").selectOption("VE-A");
+  await setup.getByLabel("Dirección de calle").fill("Local uno");
   await setup.getByRole("button", { name: "Crear sede" }).click();
   await expect(setup).toBeHidden();
   await expect(page.getByRole("heading", { name: "Tienda principal" })).toBeVisible();
@@ -189,11 +365,18 @@ test("sets up a named location and keeps it when a second location is added", as
   await page.getByRole("button", { name: "Agregar almacén" }).click();
   const warehouseDialog = page.getByRole("dialog", { name: "Agregar almacén" });
   await warehouseDialog.getByLabel("Nombre", { exact: true }).fill("Anexo");
-  await warehouseDialog.getByLabel("Ubicación", { exact: true }).fill("Local dos");
+  await warehouseDialog.getByLabel("País o territorio").selectOption("VA");
+  await expect(warehouseDialog.getByLabel("Estado o región")).toHaveCount(0);
+  await warehouseDialog.getByLabel("Dirección de calle").fill("Local dos");
   await warehouseDialog.getByRole("button", { name: "Crear almacén" }).click();
   await expect(warehouseDialog).toBeHidden();
   await expect(page.getByRole("heading", { name: "Anexo" })).toBeVisible();
   expect(locations.map(({ id }) => id)).toEqual(["warehouse-1", "warehouse-2"]);
+  expect(locations[1].address).toEqual({
+    countryCode: "VA",
+    regionCode: null,
+    streetAddress: "Local dos",
+  });
 
   await page.reload();
   const location = page.getByRole("combobox", { name: "Sede de trabajo" });
@@ -204,6 +387,138 @@ test("sets up a named location and keeps it when a second location is added", as
   await page.getByRole("button", { name: "Registrar movimiento", exact: true }).first().click();
   const movement = page.getByRole("dialog");
   await expect(movement.getByRole("combobox", { name: "Almacén de destino" })).toHaveText("Anexo");
+});
+
+for (const copy of [
+  {
+    language: "en",
+    countryCode: "DE",
+    regionCode: "DE-BE",
+    wrongRegion: "DE-BY",
+    add: "Add first location",
+    create: "Create location",
+    name: "Name",
+    country: "Country or territory",
+    region: "State or region",
+    street: "Street address",
+    check: "Check address",
+    mismatch: "The street address matches a different region.",
+    matched: "The street address matches the selected country and region.",
+    verified: "Street address verified",
+    unverified: "Could not verify this street address.",
+    review: "Flag address for review",
+    flagged: "Street address flagged for review",
+    edit: "Edit Verification fixture",
+    save: "Save changes",
+  },
+  {
+    language: "es",
+    countryCode: "VE",
+    regionCode: "VE-A",
+    wrongRegion: "VE-B",
+    add: "Agregar primera sede",
+    create: "Crear sede",
+    name: "Nombre",
+    country: "País o territorio",
+    region: "Estado o región",
+    street: "Dirección de calle",
+    check: "Verificar dirección",
+    mismatch: "La dirección coincide con otra región.",
+    matched: "La dirección coincide con el país y la región seleccionados.",
+    verified: "Dirección verificada",
+    unverified: "No se pudo verificar la dirección.",
+    review: "Marcar la dirección para revisión",
+    flagged: "Dirección marcada para revisión",
+    edit: "Editar Verification fixture",
+    save: "Guardar cambios",
+  },
+]) {
+  test(`warehouse verification previews discrepancies and saves review status in ${copy.language}`, async ({
+    page,
+  }) => {
+    const { locations } = await mockWorkspace(page, "inventory", "admin", [], {}, (address) => {
+      if (address.streetAddress !== "Fixture Street 17") return "UNVERIFIED";
+      return address.regionCode === copy.regionCode ? "MATCHED" : "REGION_MISMATCH";
+    });
+    await page.goto("/warehouses");
+    if (copy.language === "en") {
+      await page.getByRole("combobox", { name: "Idioma", exact: true }).selectOption("en");
+    }
+    await page.getByRole("button", { name: copy.add, exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    const check = dialog.getByRole("button", { name: copy.check, exact: true });
+    const submit = dialog.getByRole("button", { name: copy.create, exact: true });
+    await dialog.getByLabel(copy.name, { exact: true }).fill("Verification fixture");
+    await dialog.getByLabel(copy.country).selectOption(copy.countryCode);
+    await dialog.getByLabel(copy.region).selectOption(copy.wrongRegion);
+    await dialog.getByLabel(copy.street).fill("Fixture Street 17");
+    await check.click();
+    await expect(dialog.getByRole("alert")).toContainText(copy.mismatch);
+    await expect(submit).toBeDisabled();
+    expect(locations).toHaveLength(0);
+
+    await dialog.getByLabel(copy.region).selectOption(copy.regionCode);
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
+    await check.click();
+    await expect(dialog.getByText(copy.matched)).toBeVisible();
+    await submit.click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText(copy.verified)).toBeVisible();
+
+    await page.getByRole("button", { name: copy.edit, exact: true }).click();
+    await expect(dialog.getByText(copy.verified)).toBeVisible();
+    await dialog.getByLabel(copy.street).fill("Fixture Street 19");
+    await expect(dialog.getByText(copy.verified)).toHaveCount(0);
+    await check.click();
+    await expect(dialog.getByRole("status")).toContainText(copy.unverified);
+    await dialog.getByRole("checkbox", { name: copy.review }).check();
+    await dialog.getByRole("button", { name: copy.save, exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await page.reload();
+    await expect(page.getByText(copy.flagged)).toBeVisible();
+    expect(locations[0].addressStatus).toBe("REVIEW_REQUESTED");
+  });
+}
+
+test("completes a legacy warehouse address and reloads localized regions", async ({ page }) => {
+  const { locations } = await mockWorkspace(page, "inventory", "admin", [{ ...warehouse }]);
+  await page.goto("/warehouses");
+  await expect(page.getByText(warehouse.location, { exact: true })).toBeVisible({ timeout: 15000 });
+  await page.getByRole("button", { name: `Editar ${warehouse.name}` }).click();
+  const dialog = page.getByRole("dialog", { name: "Editar almacén" });
+  await expect(dialog.getByText(warehouse.location, { exact: true })).toBeVisible();
+  const country = dialog.getByLabel("País o territorio");
+  const region = dialog.getByLabel("Estado o región");
+  await country.selectOption({ label: "Alemania" });
+  await region.selectOption({ label: "Berlín" });
+  await dialog.getByLabel("Dirección de calle").fill("Alexanderplatz 1");
+  await country.selectOption({ label: "Venezuela" });
+  await expect(region).toHaveValue("");
+  await expect(region.getByRole("option", { name: "Berlín" })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Guardar cambios" })).toBeDisabled();
+  await region.selectOption({ label: "Distrito Capital" });
+  await dialog.getByLabel("Dirección de calle").fill("Avenida Urdaneta 12");
+  await dialog.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await expect(page.getByText("Avenida Urdaneta 12, Distrito Capital, Venezuela")).toBeVisible({
+    timeout: 15000,
+  });
+  await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/users/me/language") && response.request().method() === "PATCH",
+    ),
+    page.getByRole("combobox", { name: "Idioma", exact: true }).selectOption("en"),
+  ]);
+  await page.reload();
+  await expect(page.getByText("Avenida Urdaneta 12, Capital, Venezuela")).toBeVisible({
+    timeout: 15000,
+  });
+  await page.getByRole("button", { name: `Edit ${warehouse.name}` }).click();
+  await expect(page.getByLabel("Country or territory")).toHaveValue("VE");
+  await expect(page.getByLabel("State or region")).toHaveValue("VE-A");
+  expect(locations[0].id).toBe(warehouse.id);
 });
 
 test("clears a revoked working location before posting and keeps the movement draft", async ({
@@ -295,9 +610,10 @@ test("receives inventory, switches a populated cart, and completes a sale in Spa
   await page.getByRole("button", { name: "Aumentar la cantidad de Café" }).click();
   await page.getByRole("link", { name: /Ver carrito/ }).click();
   await expect(page).toHaveURL(/\/cart$/);
-  await expect(page.getByRole("heading", { name: "Carrito", exact: true })).toBeVisible();
-  const amount = (locale: string) =>
-    new Intl.NumberFormat(locale, { style: "currency", currency: "USD" }).format(22);
+  const cart = page.getByRole("main");
+  await expect(cart.getByRole("heading", { name: "Carrito", level: 1, exact: true })).toBeVisible();
+  const amount = (locale: string, value = 22) =>
+    new Intl.NumberFormat(locale, { style: "currency", currency: "USD" }).format(value);
   for (const [language, locale] of [
     ["en", "en-US"],
     ["es", "es-VE"],
@@ -305,15 +621,15 @@ test("receives inventory, switches a populated cart, and completes a sale in Spa
     await page
       .getByRole("combobox", { name: language === "en" ? "Idioma" : "Language", exact: true })
       .selectOption(language);
-    await expect(page.getByText("Café", { exact: true })).toBeVisible();
-    await expect(page.getByText("2", { exact: true })).toBeVisible();
-    await expect(page.getByText(amount(locale), { exact: true })).toBeVisible();
+    await expect(cart.getByText("Café", { exact: true })).toBeVisible();
+    await expect(cart.getByText("2", { exact: true })).toBeVisible();
+    await expect(cart.getByText(`CAFE-1 · ${amount(locale, 10)}`, { exact: true })).toBeVisible();
   }
   await page.getByRole("link", { name: "Continuar al cobro" }).click();
   const checkout = page.waitForRequest(
     (r) => r.method() === "POST" && r.url().endsWith("/transactions"),
   );
-  await page.getByRole("button", { name: "Cobrar", exact: true }).click();
+  await page.getByRole("button", { name: "Confirmar venta", exact: true }).click();
   expect((await checkout).headers()["idempotency-key"]).toMatch(/^[0-9a-f-]{36}$/);
   const receipt = page.getByRole("dialog", { name: "Recibo" });
   await expect(receipt).toContainText("Café");
@@ -438,7 +754,8 @@ test.describe("synthetic regional shops", () => {
     {
       country: "DE",
       site: "Berlin Fixture Shop",
-      city: "Berlin",
+      region: "DE-BE",
+      street: "Alexanderplatz 1",
       timeZone: "Europe/Berlin",
       baseCurrency: "EUR",
       currency: "EUR",
@@ -450,7 +767,8 @@ test.describe("synthetic regional shops", () => {
     {
       country: "VE",
       site: "Tienda de prueba Caracas",
-      city: "Caracas",
+      region: "VE-A",
+      street: "Avenida Urdaneta 12",
       timeZone: "America/Caracas",
       baseCurrency: "VES",
       currency: "USD",
@@ -472,13 +790,27 @@ test.describe("synthetic regional shops", () => {
       await page.getByRole("button", { name: "Agregar primera sede" }).click();
       const setup = page.getByRole("dialog", { name: "Agregar primera sede" });
       await setup.getByLabel("Nombre", { exact: true }).fill(shop.site);
-      await setup.getByLabel("Ubicación", { exact: true }).fill(shop.city);
+      await setup.getByLabel("País o territorio").selectOption(shop.country);
+      await setup.getByLabel("Estado o región").selectOption(shop.region);
+      await setup.getByLabel("Dirección de calle").fill(shop.street);
       await setup.getByRole("button", { name: "Crear sede" }).click();
       await expect(page.getByRole("heading", { name: shop.site })).toBeVisible();
       await expect(page.getByText("Sede de trabajo", { exact: true }).locator("..")).toContainText(
         shop.site,
       );
-      expect(locations).toEqual([{ id: "warehouse-1", name: shop.site, location: shop.city }]);
+      expect(locations).toEqual([
+        {
+          id: "warehouse-1",
+          name: shop.site,
+          location: shop.street,
+          addressStatus: "UNVERIFIED",
+          address: {
+            countryCode: shop.country,
+            regionCode: shop.region,
+            streetAddress: shop.street,
+          },
+        },
+      ]);
 
       for (const [id, time, amount, tax] of [
         ["previous-day", shop.beforeMidnight, 5, 0],
@@ -556,6 +888,555 @@ test("resolves leading-zero case scans and requires a unique match before receiv
   expect(scans.map((scan) => scan.code)).toEqual(["24", "00021", "00024"]);
 });
 
+type CameraMode = "ready" | "unsupported" | "denied" | "missing" | "waiting";
+
+declare global {
+  interface Window {
+    movementCamera: {
+      mode: CameraMode;
+      requests: MediaStreamConstraints[];
+      stops: number;
+      detects: number;
+      deliver: (barcode: string) => void;
+      grant: () => void;
+    };
+  }
+}
+
+async function mockMovementCamera(page: Page) {
+  await page.addInitScript(() => {
+    const fixture: Window["movementCamera"] = {
+      mode: "ready",
+      requests: [],
+      stops: 0,
+      detects: 0,
+      deliver: () => {},
+      grant: () => {},
+    };
+    window.movementCamera = fixture;
+    Object.defineProperty(window, "BarcodeDetector", {
+      configurable: true,
+      value: class {
+        static async getSupportedFormats() {
+          return fixture.mode === "unsupported" ? [] : ["code_128"];
+        }
+
+        detect() {
+          fixture.detects++;
+          return new Promise<{ rawValue: string }[]>((resolve) => {
+            fixture.deliver = (rawValue) => resolve([{ rawValue }, { rawValue }]);
+          });
+        }
+      },
+    });
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
+      configurable: true,
+      value: async (constraints: MediaStreamConstraints) => {
+        fixture.requests.push(constraints);
+        if (fixture.mode === "denied") throw new DOMException("", "NotAllowedError");
+        if (fixture.mode === "missing") throw new DOMException("", "NotFoundError");
+        if (fixture.mode === "waiting") {
+          await new Promise<void>((resolve) => {
+            fixture.grant = resolve;
+          });
+        }
+        const canvas = document.createElement("canvas");
+        const stream = canvas.captureStream();
+        const [track] = stream.getVideoTracks();
+        const stop = track.stop.bind(track);
+        track.stop = () => {
+          fixture.stops++;
+          stop();
+        };
+        requestAnimationFrame(() => canvas.getContext("2d")?.fillRect(0, 0, 10, 10));
+        return stream;
+      },
+    });
+  });
+}
+
+for (const language of ["en", "es"] as const) {
+  const en = language === "en";
+  const recordName = en ? "Record movement" : "Registrar movimiento";
+  const startName = en ? "Scan with camera" : "Escanear con la cámara";
+  const cancelName = en ? "Cancel camera scan" : "Cancelar escaneo con cámara";
+  const inputName = en ? "Scan or enter barcode" : "Escanear o escribir código de barras";
+
+  test(`maintains supplier references through product create and edit (${language})`, async ({
+    page,
+  }) => {
+    const { productWrites } = await mockWorkspace(page, "inventory");
+    await page.goto("/products");
+    if (en) {
+      await page.getByRole("combobox", { name: "Idioma", exact: true }).selectOption("en");
+    }
+    const form = page.getByRole("dialog");
+    const addReference = form.getByRole("button", {
+      name: en ? "Add supplier reference" : "Añadir referencia de proveedor",
+    });
+    const supplier = form.getByLabel(en ? "Supplier name" : "Nombre del proveedor");
+    const part = form.getByLabel(en ? "Supplier part number" : "Código del proveedor");
+    const create = form.getByRole("button", { name: en ? "Create product" : "Crear producto" });
+    const save = form.getByRole("button", { name: en ? "Save changes" : "Guardar cambios" });
+    const title = "Invoice Adapter";
+    const edit = () =>
+      page.getByRole("button", { name: `${en ? "Edit" : "Editar"} ${title}` }).click();
+
+    await page.getByRole("button", { name: en ? "Add product" : "Agregar producto" }).click();
+    await form.getByLabel(en ? "Name" : "Nombre", { exact: true }).fill(title);
+    await form.getByLabel("SKU", { exact: true }).fill("INVOICE-01");
+    await form.getByLabel(en ? "Category" : "Categoría", { exact: true }).fill("Parts");
+    await form.getByLabel(en ? "Unit barcode" : "Código de barras de la unidad").fill("00094");
+    await addReference.click();
+    await expect(create).toBeDisabled();
+    await supplier.fill("EMPI");
+    await part.fill("00094-a_%");
+    await addReference.click();
+    await supplier.nth(1).fill("Otro");
+    await part.nth(1).fill("00094-a_%");
+    await create.click();
+    await expect(form).toBeHidden();
+    expect(productWrites[0].supplierReferences).toEqual([
+      { supplierName: "EMPI", partNumber: "00094-a_%" },
+      { supplierName: "Otro", partNumber: "00094-a_%" },
+    ]);
+
+    await edit();
+    await expect(supplier.first()).toHaveValue("EMPI");
+    await expect(part.first()).toHaveValue("00094-a_%");
+    await part.first().fill("00094-Ab_%  ");
+    await save.click();
+    await expect(form).toBeHidden();
+
+    await edit();
+    await expect(part.first()).toHaveValue("00094-Ab_%  ");
+    await expect(part.nth(1)).toHaveValue("00094-a_%");
+    await form.getByLabel(en ? "Price" : "Precio", { exact: true }).fill("12");
+    await save.click();
+    await expect(form).toBeHidden();
+    expect(productWrites[2]).not.toHaveProperty("supplierReferences");
+    expect(productWrites[2]).not.toHaveProperty("sku");
+    expect(productWrites[2].units?.baseBarcode).toBe("00094");
+
+    const search = page.getByPlaceholder(
+      en
+        ? "Search by name, SKU or supplier part number…"
+        : "Buscar por nombre, SKU o código del proveedor…",
+    );
+    await search.fill("00094-");
+    const row = page.getByRole("row").filter({ hasText: "INVOICE-01" });
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText("EMPI · 00094-Ab_%");
+    await expect(row).toContainText("Otro · 00094-a_%");
+    await search.fill("00094-Ab_%");
+    await expect(row).toContainText("EMPI · 00094-Ab_%");
+    await expect(row).not.toContainText("Otro");
+    await edit();
+    await expect(part.first()).toHaveValue("00094-Ab_%  ");
+    await expect(form.getByLabel("SKU", { exact: true })).toHaveValue("INVOICE-01");
+    const remove = form.getByRole("button", {
+      name: en ? "Remove supplier reference 1" : "Quitar referencia de proveedor 1",
+    });
+    await remove.click();
+    await remove.click();
+    await save.click();
+    await expect(form).toBeHidden();
+    expect(productWrites[3].supplierReferences).toEqual([]);
+    await expect(row).toHaveCount(0);
+  });
+
+  async function prepareMovementCamera(page: Page) {
+    await mockMovementCamera(page);
+    const workspace = await mockWorkspace(page, "inventory");
+    const { product, visible, catalog } = workspace;
+    product.units = {
+      baseUnit: "PIECE",
+      quantityPrecision: 0,
+      unitsPerCase: 24,
+      baseBarcode: "00021",
+      caseBarcode: "00024",
+    };
+    const other = { ...product, id: "other-product", sku: "OTHER", units: undefined };
+    catalog.push(other);
+    visible.splice(0, 1, other);
+    await page.goto("/products");
+    if (en) {
+      await page.getByRole("combobox", { name: "Idioma", exact: true }).selectOption("en");
+    }
+    await page
+      .getByRole("link", {
+        name: en ? "Stock Movements" : "Movimientos de inventario",
+        exact: true,
+      })
+      .click();
+    const open = () => page.getByRole("button", { name: recordName, exact: true }).first().click();
+    await open();
+    const form = page.getByRole("dialog");
+    const start = form.getByRole("button", { name: startName });
+    const cancel = form.getByRole("button", { name: cancelName });
+    const input = form.getByLabel(inputName);
+    const productField = form.getByLabel(en ? "Product" : "Producto", { exact: true });
+    const post = form.getByRole("button", { name: recordName, exact: true });
+    const counts = () =>
+      page.evaluate(() => {
+        const camera = window.movementCamera;
+        return { requests: camera.requests.length, detects: camera.detects, stops: camera.stops };
+      });
+    const deliver = (barcode: string) =>
+      page.evaluate((value) => window.movementCamera.deliver(value), barcode);
+    const mode = (value: CameraMode) =>
+      page.evaluate((next) => (window.movementCamera.mode = next), value);
+    return {
+      ...workspace,
+      open,
+      form,
+      start,
+      cancel,
+      input,
+      productField,
+      post,
+      counts,
+      deliver,
+      mode,
+    };
+  }
+
+  test(`movement camera selects base and case barcodes only once (${language})`, async ({
+    page,
+  }) => {
+    const { start, form, productField, post, counts, deliver, product, scans, movements } =
+      await prepareMovementCamera(page);
+    expect(await counts()).toEqual({ requests: 0, detects: 0, stops: 0 });
+    await form.getByLabel(en ? "Provider" : "Proveedor", { exact: true }).fill("Test supply");
+
+    const unit = form.getByLabel(en ? "Quantity unit" : "Unidad de cantidad");
+    await start.click();
+    await expect(post).toBeDisabled();
+    await expect.poll(counts).toMatchObject({ requests: 1, detects: 1 });
+    expect(await page.evaluate(() => window.movementCamera.requests)).toEqual([
+      { video: { facingMode: { ideal: "environment" } }, audio: false },
+    ]);
+    await deliver("00024");
+    await expect(productField).toHaveValue(`${product.name} (${product.sku})`);
+    await expect(unit).toHaveValue("CASE");
+    await expect(form.getByRole("status")).toHaveText(
+      en ? "24 pieces in total" : "24 piezas en total",
+    );
+    await expect.poll(counts).toEqual({ requests: 1, detects: 1, stops: 1 });
+
+    await start.click();
+    await expect.poll(counts).toMatchObject({ requests: 2, detects: 2 });
+    await deliver("00021");
+    await expect(unit).toHaveValue("BASE");
+    await expect.poll(counts).toEqual({ requests: 2, detects: 2, stops: 2 });
+    expect(scans).toEqual([
+      { code: "00024", location: null },
+      { code: "00021", location: null },
+    ]);
+    expect(movements).toHaveLength(0);
+  });
+
+  test(`movement camera cancellation discards late results and releases tracks (${language})`, async ({
+    page,
+  }) => {
+    const { open, form, start, cancel, input, counts, mode, deliver, scans, movements } =
+      await prepareMovementCamera(page);
+    await mode("waiting");
+    await start.click();
+    await expect.poll(counts).toMatchObject({ requests: 1 });
+    await cancel.click();
+    await expect(start).toBeDisabled();
+    await page.evaluate(() => window.movementCamera.grant());
+    await expect.poll(counts).toEqual({ requests: 1, detects: 0, stops: 1 });
+    await expect(start).toBeEnabled();
+
+    await mode("ready");
+    await start.click();
+    await expect.poll(counts).toMatchObject({ detects: 1 });
+    await cancel.click();
+    await deliver("00024");
+    await expect(input).toBeEmpty();
+    await expect.poll(counts).toMatchObject({ stops: 2 });
+
+    await start.click();
+    await expect.poll(counts).toMatchObject({ detects: 2 });
+    await page.keyboard.press("Escape");
+    await expect(form).toBeHidden();
+    await deliver("00024");
+    await expect.poll(counts).toMatchObject({ stops: 3 });
+
+    await open();
+    await start.click();
+    await expect.poll(counts).toMatchObject({ detects: 3 });
+    await page.goBack();
+    await expect(page).toHaveURL(/\/products$/);
+    await expect.poll(counts).toEqual({ requests: 4, detects: 3, stops: 4 });
+    await deliver("00021");
+    expect(scans).toHaveLength(0);
+    expect(movements).toHaveLength(0);
+  });
+
+  test(`movement camera fallbacks preserve keyboard scanners (${language})`, async ({ page }) => {
+    const {
+      form,
+      start,
+      input,
+      productField,
+      post,
+      counts,
+      mode,
+      deliver,
+      product,
+      scans,
+      movements,
+    } = await prepareMovementCamera(page);
+    const alert = form.getByRole("alert");
+    const failures = [
+      ["unsupported", en ? "unavailable in this browser" : "Este navegador no puede escanear"],
+      ["denied", en ? "Camera access was denied" : "Se denegó el acceso a la cámara"],
+      ["missing", en ? "Could not open a camera" : "No se pudo abrir la cámara"],
+    ] as const;
+    for (const [failure, message] of failures) {
+      await mode(failure);
+      await start.click();
+      await expect(alert).toContainText(message);
+      await expect(input).toBeEditable();
+      if (failure === "unsupported") {
+        expect(await counts()).toEqual({ requests: 0, detects: 0, stops: 0 });
+      }
+    }
+
+    await mode("ready");
+    await start.click();
+    await expect.poll(counts).toMatchObject({ detects: 1 });
+    await deliver("00000");
+    await expect(alert).toContainText(en ? "No unique match" : "No hay una coincidencia única");
+    await expect(post).toBeDisabled();
+    await expect(input).toHaveValue("00000");
+    await expect.poll(counts).toEqual({ requests: 3, detects: 1, stops: 1 });
+
+    await input.clear();
+    await input.pressSequentially("00024");
+    await input.press("Enter");
+    await expect(productField).toHaveValue(`${product.name} (${product.sku})`);
+    await expect(form.getByRole("status")).toHaveText(
+      en ? "24 pieces in total" : "24 piezas en total",
+    );
+    expect(scans.map(({ code }) => code)).toEqual(["00000", "00024"]);
+    expect(movements).toHaveLength(0);
+  });
+
+  test.describe(`movement product search (${language})`, () => {
+    test.use({ hasTouch: true });
+
+    test("pages by supplier part and retains movement and barcode units", async ({ page }) => {
+      const { form, product, productField, input, visible, movements, post } =
+        await prepareMovementCamera(page);
+      const code = "00071-Ab";
+      product.supplierReferences = [
+        { supplierId: "empi", supplierName: "EMPI", partNumber: code },
+        { supplierId: "empi", supplierName: "EMPI", partNumber: code + "-2" },
+      ];
+      visible.splice(
+        0,
+        1,
+        ...Array.from({ length: 20 }, (_, index) => ({
+          ...visible[0],
+          id: `supplier-part-${index}`,
+          sku: `ALT-${index}`,
+          supplierReferences: [{ supplierId: "other", supplierName: "Otro", partNumber: code }],
+        })),
+        product,
+      );
+      await form.getByLabel(en ? "Provider" : "Proveedor", { exact: true }).fill("EMPI");
+      await productField.fill("071-ab");
+      const results = form.getByRole("listbox");
+      await expect(results.getByRole("option")).toHaveCount(20);
+      await expect(results.getByRole("option").first()).toContainText("Otro · 00071-Ab");
+      await form.getByRole("button", { name: en ? "Next" : "Siguiente", exact: true }).tap();
+      const empi = results.getByRole("option");
+      await expect(empi).toHaveCount(1);
+      await expect(empi).toContainText(product.sku);
+      await expect(empi).toContainText("EMPI · 00071-Ab");
+      await expect(empi).toContainText("EMPI · 00071-Ab-2");
+      await empi.tap();
+      const qty = form.getByLabel(en ? "Quantity" : "Cantidad", { exact: true });
+      const unit = form.getByLabel(en ? "Quantity unit" : "Unidad de cantidad");
+      await expect(productField).toHaveValue(`${product.name} (${product.sku})`);
+      await expect(unit).toHaveValue("BASE");
+      await expect(qty).toHaveValue("1");
+      await input.fill("00021");
+      await input.press("Enter");
+      await expect(unit).toHaveValue("BASE");
+      await input.fill("00024");
+      await input.press("Enter");
+      await expect(form.getByRole("status")).toHaveText(
+        en ? "24 pieces in total" : "24 piezas en total",
+      );
+      await post.click();
+      await expect(form).toBeHidden();
+      expect(movements).toMatchObject([{ productId: product.id, qty: 24 }]);
+    });
+
+    test("browses pages and selects by name or SKU using touch and keyboard", async ({ page }) => {
+      const { form, productField, post, visible, movements } = await prepareMovementCamera(page);
+      const results = form.getByRole("listbox");
+      const { units: _units, ...seed } = visible[0];
+      const measured = {
+        ...seed,
+        id: "bulk-1",
+        name: "Café molido",
+        sku: "BULK-01",
+        units: { baseUnit: "KG", quantityPrecision: 3 },
+      } satisfies Product;
+      const boxed = {
+        ...measured,
+        id: "bulk-2",
+        sku: "BULK-02",
+        units: { baseUnit: "PIECE", quantityPrecision: 0, unitsPerCase: 12 },
+      } satisfies Product;
+      visible.push(
+        ...Array.from({ length: 21 }, (_, index) => ({
+          ...seed,
+          id: `filler-${index}`,
+          sku: `FILLER-${index}`,
+        })),
+        measured,
+        boxed,
+      );
+      await form.getByLabel(en ? "Provider" : "Proveedor", { exact: true }).fill("Demo");
+      await productField.tap();
+      await expect(results.getByRole("option")).toHaveCount(20);
+      await expect(results.getByRole("option", { name: /BULK/ })).toHaveCount(0);
+      await form.getByRole("button", { name: en ? "Next" : "Siguiente", exact: true }).tap();
+      await expect(results.getByRole("option", { name: "Café molido (BULK-01)" })).toBeVisible();
+      await form.getByRole("button", { name: en ? "Previous" : "Anterior", exact: true }).tap();
+      await expect(results.getByRole("option", { name: /BULK/ })).toHaveCount(0);
+
+      const nameSearch = page.waitForRequest((request) => {
+        const url = new URL(request.url());
+        return (
+          url.pathname.endsWith("/products/search") && url.searchParams.get("search") === "mol"
+        );
+      });
+      await productField.fill("mol");
+      expect(new URL((await nameSearch).url()).searchParams.get("page")).toBe("0");
+      await expect(results.getByRole("option")).toHaveText([
+        "Café molido (BULK-01)",
+        "Café molido (BULK-02)",
+      ]);
+      await results.getByRole("option", { name: "Café molido (BULK-01)" }).tap();
+      await expect(productField).toHaveValue("Café molido (BULK-01)");
+      const quantity = form.getByLabel(en ? "Quantity" : "Cantidad", { exact: true });
+      await quantity.fill(en ? "0.750" : "0,750");
+      await expect(post).toBeEnabled();
+
+      await productField.fill("LK-02");
+      await expect(results.getByRole("option")).toHaveText("Café molido (BULK-02)");
+      await productField.press("ArrowDown");
+      await productField.press("Enter");
+      await expect(results).toBeHidden();
+      await expect(productField).toHaveValue("Café molido (BULK-02)");
+      await expect(form.getByLabel(en ? "Quantity unit" : "Unidad de cantidad")).toHaveValue(
+        "BASE",
+      );
+      await expect(quantity).toHaveValue("1");
+
+      await form.getByRole("button", { name: en ? "Clear product" : "Borrar producto" }).tap();
+      await expect(productField).toBeEmpty();
+      await expect(post).toBeDisabled();
+      await productField.fill("UNMATCHED-PRODUCT");
+      await expect(form.getByRole("status")).toHaveText(
+        en ? "No matching products" : "No hay productos que coincidan",
+      );
+      await productField.press("Enter");
+      await expect(post).toBeDisabled();
+      await productField.press("Escape");
+      await expect(results).toBeHidden();
+      await expect(form).toBeVisible();
+      expect(movements).toHaveLength(0);
+
+      await productField.fill("BULK-01");
+      await expect(results.getByRole("option")).toHaveText("Café molido (BULK-01)");
+      await productField.press("ArrowDown");
+      await productField.press("Enter");
+      await quantity.fill(en ? "0.750" : "0,750");
+      await post.click();
+      await expect(form).toBeHidden();
+      expect(movements).toMatchObject([
+        { productId: measured.id, qty: 0.75, toWarehouseId: warehouse.id },
+      ]);
+    });
+
+    test("ignores late catalog and barcode results when switching entry methods", async ({
+      page,
+    }) => {
+      const { form, product, productField, start, deliver, counts, visible, input, movements } =
+        await prepareMovementCamera(page);
+      const results = form.getByRole("listbox");
+      async function holdResponse(path: string, param: string, value: string) {
+        const matches = (rawUrl: string) => {
+          const url = new URL(rawUrl);
+          return url.pathname.endsWith(path) && url.searchParams.get(param) === value;
+        };
+        const request = page.waitForRequest((request) => matches(request.url()));
+        const response = page.waitForResponse((response) => matches(response.url()));
+        const { promise, resolve } = Promise.withResolvers<void>();
+        await page.route(
+          (url) => matches(url.href),
+          async (route) => {
+            await promise;
+            await route.fallback();
+          },
+        );
+        return {
+          request,
+          async release() {
+            resolve();
+            await (await response).finished();
+          },
+        };
+      }
+
+      const oldQuery = await holdResponse("/products/search", "search", "OTH");
+      await productField.fill("OTH");
+      await oldQuery.request;
+      await productField.fill("no product here");
+      await expect(form.getByRole("status")).toHaveText(
+        en ? "No matching products" : "No hay productos que coincidan",
+      );
+      await oldQuery.release();
+      await expect(results.getByRole("option")).toHaveCount(0);
+      await expect(productField).toHaveValue("no product here");
+
+      const catalogDuringScan = await holdResponse("/products/search", "search", "OTHER");
+      await productField.fill("OTHER");
+      await catalogDuringScan.request;
+      await start.click();
+      await expect.poll(counts).toMatchObject({ detects: 1 });
+      await deliver("00024");
+      await expect(productField).toHaveValue(`${product.name} (${product.sku})`);
+      await catalogDuringScan.release();
+      await expect(results).toBeHidden();
+      await expect(form.getByLabel(en ? "Quantity unit" : "Unidad de cantidad")).toHaveValue(
+        "CASE",
+      );
+
+      const lateBarcode = await holdResponse("/products/by-barcode", "barcode", "00021");
+      await input.fill("00021");
+      await input.press("Enter");
+      await lateBarcode.request;
+      await productField.fill("OTHER");
+      const typed = visible[0];
+      await results.getByRole("option", { name: `${typed.name} (${typed.sku})` }).tap();
+      await lateBarcode.release();
+      await expect(productField).toHaveValue(`${typed.name} (${typed.sku})`);
+      await expect(input).toBeEmpty();
+      expect(movements).toHaveLength(0);
+    });
+  });
+}
+
 test("sells measured quantities and edits a Spanish decimal in the cart", async ({ page }) => {
   const { product, transactions, visible, scans } = await mockWorkspace(page, "selling");
   visible.length = 0;
@@ -576,7 +1457,7 @@ test("sells measured quantities and edits a Spanish decimal in the cart", async 
   await form.getByRole("button", { name: "Aplicar cantidad" }).click();
   await expect(edit).toHaveText("0,75 kg");
   await page.getByRole("link", { name: "Continuar al cobro" }).click();
-  await page.getByRole("button", { name: "Cobrar", exact: true }).click();
+  await page.getByRole("button", { name: "Confirmar venta", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Recibo" })).toBeVisible();
   expect(transactions).toMatchObject([{ items: [{ qty: 0.75 }], subtotal: 7.5 }]);
   expect(scans).toEqual([{ code: "000750", location: warehouse.id }]);

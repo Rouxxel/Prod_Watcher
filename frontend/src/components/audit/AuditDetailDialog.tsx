@@ -62,7 +62,7 @@ export function AuditDetailDialog({ entry, open, onOpenChange }: Props) {
           <DetailField label={t("management.entity")}>{entityDisplay}</DetailField>
           <DetailField label={t("management.user")}>{labels.actor}</DetailField>
           <DetailField label={t("management.when")}>
-            {dateTime(entry.timestamp, language, businessTimeZone)}
+            {dateTime(entry.timestamp, language, businessTimeZone ?? "UTC")}
           </DetailField>
           {labels.details && (
             <DetailField label={t("management.details")} className="col-span-2">

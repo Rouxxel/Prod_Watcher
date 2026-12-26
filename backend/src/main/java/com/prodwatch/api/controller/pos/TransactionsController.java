@@ -1,10 +1,18 @@
 package com.prodwatch.api.controller.pos;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
 import java.util.UUID;
 
 import com.prodwatch.api.config.RateLimit;
+import com.prodwatch.api.dto.reports.BestSellers;
+import com.prodwatch.api.dto.reports.SalesSummary;
+import com.prodwatch.api.dto.reports.SettlementClose;
+import com.prodwatch.api.dto.reports.SettlementReport;
+import com.prodwatch.api.dto.transaction.QuoteRequest;
+import com.prodwatch.api.dto.transaction.SaleQuote;
 import com.prodwatch.api.dto.transaction.TransactionCreate;
 import com.prodwatch.api.dto.transaction.TransactionResponse;
 import com.prodwatch.api.entity.AppRole;
@@ -12,6 +20,7 @@ import com.prodwatch.api.entity.TransactionStatus;
 import com.prodwatch.api.security.CurrentUser;
 import com.prodwatch.api.security.RoleChecker;
 import com.prodwatch.api.service.PostingOperations;
+import com.prodwatch.api.service.SettlementReportService;
 import com.prodwatch.api.service.TransactionService;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -39,10 +48,13 @@ public class TransactionsController {
 
     private final PostingOperations posting;
     private final TransactionService transactionService;
+    private final SettlementReportService settlement;
 
-    public TransactionsController(TransactionService transactionService, PostingOperations posting) {
+    public TransactionsController(TransactionService transactionService, PostingOperations posting,
+            SettlementReportService settlement) {
         this.posting = posting;
         this.transactionService = transactionService;
+        this.settlement = settlement;
     }
 
     @RateLimit("transactions_endpoint")
@@ -58,10 +70,66 @@ public class TransactionsController {
     }
 
     @RateLimit("transactions_endpoint")
+    @GetMapping("/settlement")
+    public SettlementReport settlement(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate businessDate,
+            @RequestParam(required = false) UUID warehouseId,
+            @AuthenticationPrincipal CurrentUser user) {
+        RoleChecker.requireRole(user, AppRole.admin, AppRole.warehouse_manager, AppRole.cashier, AppRole.inspector);
+        return settlement.daily(businessDate, warehouseId, user);
+    }
+
+    @RateLimit("transactions_endpoint")
+    @GetMapping("/settlement/monthly")
+    public SalesSummary monthlySettlement(
+            @RequestParam @DateTimeFormat(pattern = "uuuu-MM") YearMonth businessMonth,
+            @RequestParam(required = false) UUID warehouseId,
+            @AuthenticationPrincipal CurrentUser user) {
+        RoleChecker.requireRole(user, AppRole.admin, AppRole.warehouse_manager, AppRole.cashier, AppRole.inspector);
+        return settlement.monthly(businessMonth, warehouseId, user);
+    }
+
+    @RateLimit("transactions_endpoint")
+    @GetMapping("/settlement/best-sellers")
+    public BestSellers bestSellers(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) UUID warehouseId,
+            @AuthenticationPrincipal CurrentUser user) {
+        RoleChecker.requireRole(user, AppRole.admin, AppRole.warehouse_manager, AppRole.cashier, AppRole.inspector);
+        return settlement.bestSellers(from, to, warehouseId, user);
+    }
+
+    @RateLimit("transactions_endpoint")
+    @GetMapping("/settlement/close")
+    public SettlementClose settlementClose(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate businessDate,
+            @AuthenticationPrincipal CurrentUser user) {
+        RoleChecker.requireRole(user, AppRole.admin);
+        return settlement.closed(businessDate, user);
+    }
+
+    @RateLimit("transactions_endpoint")
+    @PostMapping("/settlement/close")
+    public SettlementClose closeSettlement(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate businessDate,
+            @AuthenticationPrincipal CurrentUser user) {
+        RoleChecker.requireRole(user, AppRole.admin);
+        return settlement.close(businessDate, user);
+    }
+
+    @RateLimit("transactions_endpoint")
     @GetMapping("/{id}")
     public TransactionResponse get(@PathVariable UUID id, @AuthenticationPrincipal CurrentUser user) {
         RoleChecker.requireRole(user, AppRole.admin, AppRole.warehouse_manager, AppRole.cashier, AppRole.inspector);
         return transactionService.get(id, user);
+    }
+
+    @RateLimit("transactions_endpoint")
+    @PostMapping("/quote")
+    public SaleQuote quote(@Valid @RequestBody QuoteRequest body, @AuthenticationPrincipal CurrentUser user) {
+        RoleChecker.requireRole(user, AppRole.admin, AppRole.cashier);
+        return transactionService.quote(body, user);
     }
 
     @RateLimit("transactions_endpoint")

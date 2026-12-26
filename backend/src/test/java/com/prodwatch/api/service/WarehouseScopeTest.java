@@ -104,12 +104,12 @@ class WarehouseScopeTest extends AbstractIntegrationTest {
         var visible = counts.start(new Start(product.getId(), south.getId()), worker);
         assertThat(counts.list(0, 1, worker).total()).isEqualTo(1);
         assertThat(counts.list(0, 1, manager).total()).isEqualTo(2);
-        assertThat(audit.list("movement", null, null, null, worker)).hasSize(1);
-        assertThat(audit.list("movement", null, null, null, manager)).hasSize(2);
+        assertThat(audit.list("STOCK_RECEIVED", "movement", null, null, null, null, null, worker)).hasSize(1);
+        assertThat(audit.list("STOCK_RECEIVED", "movement", null, null, null, null, null, manager)).hasSize(2);
         assignments.replace(worker.getUserId(), new WarehouseAssignments.Update(Set.of(south.getId()), Set.of()), admin);
         assertThat(warehouseService.list(worker)).isEmpty();
         assertThat(catalog.get(product.getId(), worker).stock()).isZero();
-        assertThat(audit.list(null, null, null, null, worker)).isEmpty();
+        assertThat(audit.list(null, null, null, null, null, null, null, worker)).isEmpty();
         assertThat(counts.list(0, 1, worker).total()).isZero();
         assertThatThrownBy(() -> counts.get(visible.count().id(), worker)).isInstanceOf(ResourceNotFoundException.class);
     }
@@ -129,7 +129,7 @@ class WarehouseScopeTest extends AbstractIntegrationTest {
         assertThat(sales.get(dual.id(), manager).items()).hasSize(2);
         assertThatThrownBy(() -> sales.get(dual.id(), cashier)).isInstanceOf(ResourceNotFoundException.class);
         assertThat(sales.list(null, null, null, null, cashier)).extracting("id").containsExactly(receipt.id());
-        assertThat(audit.list("transaction", null, null, null, cashier)).hasSize(1);
-        assertThat(audit.list("transaction", null, null, null, manager)).hasSize(2);
+        assertThat(audit.list(null, "transaction", null, null, null, null, null, cashier)).hasSize(1);
+        assertThat(audit.list(null, "transaction", null, null, null, null, null, manager)).hasSize(2);
     }
 }

@@ -2,6 +2,7 @@ import { useCurrencies, useSettingsContext } from "@/hooks/use-settings";
 import { useI18n } from "@/hooks/use-i18n";
 import { useWorkingLocation } from "@/hooks/use-working-location";
 import { createFileRoute } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import {
   Pencil,
@@ -19,15 +20,17 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/common/EmptyState";
 import { WarehouseFormDialog } from "@/components/warehouses/WarehouseFormDialog";
+import { InventoryReportPanel } from "@/components/common/InventoryReportPanel";
 import {
   useCreateWarehouse,
   useDeleteWarehouse,
-  useProducts,
+  useCatalog,
   useUpdateWarehouse,
 } from "@/hooks/queries";
 import { useBusinessMode } from "@/hooks/use-business-mode";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { addCurrencyTotal, formatCurrencyTotals } from "@/lib/currency-totals";
+import { warehousesService } from "@/services/warehouses.service";
 import { toast } from "sonner";
 import type { Warehouse, WarehouseInput } from "@/types";
 import {
@@ -43,6 +46,13 @@ import {
 
 export const Route = createFileRoute("/_app/warehouses")({
   component: WarehousesPage,
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { cutoff?: string; reportWarehouseId?: string } => ({
+    cutoff: typeof search.cutoff === "string" ? search.cutoff : undefined,
+    reportWarehouseId:
+      typeof search.reportWarehouseId === "string" ? search.reportWarehouseId : undefined,
+  }),
 });
 
 function WarehousesPage() {
@@ -53,23 +63,38 @@ function WarehousesPage() {
   const { user } = useCurrentUser();
   const readOnly = user?.role !== "admin" && user?.role !== "warehouse_manager";
   const { warehouses, remember } = useWorkingLocation();
-  const products = useProducts();
+  const { cutoff, reportWarehouseId } = Route.useSearch();
   const createMut = useCreateWarehouse();
   const updateMut = useUpdateWarehouse();
   const deleteMut = useDeleteWarehouse();
-  const { isSingleLocation, setDetectedWarehouseCount } = useBusinessMode();
+  const { isSingleLocation, preference, setDetectedWarehouseCount } = useBusinessMode();
+  const smallStore =
+    !warehouses.isLoading && preference !== "multi" && (warehouses.data?.length ?? 0) <= 1;
+  const catalog = useCatalog({ page: 0, size: 100 }, smallStore);
+  const catalogPage = catalog.data;
+  const completeCatalog =
+    catalogPage && catalogPage.total === catalogPage.content.length
+      ? catalogPage.content
+      : undefined;
+  const reportSite = reportWarehouseId ?? (smallStore ? warehouses.data?.[0]?.id : undefined);
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [first, setFirst] = useState(false);
   const [editing, setEditing] = useState<Warehouse | null>(null);
   const [toDelete, setToDelete] = useState<Warehouse | null>(null);
+  const countries = useQuery({
+    queryKey: ["warehouse-countries"],
+    queryFn: warehousesService.countries,
+    enabled: dialogOpen || (warehouses.data?.some((warehouse) => warehouse.address) ?? false),
+    staleTime: Infinity,
+  });
 
   useEffect(() => {
     if (warehouses.data) setDetectedWarehouseCount(warehouses.data.length);
   }, [warehouses.data, setDetectedWarehouseCount]);
 
   const stats = (warehouseId: string) => {
-    const items = (products.data ?? []).flatMap((p) => {
+    const items = (completeCatalog ?? []).flatMap((p) => {
       const stock = p.stockByWarehouse?.[warehouseId];
       if (stock !== undefined) return [{ ...p, stock }];
       return p.warehouseId === warehouseId
@@ -81,36 +106,22 @@ function WarehousesPage() {
       addCurrencyTotal(totals, product.priceCurrency ?? "USD", product.stock * product.price);
     return {
       count: items.length,
-      units: items.reduce((s, p) => s + p.stock, 0),
       value: totals,
       low: items.filter((p) => p.stock <= p.lowStockThreshold).length,
     };
   };
 
-  const handleSubmit = (input: WarehouseInput) => {
+  const handleSubmit = async (input: WarehouseInput) => {
     if (editing) {
-      updateMut.mutate(
-        { id: editing.id, input },
-        {
-          onSuccess: () => {
-            toast.success(t("stock.warehouses.updated"));
-            setDialogOpen(false);
-            setEditing(null);
-          },
-        },
-      );
+      await updateMut.mutateAsync({ id: editing.id, input });
+      toast.success(t("stock.warehouses.updated"));
+      setEditing(null);
     } else {
-      createMut.mutate(
-        { input, first },
-        {
-          onSuccess: (warehouse) => {
-            if (first) remember(warehouse.id);
-            toast.success(t(first ? "stock.warehouses.firstReady" : "stock.warehouses.created"));
-            setDialogOpen(false);
-          },
-        },
-      );
+      const warehouse = await createMut.mutateAsync({ input, first });
+      if (first) remember(warehouse.id);
+      toast.success(t(first ? "stock.warehouses.firstReady" : "stock.warehouses.created"));
     }
+    setDialogOpen(false);
   };
 
   return (
@@ -151,7 +162,7 @@ function WarehousesPage() {
           </CardContent>
         </Card>
       )}
-      {warehouses.isLoading || products.isLoading ? (
+      {warehouses.isLoading || (smallStore && catalog.isLoading) ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: 3 }).map((_, i) => (
             <Skeleton key={i} className="h-44" />
@@ -184,7 +195,19 @@ function WarehousesPage() {
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {warehouses.data?.map((w) => {
-            const s = stats(w.id);
+            const s = smallStore && completeCatalog ? stats(w.id) : undefined;
+            const address = w.address;
+            const country = countries.data?.find(({ code }) => code === address?.countryCode);
+            const region = country?.regions.find(({ code }) => code === address?.regionCode);
+            const location = address
+              ? [
+                  address.streetAddress,
+                  region?.labels[language] ?? address.regionCode,
+                  country?.labels[language] ?? address.countryCode,
+                ]
+                  .filter(Boolean)
+                  .join(", ")
+              : w.location;
             return (
               <Card key={w.id} className="overflow-hidden">
                 <div className="h-1.5" style={{ background: "var(--gradient-primary)" }} />
@@ -197,8 +220,19 @@ function WarehousesPage() {
                       </div>
                       <div className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
                         <MapPin className="h-3 w-3 shrink-0" />{" "}
-                        <span className="truncate">{w.location}</span>
+                        <span className="break-words">{location}</span>
                       </div>
+                      {address && (
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {t(
+                            w.addressStatus === "VERIFIED"
+                              ? "stock.warehouses.addressVerified"
+                              : w.addressStatus === "REVIEW_REQUESTED"
+                                ? "stock.warehouses.addressReviewRequested"
+                                : "stock.warehouses.addressNotVerified",
+                          )}
+                        </p>
+                      )}
                     </div>
                     <div className="flex shrink-0 gap-1">
                       {!readOnly && (
@@ -228,42 +262,43 @@ function WarehousesPage() {
                       )}
                     </div>
                   </div>
-                  <div className="mt-5 grid grid-cols-3 gap-2 text-center">
-                    {[
-                      { label: t("stock.skus"), value: String(s.count) },
-                      { label: t("stock.units"), value: String(s.units) },
-                      {
-                        label: t("stock.value"),
-                        value: formatCurrencyTotals(s.value, language, baseCurrency, minorUnits),
-                      },
-                    ].map(({ label, value }) => {
-                      const len = value.length;
-                      const size =
-                        len <= 4
-                          ? "text-lg"
-                          : len <= 7
-                            ? "text-base"
-                            : len <= 10
-                              ? "text-sm"
-                              : "text-xs";
-                      return (
-                        <div key={label} className="min-w-0 px-1">
-                          <div className="text-xs text-muted-foreground">{label}</div>
-                          <div
-                            className={`mt-1 block w-full truncate font-semibold tabular-nums ${size}`}
-                            title={value}
-                          >
-                            {value}
+                  {s && (
+                    <div className="mt-5 grid grid-cols-2 gap-2 text-center">
+                      {[
+                        { label: t("stock.skus"), value: String(s.count) },
+                        {
+                          label: t("stock.value"),
+                          value: formatCurrencyTotals(s.value, language, baseCurrency, minorUnits),
+                        },
+                      ].map(({ label, value }) => {
+                        const len = value.length;
+                        const size =
+                          len <= 4
+                            ? "text-lg"
+                            : len <= 7
+                              ? "text-base"
+                              : len <= 10
+                                ? "text-sm"
+                                : "text-xs";
+                        return (
+                          <div key={label} className="min-w-0 px-1">
+                            <div className="text-xs text-muted-foreground">{label}</div>
+                            <div
+                              className={`mt-1 block w-full truncate font-semibold tabular-nums ${size}`}
+                              title={value}
+                            >
+                              {value}
+                            </div>
                           </div>
-                        </div>
-                      );
-                    })}
-                  </div>
+                        );
+                      })}
+                    </div>
+                  )}
                   <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                     <span className="flex items-center gap-2">
                       <Package className="h-3 w-3" /> {t("stock.warehouses.active")}
                     </span>
-                    {s.low > 0 && (
+                    {s && s.low > 0 && (
                       <div className="flex items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-xs text-warning">
                         <AlertTriangle className="h-3 w-3" />{" "}
                         {t("stock.warehouses.lowCount", { count: s.low })}
@@ -275,6 +310,17 @@ function WarehousesPage() {
             );
           })}
         </div>
+      )}
+
+      {!!warehouses.data?.length && user?.role !== "cashier" && (
+        <section id="warehouse-inventory-report">
+          <InventoryReportPanel
+            key={(cutoff ?? "") + ":" + (reportSite ?? "")}
+            cutoff={cutoff}
+            warehouseId={reportSite}
+            warehouses={smallStore ? undefined : warehouses.data}
+          />
+        </section>
       )}
 
       {!readOnly && (
@@ -289,6 +335,9 @@ function WarehousesPage() {
             first={first}
             onSubmit={handleSubmit}
             pending={createMut.isPending || updateMut.isPending}
+            countries={countries.data}
+            countriesFailed={countries.isError}
+            retryCountries={() => void countries.refetch()}
           />
 
           <AlertDialog open={!!toDelete} onOpenChange={(o) => !o && setToDelete(null)}>

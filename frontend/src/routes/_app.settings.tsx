@@ -1,5 +1,6 @@
 import { useI18n } from "@/hooks/use-i18n";
 import { createFileRoute } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/common/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -32,7 +33,9 @@ import { useCurrencies, useSettings, useUpdateSettings } from "@/hooks/use-setti
 import { toastApiError } from "@/lib/api-error";
 import { dateTime } from "@/lib/format";
 import { isValidEmail, notify, validation } from "@/lib/notify";
-import type { BusinessCountry, WorkspaceSettings, WorkspaceSettingsUpdate } from "@/types";
+import type { BusinessCountry, TaxRate, WorkspaceSettings, WorkspaceSettingsUpdate } from "@/types";
+import { settingsService, taxScheduleQuery } from "@/services/settings.service";
+import { isApiError } from "@/services/api";
 
 export const Route = createFileRoute("/_app/settings")({
   component: SettingsPage,
@@ -41,6 +44,7 @@ export const Route = createFileRoute("/_app/settings")({
 interface SettingsForm {
   businessCountry: BusinessCountry | "";
   baseCurrency: string;
+  acceptedTenderCurrencies: string[];
   businessTimeZone: string;
   salesEnabled: boolean;
   businessName: string;
@@ -55,6 +59,9 @@ function settingsToForm(settings: WorkspaceSettings): SettingsForm {
   return {
     businessCountry: settings.businessCountry ?? "",
     baseCurrency: settings.baseCurrency ?? "",
+    acceptedTenderCurrencies: (settings.acceptedTenderCurrencies ?? []).filter(
+      (code) => code !== settings.baseCurrency,
+    ),
     businessTimeZone: settings.businessTimeZone ?? "",
     salesEnabled: settings.salesEnabled ?? true,
     businessName: settings.businessName,
@@ -66,6 +73,11 @@ function settingsToForm(settings: WorkspaceSettings): SettingsForm {
   };
 }
 
+function defaultTaxRate(percent: string): number | null {
+  if (!/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(percent) || Number(percent) > 100) return null;
+  return Math.round(Number(percent) * 100) / 10_000;
+}
+
 function buildPatch(
   form: SettingsForm,
   settings: WorkspaceSettings,
@@ -75,13 +87,23 @@ function buildPatch(
   const email = form.contactEmail.trim();
   const footer = form.receiptFooter.trim() || null;
   const logoUrl = form.receiptLogoUrl.trim() || null;
-  const taxRate = Number(form.taxRatePercent) / 100;
+  const taxRate = defaultTaxRate(form.taxRatePercent);
 
   if (form.businessCountry && form.businessCountry !== settings.businessCountry) {
     patch.businessCountry = form.businessCountry;
   }
   if (form.baseCurrency && form.baseCurrency !== settings.baseCurrency) {
     patch.baseCurrency = form.baseCurrency;
+  }
+  const tenderCurrencies = form.acceptedTenderCurrencies.filter(
+    (code) => code !== form.baseCurrency,
+  );
+  const savedCurrencies = settings.acceptedTenderCurrencies ?? [];
+  if (
+    tenderCurrencies.length !== savedCurrencies.length ||
+    tenderCurrencies.some((code) => !savedCurrencies.includes(code))
+  ) {
+    patch.acceptedTenderCurrencies = tenderCurrencies;
   }
   if (form.businessTimeZone && form.businessTimeZone !== settings.businessTimeZone) {
     patch.businessTimeZone = form.businessTimeZone;
@@ -90,7 +112,7 @@ function buildPatch(
 
   if (name !== settings.businessName) patch.businessName = name;
   if (email !== settings.contactEmail) patch.contactEmail = email;
-  if (Math.abs(taxRate - settings.taxRate) > 0.0001) patch.taxRate = taxRate;
+  if (taxRate !== null && taxRate !== settings.taxRate) patch.taxRate = taxRate;
   if (form.taxLabel.trim() !== settings.taxLabel) patch.taxLabel = form.taxLabel.trim();
   if (footer !== settings.receiptFooter) patch.receiptFooter = footer;
   if (logoUrl !== settings.receiptLogoUrl) patch.receiptLogoUrl = logoUrl;
@@ -99,7 +121,7 @@ function buildPatch(
 }
 
 function isFormDirty(form: SettingsForm, settings: WorkspaceSettings): boolean {
-  return buildPatch(form, settings) !== null;
+  return defaultTaxRate(form.taxRatePercent) === null || buildPatch(form, settings) !== null;
 }
 
 function SettingsPage() {
@@ -155,8 +177,7 @@ function SettingsPage() {
       return;
     }
 
-    const taxPercent = Number(form.taxRatePercent);
-    if (!Number.isFinite(taxPercent) || taxPercent < 0 || taxPercent > 100) {
+    if (defaultTaxRate(form.taxRatePercent) === null) {
       notify.error(t("management.taxInvalid"), t("management.taxRange"));
       return;
     }
@@ -279,6 +300,8 @@ function SettingsPage() {
           </div>
         </SettingsCard>
 
+        <TaxScheduleSettings timeZone={settings.businessTimeZone ?? "UTC"} />
+
         <SettingsCard title={t("management.receipts")}>
           <div className="space-y-1.5">
             <Label htmlFor="receipt-footer">{t("management.footer")}</Label>
@@ -351,6 +374,7 @@ function RegionalSettings({
   const { t, language } = useI18n();
   const currencies = useCurrencies();
   const [currencyOpen, setCurrencyOpen] = useState(false);
+  const [tenderOpen, setTenderOpen] = useState(false);
   const names = useMemo(() => new Intl.DisplayNames(language, { type: "currency" }), [language]);
   const countries = useMemo(() => new Intl.DisplayNames(language, { type: "region" }), [language]);
   const zones = useMemo(
@@ -441,6 +465,76 @@ function RegionalSettings({
           )}
       </div>
       <div className="space-y-1.5">
+        <Label htmlFor="tender-currencies">{t("regional.tenderCurrencies")}</Label>
+        <Popover open={tenderOpen} onOpenChange={setTenderOpen}>
+          <PopoverTrigger asChild>
+            <Button
+              id="tender-currencies"
+              variant="outline"
+              className="w-full justify-start"
+              disabled={!currencies.data?.length}
+              aria-describedby="tender-currency-info"
+            >
+              {t("regional.addTenderCurrency")}
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] p-0">
+            <Command label={t("regional.tenderCurrencies")}>
+              <CommandInput
+                aria-label={t("regional.searchCurrency")}
+                placeholder={t("regional.searchCurrency")}
+              />
+              <CommandList>
+                <CommandEmpty>{t("regional.noCurrencies")}</CommandEmpty>
+                {currencies.data
+                  ?.filter(
+                    ({ code }) =>
+                      code !== form.baseCurrency && !form.acceptedTenderCurrencies.includes(code),
+                  )
+                  .map(({ code }) => (
+                    <CommandItem
+                      key={code}
+                      value={currencyLabel(code)}
+                      onSelect={() => {
+                        onChange({
+                          acceptedTenderCurrencies: [...form.acceptedTenderCurrencies, code],
+                        });
+                        setTenderOpen(false);
+                      }}
+                    >
+                      {currencyLabel(code)}
+                    </CommandItem>
+                  ))}
+              </CommandList>
+            </Command>
+          </PopoverContent>
+        </Popover>
+        <p id="tender-currency-info" className="text-xs text-muted-foreground">
+          {t("regional.tenderCurrenciesInfo")}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {form.acceptedTenderCurrencies
+            .filter((code) => code !== form.baseCurrency)
+            .map((code) => (
+              <Button
+                key={code}
+                variant="secondary"
+                size="sm"
+                aria-label={t("regional.removeTenderCurrency", { code })}
+                onClick={() =>
+                  onChange({
+                    acceptedTenderCurrencies: form.acceptedTenderCurrencies.filter(
+                      (selected) => selected !== code,
+                    ),
+                  })
+                }
+              >
+                {code} <span aria-hidden="true">×</span>
+              </Button>
+            ))}
+        </div>
+      </div>
+      <div className="space-y-1.5">
         <Label htmlFor="business-zone">{t("regional.zone")}</Label>
         <Select
           value={form.businessTimeZone}
@@ -470,6 +564,209 @@ function RegionalSettings({
       <p id="sales-info" className="text-xs text-muted-foreground">
         {t("regional.salesInfo")}
       </p>
+    </SettingsCard>
+  );
+}
+
+function TaxScheduleSettings({ timeZone }: { timeZone: string }) {
+  const { t, language } = useI18n();
+  const queryClient = useQueryClient();
+  const schedule = useQuery(taxScheduleQuery);
+  const [category, setCategory] = useState("");
+  const [start, setStart] = useState("");
+  const [end, setEnd] = useState("");
+  const [percent, setPercent] = useState("");
+  const [exempt, setExempt] = useState(false);
+  const [error, setError] = useState<Parameters<typeof t>[0] | null>(null);
+  const addRate = useMutation({ mutationFn: settingsService.addTaxRate });
+  const dates = useMemo(
+    () =>
+      new Intl.DateTimeFormat(language, {
+        dateStyle: "medium",
+        timeStyle: "long",
+        timeZone,
+      }),
+    [language, timeZone],
+  );
+  const rates = useMemo(
+    () => new Intl.NumberFormat(language, { style: "percent", maximumFractionDigits: 4 }),
+    [language],
+  );
+
+  const handleSaveRate = () => {
+    setError(null);
+    const categoryCode = category.trim();
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(categoryCode)) {
+      setError("management.taxSchedule.categoryInvalid");
+      return;
+    }
+
+    // datetime-local has no time zone. The inputs explicitly collect UTC.
+    const from = new Date(start + "Z");
+    const until = end ? new Date(end + "Z") : null;
+    if (
+      !Number.isFinite(from.getTime()) ||
+      (until && (!Number.isFinite(until.getTime()) || until <= from))
+    ) {
+      setError("management.taxSchedule.periodInvalid");
+      return;
+    }
+
+    if (
+      !exempt &&
+      (!/^(?:\d{1,3}(?:\.\d{1,4})?|\.\d{1,4})$/.test(percent) || Number(percent) > 100)
+    ) {
+      setError("management.taxSchedule.rateInvalid");
+      return;
+    }
+
+    const rate: TaxRate = {
+      categoryCode,
+      effectiveFrom: from.toISOString(),
+      effectiveUntil: until?.toISOString() ?? null,
+      rate: exempt ? 0 : Number((Number(percent) / 100).toFixed(6)),
+      exempt,
+    };
+    addRate.mutate(rate, {
+      onSuccess: () => {
+        void queryClient.invalidateQueries({ queryKey: taxScheduleQuery.queryKey });
+        setStart("");
+        setEnd("");
+        validation.saved(t("management.taxSchedule.title"));
+      },
+      onError: (err) => {
+        if (isApiError(err)) {
+          if (err.status === 403) {
+            setError("management.adminRequired");
+            return;
+          }
+          switch (err.code) {
+            case "INVALID_TAX_PERIOD":
+              setError("management.taxSchedule.periodInvalid");
+              return;
+            case "DUPLICATE_TAX_PERIOD":
+              setError("management.taxSchedule.duplicate");
+              return;
+            case "INVALID_TAX_RATE":
+              setError("management.taxSchedule.rateInvalid");
+              return;
+          }
+        }
+        toastApiError(err, t("management.taxSchedule.saveError"));
+      },
+    });
+  };
+
+  return (
+    <SettingsCard title={t("management.taxSchedule.title")}>
+      <p className="text-sm text-muted-foreground">{t("management.taxSchedule.info")}</p>
+      {schedule.isPending && <p role="status">{t("management.loading")}</p>}
+      {schedule.isError && (
+        <Button variant="link" className="h-auto p-0" onClick={() => schedule.refetch()}>
+          {t("management.taxSchedule.retry")}
+        </Button>
+      )}
+      {!!schedule.data?.length && (
+        <div className="space-y-1">
+          <p className="text-xs text-muted-foreground">
+            {t("management.taxSchedule.displayZone", { timeZone })}
+          </p>
+          <ul className="divide-y divide-border">
+            {schedule.data.map((rate) => (
+              <li key={rate.categoryCode + "/" + rate.effectiveFrom} className="py-2 text-sm">
+                <div className="flex justify-between gap-2">
+                  <span className="break-all font-medium">{rate.categoryCode}</span>
+                  <span>
+                    {rate.exempt ? t("management.taxSchedule.exempt") : rates.format(rate.rate)}
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {rate.effectiveUntil
+                    ? t("management.taxSchedule.period", {
+                        start: dates.format(new Date(rate.effectiveFrom)),
+                        end: dates.format(new Date(rate.effectiveUntil)),
+                      })
+                    : t("management.taxSchedule.from", {
+                        start: dates.format(new Date(rate.effectiveFrom)),
+                      })}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <form
+        noValidate
+        className="space-y-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          handleSaveRate();
+        }}
+      >
+        <fieldset disabled={addRate.isPending || !schedule.isSuccess} className="space-y-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="tax-category-code">{t("management.taxSchedule.category")}</Label>
+            <Input
+              id="tax-category-code"
+              list="tax-category-codes"
+              value={category}
+              maxLength={64}
+              onChange={(event) => setCategory(event.target.value)}
+            />
+            <datalist id="tax-category-codes">
+              {[...new Set(schedule.data?.map(({ categoryCode }) => categoryCode))].map((code) => (
+                <option key={code} value={code} />
+              ))}
+            </datalist>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="tax-effective-from">{t("management.taxSchedule.start")}</Label>
+              <Input
+                id="tax-effective-from"
+                type="datetime-local"
+                value={start}
+                required
+                onChange={(event) => setStart(event.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="tax-effective-until">{t("management.taxSchedule.end")}</Label>
+              <Input
+                id="tax-effective-until"
+                type="datetime-local"
+                value={end}
+                onChange={(event) => setEnd(event.target.value)}
+              />
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="tax-scheduled-rate">{t("management.taxSchedule.rate")}</Label>
+            <Input
+              id="tax-scheduled-rate"
+              type="number"
+              min={0}
+              max={100}
+              step={0.0001}
+              value={exempt ? "0" : percent}
+              disabled={exempt}
+              onChange={(event) => setPercent(event.target.value)}
+            />
+          </div>
+          <div className="flex items-center gap-3">
+            <Switch id="tax-exempt" checked={exempt} onCheckedChange={setExempt} />
+            <Label htmlFor="tax-exempt">{t("management.taxSchedule.exempt")}</Label>
+          </div>
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {t(error)}
+            </p>
+          )}
+          <Button type="submit" variant="outline">
+            {addRate.isPending ? t("management.saving") : t("management.taxSchedule.add")}
+          </Button>
+        </fieldset>
+      </form>
     </SettingsCard>
   );
 }

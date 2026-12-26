@@ -36,5 +36,53 @@
     "zero": "Sin unidades en {location}",
     "one": "{count} unidad en {location}",
     "other": "{count} unidades en {location}"
-  }
+  },
+  "cost.stock": "Inventario a costo",
+  "cost.margin": "Margen bruto realizado",
+  "cost.allSites": "Todas las sedes accesibles",
+  "cost.month": "Mes operativo",
+  "cost.loading": "Cargando el informe de costos…",
+  "cost.readError": "No se pudo cargar el informe de costos. Revisa tu acceso e inténtalo de nuevo.",
+  "cost.method": "Método de costeo de inventario",
+  "cost.methodCurrent": "Método de costeo · {method}",
+  "cost.method.WEIGHTED_AVERAGE": "Promedio ponderado móvil",
+  "cost.method.FIFO": "Primero en entrar, primero en salir (PEPS)",
+  "cost.saveMethod": "Guardar método",
+  "cost.methodLocked": "El método queda fijo después del primer movimiento registrado en el historial de costos.",
+  "cost.methodHelp": "Elige el método antes de registrar el primer movimiento en el historial de costos.",
+  "cost.methodError": "No se pudo guardar el método. Inténtalo de nuevo.",
+  "cost.knownTotals": "Valor conocido del inventario disponible por moneda",
+  "cost.unknownRows": {
+    "one": "{count} combinación de producto y sede tiene existencias sin costo registrado.",
+    "other": "{count} combinaciones de producto y sede tienen existencias sin costo registrado."
+  },
+  "cost.onHand": "Existencias",
+  "cost.unknownQuantity": "Cantidad sin costo",
+  "cost.knownCost": "Costo conocido",
+  "cost.noStock": "No hay existencias en este ámbito.",
+  "cost.marginHelp": "El margen incluye ventas y reversiones con costos completos en la moneda de la venta. Los ingresos excluyen los impuestos.",
+  "cost.nativeCogs": "Costo de la mercancía vendida por moneda original",
+  "cost.currency": "Moneda de venta",
+  "cost.netRevenue": "Ingresos netos",
+  "cost.coveredRevenue": "Ingresos comparables",
+  "cost.coveredCogs": "Costo comparable de la mercancía vendida",
+  "cost.coveredMargin": "Margen bruto comparable",
+  "cost.incomplete": "Excluido del margen",
+  "cost.missingEvents": {
+    "one": "{count} operación sin costo registrado",
+    "other": "{count} operaciones sin costos registrados"
+  },
+  "cost.currencyEvents": {
+    "one": "{count} operación con costo en otra moneda",
+    "other": "{count} operaciones con costo en otra moneda"
+  },
+  "cost.unknownCurrencyEvents": {
+    "one": "{count} operación sin moneda de venta",
+    "other": "{count} operaciones sin moneda de venta"
+  },
+  "cost.undated": {
+    "one": "{count} corrección carece de fecha de registro.",
+    "other": "{count} correcciones carecen de fecha de registro."
+  },
+  "cost.noSales": "No hay ventas ni reversiones en este período."
 }

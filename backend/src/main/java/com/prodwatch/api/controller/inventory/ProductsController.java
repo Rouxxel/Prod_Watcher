@@ -15,6 +15,7 @@ import com.prodwatch.api.security.CurrentUser;
 import com.prodwatch.api.security.RoleChecker;
 import com.prodwatch.api.service.ProductService;
 
+import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 import jakarta.validation.Valid;
@@ -53,6 +54,13 @@ public class ProductsController {
             @RequestParam(required = false) UUID warehouseId,
             @AuthenticationPrincipal CurrentUser user) {
         return productService.list(category, search, lowStock, warehouseId, user);
+    }
+
+    @RateLimit("products_endpoint")
+    @GetMapping("/categories")
+    @Operation(summary = "List distinct category labels across the current workspace catalog")
+    public List<String> categories(@AuthenticationPrincipal CurrentUser user) {
+        return productService.categories(user);
     }
 
     @RateLimit("products_endpoint")

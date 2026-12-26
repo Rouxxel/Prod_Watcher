@@ -1,8 +1,9 @@
 import { baseQuantity, formatQuantity, pieceUnits } from "./stock-quantity";
 import { useI18n } from "@/hooks/use-i18n";
 import { useCurrencies, useSettingsContext } from "@/hooks/use-settings";
-import { useRef, useState } from "react";
-import { Plus, Upload, X } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Check, ChevronDown, Plus, Upload, X } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -14,16 +15,35 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import {
+  Command,
+  CommandEmpty,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { Product, ProductInput, ProductUnits, Warehouse } from "@/types";
+import type {
+  Product,
+  ProductInput,
+  ProductTax,
+  ProductUnits,
+  SupplierPartInput,
+  Warehouse,
+} from "@/types";
+import { isAdminRole } from "@/lib/role-access";
+import { currencySearchFilter } from "@/lib/country-currencies";
+import { taxScheduleQuery } from "@/services/settings.service";
 import { ProductImageCarousel } from "./ProductImageCarousel";
 import { useBusinessMode } from "@/hooks/use-business-mode";
 import { useCurrentUser } from "@/hooks/use-current-user";
+import { useProductCategories, useProductDetails } from "@/hooks/queries";
 import {
   buildProductImagePath,
   isProductImageUploadEnabled,
@@ -51,7 +71,6 @@ interface Props {
 
 const empty: ProductInput = {
   name: "",
-  sku: "",
   category: "",
   price: 0,
   stock: 0,
@@ -59,6 +78,33 @@ const empty: ProductInput = {
   lowStockThreshold: 5,
   images: [],
 };
+
+const skuMaxLength = 64;
+const categoryMaxLength = 128;
+const supplierPartMaxLength = 128;
+
+type SupplierRow = SupplierPartInput & { key: string };
+
+function cleanCategory(value: string): string {
+  return value.replace(/\p{White_Space}+/gu, " ").trim();
+}
+
+function suggestedSku(name: string, category: string): string {
+  if (!name.trim()) return "";
+  const part = (text: string) =>
+    text
+      .normalize("NFKD")
+      .replace(/\p{M}/gu, "")
+      .replace(/[^a-zA-Z0-9]+/g, "-")
+      .replace(/^-|-$/g, "")
+      .toUpperCase();
+  const prefix = part(category).slice(0, 20).replace(/-$/, "");
+  return [prefix, part(name) || "ITEM"]
+    .filter(Boolean)
+    .join("-")
+    .slice(0, skuMaxLength)
+    .replace(/-$/, "");
+}
 
 export function ProductFormDialog({
   open,
@@ -71,6 +117,30 @@ export function ProductFormDialog({
   const { t, language } = useI18n();
   const { baseCurrency } = useSettingsContext();
   const registry = useCurrencies();
+  const categoryQuery = useProductCategories(open);
+  const details = useProductDetails(open ? initial?.id : undefined);
+  const supplierFieldsId = useId();
+  const nextSupplierKey = useRef(0);
+  const [supplierDraft, setSupplierDraft] = useState<SupplierRow[]>();
+  const savedReferences = details.data?.supplierReferences ?? [];
+  const supplierRows =
+    supplierDraft ??
+    savedReferences.map(({ supplierName, partNumber }, index) => ({
+      key: `saved-${index}`,
+      supplierName,
+      partNumber,
+    }));
+  const supplierChanged =
+    supplierDraft !== undefined &&
+    (supplierDraft.length !== savedReferences.length ||
+      supplierDraft.some(
+        ({ supplierName, partNumber }, index) =>
+          supplierName !== savedReferences[index].supplierName ||
+          partNumber !== savedReferences[index].partNumber,
+      ));
+  const invalidSupplierReferences = supplierRows.some(
+    ({ supplierName, partNumber }) => !supplierName.trim() || !partNumber.trim(),
+  );
   const [form, setForm] = useState<ProductInput>(() =>
     initial
       ? {
@@ -86,7 +156,33 @@ export function ProductFormDialog({
         }
       : { ...empty, priceCurrency: baseCurrency },
   );
+  const categoryListId = useId();
+  const categoryInput = useRef<HTMLInputElement>(null);
+  const [categoryOpen, setCategoryOpen] = useState(false);
+  const [filterCategories, setFilterCategories] = useState(false);
+  const [activeCategory, setActiveCategory] = useState<string | null>(null);
+  const categories = categoryQuery.data ?? [];
+  const categoryLabel = cleanCategory(form.category);
+  const categoryKey = categoryLabel.toLowerCase();
+  const canonicalCategory = categories.find((label) => label.toLowerCase() === categoryKey);
+  const category = canonicalCategory ?? categoryLabel;
+  const matches = filterCategories
+    ? categories.filter((label) => label.toLowerCase().includes(categoryKey))
+    : categories;
+  const offerNewCategory = !!categoryLabel && filterCategories && !matches.length;
+  const options = offerNewCategory ? [...matches, categoryLabel] : matches;
+  const activeCategoryIndex = activeCategory === null ? -1 : options.indexOf(activeCategory);
+  const activeCategoryId =
+    categoryOpen && activeCategoryIndex >= 0
+      ? `${categoryListId}-${activeCategoryIndex}`
+      : undefined;
+  useEffect(() => {
+    if (activeCategoryId) {
+      document.getElementById(activeCategoryId)?.scrollIntoView({ block: "nearest" });
+    }
+  }, [activeCategoryId]);
   const [units, setUnits] = useState<ProductUnits>(initial?.units ?? pieceUnits);
+  const automaticSku = !initial && form.sku === undefined;
   const [conversion, setConversion] = useState(() =>
     initial?.units?.unitsPerCase ? formatQuantity(initial.units.unitsPerCase, language) : "",
   );
@@ -97,16 +193,59 @@ export function ProductFormDialog({
     (!!units.baseBarcode && units.baseBarcode === units.caseBarcode);
   const [price, setPrice] = useState(initial ? String(initial.price) : "0");
   const minorUnits = registry.data?.find((c) => c.code === form.priceCurrency)?.minorUnits;
+  const [currencyOpen, setCurrencyOpen] = useState(false);
+  const [currencyQuery, setCurrencyQuery] = useState("");
+  const currencyInput = useRef<HTMLInputElement>(null);
+  const currencyNames = useMemo(
+    () => new Intl.DisplayNames(language, { type: "currency" }),
+    [language],
+  );
+  const { codes: currencyCodes, filter: filterCurrencies } = useMemo(() => {
+    const codes = [...new Set(registry.data?.map(({ code }) => code))];
+    return { codes, filter: currencySearchFilter(codes) };
+  }, [registry.data]);
   const warehouseId = form.warehouseId || warehouses[0]?.id || "";
+  const stock = initial?.stockByWarehouse
+    ? (initial.stockByWarehouse[warehouseId] ?? 0)
+    : warehouseId === initial?.warehouseId
+      ? initial.stock
+      : 0;
   const [imageUrl, setImageUrl] = useState("");
   const [uploadingImage, setUploadingImage] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const uploadEnabled = isProductImageUploadEnabled();
   const { isSingleLocation } = useBusinessMode();
   const { user } = useCurrentUser();
+  const canEditTax = !!user && isAdminRole(user.role);
+  const taxSchedule = useQuery({ ...taxScheduleQuery, enabled: open && canEditTax });
+  const [taxCategory, setTaxCategory] = useState(initial?.tax?.categoryCode ?? "");
+  const [priceConvention, setPriceConvention] = useState<ProductTax["priceConvention"]>(
+    initial?.tax?.priceConvention ?? "GROSS",
+  );
+  const taxCategories = [
+    ...new Set([
+      ...(initial?.tax ? [initial.tax.categoryCode] : []),
+      ...(taxSchedule.data?.map(({ categoryCode }) => categoryCode) ?? []),
+    ]),
+  ].sort();
+  const taxChanged =
+    canEditTax &&
+    taxCategory &&
+    (taxCategory !== initial?.tax?.categoryCode || priceConvention !== initial.tax.priceConvention);
 
   const set = <K extends keyof ProductInput>(key: K, value: ProductInput[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
+
+  const closeCategories = () => {
+    setCategoryOpen(false);
+    setActiveCategory(null);
+  };
+
+  const selectCategory = (value: string) => {
+    set("category", value);
+    setFilterCategories(false);
+    closeCategories();
+  };
 
   const addImage = () => {
     const url = imageUrl.trim();
@@ -150,7 +289,15 @@ export function ProductFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent
+        className="sm:max-w-lg"
+        onEscapeKeyDown={(event) => {
+          if (categoryOpen) {
+            event.preventDefault();
+            closeCategories();
+          }
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{initial ? t("stock.products.edit") : t("stock.products.add")}</DialogTitle>
         </DialogHeader>
@@ -158,12 +305,30 @@ export function ProductFormDialog({
           className="relative z-[1] space-y-3"
           onSubmit={(e) => {
             e.preventDefault();
-            if (minorUnits === undefined || invalidUnits) return;
+            if (
+              !category ||
+              minorUnits === undefined ||
+              invalidUnits ||
+              invalidSupplierReferences
+            ) {
+              return;
+            }
             onSubmit({
               ...form,
+              category,
+              sku: form.sku === initial?.sku ? undefined : form.sku,
               units: { ...units, unitsPerCase: perCase },
               price: Number(price),
               warehouseId,
+              ...(supplierChanged
+                ? {
+                    supplierReferences: supplierRows.map(({ supplierName, partNumber }) => ({
+                      supplierName,
+                      partNumber,
+                    })),
+                  }
+                : {}),
+              ...(taxChanged ? { tax: { categoryCode: taxCategory, priceConvention } } : {}),
             });
           }}
         >
@@ -255,20 +420,127 @@ export function ProductFormDialog({
               <Label htmlFor="sku">{t("stock.sku")}</Label>
               <Input
                 id="sku"
-                value={form.sku}
-                onChange={(e) => set("sku", e.target.value)}
-                required
+                value={automaticSku ? suggestedSku(form.name, category) : (form.sku ?? "")}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  set("sku", initial || value.trim() ? value : undefined);
+                }}
+                maxLength={skuMaxLength}
+                required={!!initial}
+                aria-describedby={initial ? undefined : "product-sku-hint"}
               />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="category">{t("stock.category")}</Label>
-              <Input
-                id="category"
-                value={form.category}
-                onChange={(e) => set("category", e.target.value)}
-                required
-              />
+              <div className="relative">
+                <Input
+                  ref={categoryInput}
+                  id="category"
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-expanded={categoryOpen}
+                  aria-controls={categoryOpen ? categoryListId : undefined}
+                  aria-activedescendant={activeCategoryId}
+                  className="pr-9"
+                  autoComplete="off"
+                  maxLength={categoryMaxLength}
+                  value={form.category}
+                  onFocus={() => setCategoryOpen(true)}
+                  onBlur={closeCategories}
+                  onChange={(event) => {
+                    set("category", event.target.value);
+                    setFilterCategories(true);
+                    setActiveCategory(null);
+                    setCategoryOpen(true);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.nativeEvent.isComposing) return;
+                    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                      event.preventDefault();
+                      setCategoryOpen(true);
+                      const index =
+                        event.key === "ArrowDown"
+                          ? Math.min(activeCategoryIndex + 1, options.length - 1)
+                          : activeCategoryIndex < 0
+                            ? options.length - 1
+                            : Math.max(0, activeCategoryIndex - 1);
+                      setActiveCategory(options[index] ?? null);
+                    }
+                    if (event.key === "Enter" && categoryOpen) {
+                      event.preventDefault();
+                      if (activeCategoryIndex >= 0) selectCategory(options[activeCategoryIndex]);
+                      else if (category) selectCategory(category);
+                    }
+                  }}
+                  required
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  tabIndex={-1}
+                  aria-label={t("stock.products.showCategories")}
+                  className="absolute inset-y-0 right-0"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => {
+                    if (categoryOpen) {
+                      closeCategories();
+                    } else {
+                      categoryInput.current?.focus();
+                      setFilterCategories(false);
+                      setCategoryOpen(true);
+                    }
+                  }}
+                >
+                  <ChevronDown aria-hidden="true" className="text-muted-foreground" />
+                </Button>
+                {categoryOpen && (
+                  <div className="absolute inset-x-0 top-full z-30 mt-1 overflow-hidden rounded-md border bg-popover text-popover-foreground shadow-md">
+                    <ul
+                      id={categoryListId}
+                      role="listbox"
+                      aria-label={t("stock.category")}
+                      className="max-h-48 overflow-y-auto"
+                    >
+                      {options.map((label, index) => (
+                        <li
+                          key={label}
+                          id={`${categoryListId}-${index}`}
+                          role="option"
+                          aria-selected={index === activeCategoryIndex}
+                          className="cursor-pointer px-3 py-2 text-sm wrap-break-word hover:bg-accent hover:text-accent-foreground aria-selected:bg-accent aria-selected:text-accent-foreground"
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => selectCategory(label)}
+                        >
+                          {offerNewCategory && index === matches.length
+                            ? t("stock.products.useNewCategory", { category: label })
+                            : label}
+                        </li>
+                      ))}
+                    </ul>
+                    {categoryQuery.isError && (
+                      <p role="status" className="px-3 py-2 text-sm">
+                        {t("stock.products.categoriesUnavailable")}
+                      </p>
+                    )}
+                    {!options.length && !categoryQuery.isError && (
+                      <p role="status" className="px-3 py-2 text-sm">
+                        {t(
+                          categoryQuery.isPending
+                            ? "stock.products.categoriesLoading"
+                            : "stock.products.noCategories",
+                        )}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
+            {!initial && (
+              <p id="product-sku-hint" className="col-span-2 text-xs text-muted-foreground">
+                {t(automaticSku ? "stock.products.skuAutomatic" : "stock.products.skuManual")}
+              </p>
+            )}
           </div>
           <fieldset className="grid gap-3 sm:grid-cols-2">
             <legend className="mb-2 text-sm font-medium">{t("stock.units.title")}</legend>
@@ -334,23 +606,169 @@ export function ProductFormDialog({
               </p>
             )}
           </fieldset>
+          <fieldset className="space-y-3">
+            <legend className="mb-2 text-sm font-medium">{t("stock.supplierParts.title")}</legend>
+            {initial && !details.data ? (
+              details.isError || details.data === null ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <p role="status" className="text-sm text-muted-foreground">
+                    {t("stock.supplierParts.unavailable")}
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => details.refetch()}
+                  >
+                    {t("stock.catalog.retry")}
+                  </Button>
+                </div>
+              ) : (
+                <p role="status" className="text-sm text-muted-foreground">
+                  {t("stock.supplierParts.loading")}
+                </p>
+              )
+            ) : (
+              <>
+                {supplierRows.map((row, index) => {
+                  const rowId = `${supplierFieldsId}-${row.key}`;
+                  return (
+                    <div key={row.key} className="grid items-end gap-2 sm:grid-cols-[1fr_1fr_auto]">
+                      {(["supplierName", "partNumber"] as const).map((field) => (
+                        <div key={field} className="space-y-1">
+                          <Label htmlFor={`${rowId}-${field}`}>
+                            {t(`stock.supplierParts.${field}`)}
+                          </Label>
+                          <Input
+                            id={`${rowId}-${field}`}
+                            value={row[field]}
+                            required
+                            maxLength={supplierPartMaxLength}
+                            autoComplete="off"
+                            onChange={(event) =>
+                              setSupplierDraft(
+                                supplierRows.map((current) =>
+                                  current.key === row.key
+                                    ? { ...current, [field]: event.target.value }
+                                    : current,
+                                ),
+                              )
+                            }
+                          />
+                        </div>
+                      ))}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={t("stock.supplierParts.remove", { row: index + 1 })}
+                        onClick={() =>
+                          setSupplierDraft(
+                            supplierRows.filter((current) => current.key !== row.key),
+                          )
+                        }
+                      >
+                        <X aria-hidden="true" />
+                      </Button>
+                    </div>
+                  );
+                })}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    setSupplierDraft([
+                      ...supplierRows,
+                      { key: `new-${nextSupplierKey.current++}`, supplierName: "", partNumber: "" },
+                    ])
+                  }
+                >
+                  <Plus aria-hidden="true" /> {t("stock.supplierParts.add")}
+                </Button>
+              </>
+            )}
+          </fieldset>
           <div className="space-y-1.5">
             <Label htmlFor="price-currency">{t("money.currency")}</Label>
-            <select
-              id="price-currency"
-              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-              value={form.priceCurrency}
-              onChange={(e) => {
-                set("priceCurrency", e.target.value);
-                setPrice("");
+            <Popover
+              open={currencyOpen}
+              onOpenChange={(open) => {
+                setCurrencyOpen(open);
+                if (!open) setCurrencyQuery("");
               }}
             >
-              {(registry.data ?? [{ code: form.priceCurrency }]).map(({ code }) => (
-                <option key={code} value={code}>
-                  {code}
-                </option>
-              ))}
-            </select>
+              <PopoverTrigger asChild>
+                <Button
+                  id="price-currency"
+                  type="button"
+                  variant="outline"
+                  className="w-full justify-between gap-2"
+                  disabled={!currencyCodes.length}
+                >
+                  <span className="truncate">
+                    {form.priceCurrency} · {currencyNames.of(form.priceCurrency ?? "USD")}
+                  </span>
+                  <ChevronDown aria-hidden="true" className="text-muted-foreground" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="w-(--radix-popover-trigger-width) p-0">
+                <Command label={t("money.searchCurrency")} filter={filterCurrencies}>
+                  <div className="relative [&_[cmdk-input-wrapper]]:pr-12">
+                    <CommandInput
+                      ref={currencyInput}
+                      placeholder={t("money.searchCurrency")}
+                      value={currencyQuery}
+                      onValueChange={setCurrencyQuery}
+                    />
+                    {currencyQuery && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="absolute top-0.5 right-1"
+                        aria-label={t("money.clearCurrencySearch")}
+                        onKeyDown={(event) => event.stopPropagation()}
+                        onClick={() => {
+                          setCurrencyQuery("");
+                          currencyInput.current?.focus();
+                        }}
+                      >
+                        <X aria-hidden="true" />
+                      </Button>
+                    )}
+                  </div>
+                  <CommandList
+                    label={t("money.currency")}
+                    className="max-h-[min(16rem,calc(var(--radix-popover-content-available-height)-3rem))]"
+                  >
+                    <CommandEmpty>
+                      <span role="status">{t("regional.noCurrencies")}</span>
+                    </CommandEmpty>
+                    {currencyCodes.map((code) => (
+                      <CommandItem
+                        key={code}
+                        value={code}
+                        onSelect={() => {
+                          if (code !== form.priceCurrency) {
+                            set("priceCurrency", code);
+                            setPrice("");
+                          }
+                          setCurrencyQuery("");
+                          setCurrencyOpen(false);
+                        }}
+                      >
+                        <span className="font-mono">{code}</span>
+                        {currencyNames.of(code)}
+                        {code === form.priceCurrency && (
+                          <Check aria-hidden="true" className="ml-auto" />
+                        )}
+                      </CommandItem>
+                    ))}
+                  </CommandList>
+                </Command>
+              </PopoverContent>
+            </Popover>
             {registry.isError && (
               <p role="alert" className="text-sm text-destructive">
                 {t("money.currencyUnavailable")}
@@ -375,7 +793,7 @@ export function ProductFormDialog({
               <Input
                 id="stock"
                 type="number"
-                value={form.stock}
+                value={stock}
                 disabled
                 readOnly
                 className="bg-muted/50"
@@ -392,6 +810,64 @@ export function ProductFormDialog({
               />
             </div>
           </div>
+          <fieldset className="grid gap-3 sm:grid-cols-2" disabled={!canEditTax || pending}>
+            <legend className="mb-2 text-sm font-medium">{t("stock.pricing.title")}</legend>
+            <div className="space-y-1.5">
+              <Label htmlFor="tax-category">{t("stock.pricing.category")}</Label>
+              <select
+                id="tax-category"
+                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                value={taxCategory}
+                onChange={(e) => setTaxCategory(e.target.value)}
+                disabled={!taxSchedule.isSuccess}
+              >
+                <option value="" disabled={!!initial?.tax}>
+                  {t("stock.pricing.unclassified")}
+                </option>
+                {taxCategories.map((category) => (
+                  <option key={category} value={category}>
+                    {category}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="price-convention">{t("stock.pricing.convention")}</Label>
+              <select
+                id="price-convention"
+                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                value={taxCategory ? priceConvention : ""}
+                onChange={(e) => setPriceConvention(e.target.value === "NET" ? "NET" : "GROSS")}
+                disabled={!taxCategory}
+              >
+                <option value="" disabled>
+                  {t("stock.pricing.chooseCategory")}
+                </option>
+                <option value="GROSS">{t("stock.pricing.gross")}</option>
+                <option value="NET">{t("stock.pricing.net")}</option>
+              </select>
+            </div>
+            {!canEditTax && (
+              <p className="text-xs text-muted-foreground sm:col-span-2">
+                {t("management.adminRequired")}
+              </p>
+            )}
+            {canEditTax && taxSchedule.isError && (
+              <Button
+                type="button"
+                variant="link"
+                className="h-auto justify-start p-0 sm:col-span-2"
+                onClick={() => taxSchedule.refetch()}
+              >
+                {t("management.taxSchedule.retry")}
+              </Button>
+            )}
+            {canEditTax && taxSchedule.isSuccess && !taxCategories.length && (
+              <p className="text-xs text-muted-foreground sm:col-span-2">
+                {t("stock.pricing.noCategories")}
+              </p>
+            )}
+          </fieldset>
           {!isSingleLocation && (
             <div className="space-y-1.5">
               <Label>{t("stock.warehouse")}</Label>
@@ -415,7 +891,14 @@ export function ProductFormDialog({
             </Button>
             <Button
               type="submit"
-              disabled={pending || uploadingImage || minorUnits === undefined || invalidUnits}
+              disabled={
+                pending ||
+                uploadingImage ||
+                !category ||
+                minorUnits === undefined ||
+                invalidUnits ||
+                invalidSupplierReferences
+              }
             >
               {initial ? t("stock.save") : t("stock.products.create")}
             </Button>

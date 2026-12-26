@@ -6,6 +6,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import com.prodwatch.api.dto.transaction.SalePayment;
+
 import org.hibernate.annotations.JdbcType;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.dialect.PostgreSQLEnumJdbcType;
@@ -33,16 +35,20 @@ public class Transaction {
     private UUID id;
 
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "items", nullable = false, columnDefinition = "jsonb")
+    @Column(name = "items", updatable = false, nullable = false, columnDefinition = "jsonb")
     private List<TransactionLineItem> items = new ArrayList<>();
 
-    @Column(name = "subtotal", nullable = false, precision = 14, scale = 4)
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "payment", updatable = false, columnDefinition = "jsonb")
+    private SalePayment payment;
+
+    @Column(name = "subtotal", updatable = false, nullable = false, precision = 14, scale = 4)
     private BigDecimal subtotal;
 
-    @Column(name = "tax", nullable = false, precision = 14, scale = 4)
+    @Column(name = "tax", updatable = false, nullable = false, precision = 14, scale = 4)
     private BigDecimal tax;
 
-    @Column(name = "total", nullable = false, precision = 14, scale = 4)
+    @Column(name = "total", updatable = false, nullable = false, precision = 14, scale = 4)
     private BigDecimal total;
 
     @Column(length = 3, updatable = false)
@@ -84,35 +90,23 @@ public class Transaction {
     }
 
     public List<TransactionLineItem> getItems() {
-        return items;
+        return List.copyOf(items);
     }
 
-    public void setItems(List<TransactionLineItem> items) {
-        this.items = items;
+    public SalePayment getPayment() {
+        return payment;
     }
 
     public BigDecimal getSubtotal() {
         return subtotal;
     }
 
-    public void setSubtotal(BigDecimal subtotal) {
-        this.subtotal = subtotal;
-    }
-
     public BigDecimal getTax() {
         return tax;
     }
 
-    public void setTax(BigDecimal tax) {
-        this.tax = tax;
-    }
-
     public BigDecimal getTotal() {
         return total;
-    }
-
-    public void setTotal(BigDecimal total) {
-        this.total = total;
     }
 
     public String getCurrency() {
@@ -149,9 +143,11 @@ public class Transaction {
             BigDecimal tax,
             BigDecimal total,
             Profile cashier,
-            String currency) {
+            String currency,
+            SalePayment payment) {
         Transaction transaction = new Transaction();
         transaction.items = new ArrayList<>(items);
+        transaction.payment = payment;
         transaction.subtotal = subtotal;
         transaction.tax = tax;
         transaction.total = total;

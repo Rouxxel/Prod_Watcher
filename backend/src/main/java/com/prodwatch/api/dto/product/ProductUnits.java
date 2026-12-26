@@ -14,24 +14,10 @@ public record ProductUnits(
         ProductUnit baseUnit,
         @JsonDeserialize(using = ProductUnits.PrecisionDeserializer.class) Integer quantityPrecision,
         BigDecimal unitsPerCase,
-        @JsonDeserialize(using = ProductUnits.BarcodeDeserializer.class) String baseBarcode,
-        @JsonDeserialize(using = ProductUnits.BarcodeDeserializer.class) String caseBarcode) {
+        @JsonDeserialize(using = CatalogTextDeserializer.class) String baseBarcode,
+        @JsonDeserialize(using = CatalogTextDeserializer.class) String caseBarcode) {
 
     public static final ProductUnits PIECES = new ProductUnits(ProductUnit.PIECE, 0, null, null, null);
-
-    static final class BarcodeDeserializer extends StdDeserializer<String> {
-        BarcodeDeserializer() {
-            super(String.class);
-        }
-
-        @Override
-        public String deserialize(JsonParser parser, DeserializationContext context) throws IOException {
-            if (!parser.hasToken(JsonToken.VALUE_STRING)) {
-                return context.reportInputMismatch(String.class, "A barcode must be a JSON string");
-            }
-            return parser.getText();
-        }
-    }
 
     static final class PrecisionDeserializer extends StdDeserializer<Integer> {
         PrecisionDeserializer() {

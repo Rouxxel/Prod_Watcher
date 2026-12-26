@@ -18,6 +18,8 @@ import com.prodwatch.api.entity.Warehouse;
 import com.prodwatch.api.error.BusinessRuleException;
 import com.prodwatch.api.error.ResourceNotFoundException;
 import com.prodwatch.api.repository.ProductRepository;
+import com.prodwatch.api.repository.InventoryCostPosting;
+import com.prodwatch.api.repository.InventoryCostPosting.Inbound;
 import com.prodwatch.api.repository.ProfileRepository;
 import com.prodwatch.api.repository.StockMovementRepository;
 import com.prodwatch.api.repository.WarehouseRepository;
@@ -32,6 +34,7 @@ public class StockMovementService {
 
     private final WarehouseAccess access;
     private final StockMovementRepository stockMovementRepository;
+    private final InventoryCostPosting costs;
     private final ProductRepository productRepository;
     private final WarehouseRepository warehouseRepository;
     private final ProfileRepository profileRepository;
@@ -43,6 +46,7 @@ public class StockMovementService {
     public StockMovementService(
             WarehouseAccess access,
             StockMovementRepository stockMovementRepository,
+            InventoryCostPosting costs,
             ProductRepository productRepository,
             WarehouseRepository warehouseRepository,
             ProfileRepository profileRepository,
@@ -52,6 +56,7 @@ public class StockMovementService {
             RedisCacheTtls cacheTtls) {
         this.access = access;
         this.stockMovementRepository = stockMovementRepository;
+        this.costs = costs;
         this.productRepository = productRepository;
         this.warehouseRepository = warehouseRepository;
         this.profileRepository = profileRepository;
@@ -101,6 +106,10 @@ public class StockMovementService {
 
     @Transactional
     public StockMovementResponse create(StockMovementCreate dto, CurrentUser user) {
+        return create(dto, user, null);
+    }
+
+    StockMovementResponse create(StockMovementCreate dto, CurrentUser user, Inbound cost) {
         UUID ecosystemId = TenantContext.requireEcosystemId(user);
         var scope = access.forUser(user);
         if (dto.fromWarehouseId() != null) scope.require(dto.fromWarehouseId());
@@ -180,6 +189,7 @@ public class StockMovementService {
                 normalizeProvider(dto.type(), dto.provider()),
                 normalizeRecipient(dto.type(), dto.recipient()),
                 dto.note()));
+        if (cost != null) costs.inbound(movement.getId(), cost);
 
         auditService.logAt(user.getUserId(), auditAction(dto.type()), "movement", movement.getId(), product.getSku(), dto.fromWarehouseId(), dto.toWarehouseId());
         inventoryBalanceService.evictStockDisplayForMovement(

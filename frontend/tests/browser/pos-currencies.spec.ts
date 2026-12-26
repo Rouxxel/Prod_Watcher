@@ -25,6 +25,8 @@ async function openWorkspace(page: Page, mode: "selling" | "inventory") {
       product,
       { ...product, id: "product-2", name: "Tea", sku: "TEA", price: 0.005, priceCurrency: "KWD" },
     ],
+    "/products/categories": [product.category],
+    [`/products/${product.id}`]: { ...product, supplierReferences: [] },
     "/settings": {
       businessName: "Test shop",
       taxRate: 0.1,
@@ -34,6 +36,7 @@ async function openWorkspace(page: Page, mode: "selling" | "inventory") {
       salesEnabled: true,
       businessMode: "multi",
     },
+    "/settings/tax-rates": [],
     "/settings/currencies": [
       { code: "USD", minorUnits: 2 },
       { code: "EUR", minorUnits: 2 },
@@ -44,6 +47,10 @@ async function openWorkspace(page: Page, mode: "selling" | "inventory") {
   };
   await page.route("**/api/v1/**", (route) => {
     const path = new URL(route.request().url()).pathname.replace("/api/v1", "");
+    if (route.request().method() === "GET" && path === "/products/search") {
+      const content = responses["/products"];
+      return route.fulfill({ json: { content, page: 0, size: 50, total: 2 } });
+    }
     if (route.request().method() === "GET" && path in responses)
       return route.fulfill({ json: responses[path] });
     throw new Error(`Unexpected workspace request ${route.request().method()} ${path}`);
@@ -62,30 +69,59 @@ test("keeps a single sale currency, preserves a rejected cart, and rechecks the 
   await expect(page.getByText(/This cart uses USD/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Remove Tea" })).toHaveCount(0);
 
-  const checkout = page.getByRole("button", { name: "Checkout", exact: true });
+  const expanded = page.getByRole("dialog", { name: "Review payment" });
+  let generation = 0;
+  await page.route("**/api/v1/transactions/quote", (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      items: [{ productId: product.id, warehouseId: product.warehouseId, qty: 1 }],
+    });
+    const isLatest = generation > 0;
+    return route.fulfill({
+      json: {
+        items: [
+          {
+            productId: product.id,
+            warehouseId: product.warehouseId,
+            qty: 1,
+            name: product.name,
+            sku: product.sku,
+            unitPrice: product.price,
+          },
+        ],
+        currency: product.priceCurrency,
+        subtotal: product.price,
+        tax: isLatest ? 3 : 1.01,
+        total: isLatest ? 28 : 11.06,
+        quoteToken: isLatest ? "changed-quote" : "first-quote",
+      },
+    });
+  });
   await page.route(
     "**/api/v1/transactions",
-    async (route) => {
+    (route) => {
       expect(route.request().postDataJSON()).toMatchObject({
         currency: "USD",
-        items: [{ productId: product.id, priceCurrency: "USD" }],
         subtotal: 10.05,
         tax: 1.01,
         total: 11.06,
+        quoteToken: "first-quote",
+        tenders: [{ currency: "USD", amount: "11.06" }],
       });
+      generation++;
       product.priceCurrency = "JPY";
       product.price = 25;
       return route.fulfill({ status: 422, json: { code: "CART_PRICE_CHANGED" } });
     },
     { times: 1 },
   );
-  await checkout.click();
-  await expect(page.getByText(/A catalog price or currency changed/)).toBeVisible();
-  const remove = page.getByRole("button", { name: "Remove Coffee" });
-  await expect(remove).toBeVisible();
-  await expect(coffee).toContainText("25");
-  await remove.click();
-  await coffee.click();
+  await page.getByRole("button", { name: "Checkout", exact: true }).click();
+  await expect(expanded).toContainText("$11.06");
+  const confirm = expanded.getByRole("button", { name: "Confirm sale" });
+  await confirm.click();
+  await expect(expanded.getByRole("status")).toContainText("Review the updated quote");
+  await expect(expanded.getByLabel("Amount", { exact: true })).toHaveValue("28");
+  await expect(expanded).toContainText("Coffee");
+  expect(generation).toBe(1);
   const charged = page.waitForRequest(
     (request) => request.method() === "POST" && request.url().endsWith("/transactions"),
   );
@@ -101,14 +137,16 @@ test("keeps a single sale currency, preserves a rejected cart, and rechecks the 
       },
     }),
   );
-  await checkout.click();
+  await confirm.click();
   expect((await charged).postDataJSON()).toMatchObject({
     currency: "JPY",
-    items: [{ priceCurrency: "JPY", unitPrice: 25 }],
+    items: [{ unitPrice: 25, qty: 1 }],
     tax: 3,
     total: 28,
+    quoteToken: "changed-quote",
+    tenders: [{ currency: "JPY", amount: "28" }],
   });
-  await expect(page.getByRole("dialog")).toContainText("28");
+  await expect(page.getByRole("dialog", { name: "Receipt" })).toContainText("28");
 });
 
 test("editing an existing price retains its currency and changing currency requires a new amount", async ({
@@ -117,15 +155,33 @@ test("editing an existing price retains its currency and changing currency requi
   await openWorkspace(page, "inventory");
   await page.getByRole("button", { name: "Edit Coffee" }).click();
   const dialog = page.getByRole("dialog");
-  const denomination = dialog.getByLabel("Price currency");
+  const denomination = dialog.getByRole("button", { name: "Price currency" });
   const price = dialog.locator("#price");
-  await expect(denomination).toHaveValue("USD");
+  await expect(denomination).toContainText("USD");
   await expect(price).toHaveValue("10.05");
   await expect(dialog.getByLabel("Base unit", { exact: true })).toBeDisabled();
   await dialog.getByLabel("Base units per case").fill("24");
   await dialog.getByLabel("Unit barcode", { exact: true }).fill("00001");
   await dialog.getByLabel("Case barcode", { exact: true }).fill("00024");
-  await denomination.selectOption("KWD");
+  await denomination.click();
+  const search = page.getByRole("combobox", { name: "Search by code, name or country" });
+  await search.fill("Kuwait");
+  await search.press("Escape");
+  await expect(search).toHaveCount(0);
+  await expect(denomination).toBeFocused();
+  await expect(denomination).toContainText("USD");
+  await expect(price).toHaveValue("10.05");
+
+  await denomination.press("Enter");
+  await expect(search).toHaveValue("");
+  await search.fill("USD");
+  await search.press("Enter");
+  await expect(price).toHaveValue("10.05");
+
+  await denomination.press("Enter");
+  await search.fill("Kuwait");
+  await search.press("Enter");
+  await expect(denomination).toContainText("KWD");
   await expect(price).toHaveValue("");
   await expect(price).toHaveAttribute("step", "0.001");
   await price.fill("1.2345");

@@ -114,6 +114,11 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.CONFLICT, ex.getMessage(), ex.getCode(), null);
     }
 
+    @ExceptionHandler(ExternalSaleReferenceConflictException.class)
+    public ResponseEntity<ErrorResponse> handleExternalReferenceConflict(ExternalSaleReferenceConflictException ex) {
+        return build(HttpStatus.CONFLICT, ex.getMessage(), ex.getCode(), null);
+    }
+
     @ExceptionHandler(WarehouseAssignmentConflictException.class)
     public ResponseEntity<ErrorResponse> handleAssignmentConflict(WarehouseAssignmentConflictException ex) {
         return build(HttpStatus.CONFLICT, ex.getMessage(), ex.getCode(), null);

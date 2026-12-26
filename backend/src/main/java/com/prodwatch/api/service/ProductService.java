@@ -1,11 +1,14 @@
 package com.prodwatch.api.service;
 
 import java.math.BigDecimal;
+import java.text.Normalizer;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -19,6 +22,8 @@ import com.prodwatch.api.dto.product.ProductMeta;
 import com.prodwatch.api.dto.product.ProductResponse;
 import com.prodwatch.api.dto.product.ProductUpdate;
 import com.prodwatch.api.dto.product.ProductUnits;
+import com.prodwatch.api.dto.product.SupplierPartInput;
+import com.prodwatch.api.dto.product.SupplierPartReference;
 import com.prodwatch.api.cache.RedisCacheKeys;
 import com.prodwatch.api.cache.RedisCacheService;
 import com.prodwatch.api.cache.RedisCacheTtls;
@@ -28,8 +33,10 @@ import com.prodwatch.api.entity.ProductUnit;
 import com.prodwatch.api.entity.Warehouse;
 import com.prodwatch.api.error.BusinessRuleException;
 import com.prodwatch.api.error.ResourceNotFoundException;
+import com.prodwatch.api.repository.CatalogAllocationLock;
 import com.prodwatch.api.repository.CatalogSearchRepository;
 import com.prodwatch.api.repository.ProductRepository;
+import com.prodwatch.api.repository.ProductSupplierReferenceRepository;
 import com.prodwatch.api.repository.StockMovementRepository;
 import com.prodwatch.api.repository.WarehouseRepository;
 import com.prodwatch.api.security.CurrentUser;
@@ -48,37 +55,53 @@ public class ProductService {
 
     private static final BigDecimal CASE_LIMIT = BigDecimal.TEN.pow(9);
     private static final Pattern BARCODE = Pattern.compile("[!-~]{1,128}");
+    private static final Pattern CATEGORY_WHITESPACE = Pattern.compile("\\p{IsWhite_Space}+");
     private static final String BARCODE_UNIQUE_CONSTRAINT = "product_barcodes_tenant_code_unique";
+    private static final String SKU_UNIQUE_CONSTRAINT = "idx_products_ecosystem_sku";
 
     private final WarehouseAccess access;
     private final CatalogSearchRepository catalogSearch;
+    private final CatalogAllocationLock allocationLock;
     private final ProductRepository productRepository;
+    private final ProductSupplierReferenceRepository supplierReferences;
     private final StockMovementRepository stockMovementRepository;
     private final WarehouseRepository warehouseRepository;
     private final AuditService auditService;
     private final RedisCacheService cacheService;
     private final RedisCacheTtls cacheTtls;
     private final SettingsService settingsService;
+    private final ProductTaxService taxes;
 
     public ProductService(
             WarehouseAccess access,
             CatalogSearchRepository catalogSearch,
+            CatalogAllocationLock allocationLock,
             ProductRepository productRepository,
+            ProductSupplierReferenceRepository supplierReferences,
             StockMovementRepository stockMovementRepository,
             WarehouseRepository warehouseRepository,
             AuditService auditService,
             RedisCacheService cacheService,
             RedisCacheTtls cacheTtls,
-            SettingsService settingsService) {
+            SettingsService settingsService,
+            ProductTaxService taxes) {
         this.access = access;
         this.catalogSearch = catalogSearch;
+        this.allocationLock = allocationLock;
         this.productRepository = productRepository;
+        this.supplierReferences = supplierReferences;
         this.stockMovementRepository = stockMovementRepository;
         this.warehouseRepository = warehouseRepository;
         this.auditService = auditService;
         this.cacheService = cacheService;
         this.cacheTtls = cacheTtls;
         this.settingsService = settingsService;
+        this.taxes = taxes;
+    }
+
+    @Transactional(readOnly = true)
+    public List<String> categories(CurrentUser user) {
+        return productRepository.findCategories(TenantContext.requireEcosystemId(user));
     }
 
     @Transactional(readOnly = true)
@@ -87,12 +110,12 @@ public class ProductService {
         UUID ecosystemId = TenantContext.requireEcosystemId(user);
         var scope = access.forUser(user);
         if (stockWarehouseId != null) scope.require(stockWarehouseId);
+        String label = cleanCategory(category);
         List<Product> products;
-        if (category != null && !category.isBlank() && search != null && !search.isBlank()) {
-            products = productRepository.findByEcosystem_IdAndCategoryIgnoreCaseAndNameContainingIgnoreCase(
-                    ecosystemId, category, search);
-        } else if (category != null && !category.isBlank()) {
-            products = productRepository.findByEcosystem_IdAndCategoryIgnoreCase(ecosystemId, category);
+        if (!label.isEmpty() && search != null && !search.isBlank()) {
+            products = productRepository.findByCategoryAndNameContaining(ecosystemId, label, search);
+        } else if (!label.isEmpty()) {
+            products = productRepository.findByCategory(ecosystemId, label);
         } else if (search != null && !search.isBlank()) {
             products = productRepository.findByEcosystem_IdAndNameContainingIgnoreCase(ecosystemId, search);
         } else {
@@ -114,14 +137,15 @@ public class ProductService {
         UUID tenant = TenantContext.requireEcosystemId(user);
         var scope = access.forUser(user);
         if (warehouseId != null) scope.require(warehouseId);
-        var ids = catalogSearch.search(tenant, scope.workspaceWide(), scope.sites(), warehouseId, search, category,
-                lowStock, sort, page, size);
+        var ids = catalogSearch.search(tenant, scope.workspaceWide(), scope.sites(), warehouseId, search,
+                cleanCategory(category), lowStock, sort, page, size);
         if (ids.content().isEmpty()) return new PageResponse<>(List.of(), page, size, ids.total());
         var balances = access.balancesForProducts(user, ids.content());
+        var matchedReferences = catalogSearch.matchingSupplierReferences(tenant, ids.content(), search);
         var rows = new HashMap<UUID, ProductResponse>();
         for (var product : productRepository.fetchCatalogPage(tenant, ids.content())) {
             rows.put(product.getId(), toResponse(toMeta(product), warehouseId, scope,
-                    balances.getOrDefault(product.getId(), Map.of())));
+                    balances.getOrDefault(product.getId(), Map.of()), null, matchedReferences.get(product.getId())));
         }
         return new PageResponse<>(ids.content().stream().map(rows::get).toList(), page, size, ids.total());
     }
@@ -139,7 +163,15 @@ public class ProductService {
                     cacheService.cacheSet(cacheKey, loaded, cacheTtls.productMeta());
                     return loaded;
                 });
-        return toResponse(meta, null, access.forUser(user), access.balances(user, id).getOrDefault(id, Map.of()));
+        return detailResponse(meta, ecosystemId, user);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<UUID> findBySupplierPart(UUID supplierId, String partNumber, CurrentUser user) {
+        // Supplier references are shared catalog metadata. The lookup returns no warehouse or stock information.
+        UUID ecosystemId = TenantContext.requireEcosystemId(user);
+        requireSupplierText(partNumber, "Part number");
+        return supplierReferences.findProductId(ecosystemId, supplierId, partNumber);
     }
 
     @Transactional(readOnly = true)
@@ -162,24 +194,27 @@ public class ProductService {
                 access.balances(user, product.getId()).getOrDefault(product.getId(), Map.of())), kind, baseUnitsPerScan);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ProductResponse create(ProductCreate dto, CurrentUser user) {
         UUID ecosystemId = TenantContext.requireEcosystemId(user);
         access.forUser(user).require(dto.warehouseId());
-        if (productRepository.existsByEcosystem_IdAndSku(ecosystemId, dto.sku())) {
-            throw new BusinessRuleException("SKU already exists");
-        }
+        requireName(dto.name());
         Warehouse warehouse = warehouseRepository
                 .findByIdAndEcosystem_Id(dto.warehouseId(), ecosystemId)
                 .orElseThrow(() -> new ResourceNotFoundException("Warehouse not found"));
 
+        allocationLock.acquire(ecosystemId);
+        String category = canonicalCategory(ecosystemId, dto.category());
         String currency = dto.priceCurrency() != null ? dto.priceCurrency()
                 : Objects.requireNonNullElse(settingsService.forPricing(ecosystemId).baseCurrency(), "USD");
         validatePrice(dto.price(), currency);
+        String sku = dto.sku() == null
+                ? allocateSku(ecosystemId, dto.name(), category)
+                : requireAvailableSku(ecosystemId, dto.sku());
         Product product = Product.create(
                 dto.name(),
-                dto.sku(),
-                dto.category(),
+                sku,
+                category,
                 dto.price(),
                 warehouse,
                 dto.lowStockThreshold(),
@@ -188,16 +223,24 @@ public class ProductService {
         if (dto.units() != null) {
             applyUnits(product, dto.units());
         }
+        if (dto.tax() != null) {
+            taxes.assign(product, dto.tax(), user);
+        }
         product = save(product);
+        if (dto.supplierReferences() != null) {
+            replaceSupplierReferences(ecosystemId, product.getId(), dto.supplierReferences());
+        }
 
         auditService.logAt(user.getUserId(), "PRODUCT_CREATED", "product", product.getId(), product.getSku(), product.getDefaultWarehouse().getId());
-        return toResponse(toMeta(product), null, access.forUser(user),
-                access.balances(user, product.getId()).getOrDefault(product.getId(), Map.of()));
+        return detailResponse(toMeta(product), ecosystemId, user);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ProductResponse update(UUID id, ProductUpdate dto, CurrentUser user) {
         UUID ecosystemId = TenantContext.requireEcosystemId(user);
+        if (dto.sku() != null || dto.category() != null || dto.supplierReferences() != null) {
+            allocationLock.acquire(ecosystemId);
+        }
         Product product = productRepository.findForUpdateByIdAndEcosystem_Id(id, ecosystemId)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found"));
 
@@ -205,16 +248,17 @@ public class ProductService {
         scope.require(product.getDefaultWarehouse().getId());
         if (dto.warehouseId() != null) scope.require(dto.warehouseId());
         if (dto.sku() != null && !dto.sku().equals(product.getSku())) {
-            if (productRepository.existsByEcosystem_IdAndSku(ecosystemId, dto.sku())) {
-                throw new BusinessRuleException("SKU already exists");
+            if (dto.sku().isBlank()) {
+                throw new BusinessRuleException("SKU must not be blank", "INVALID_SKU");
             }
-            product.setSku(dto.sku());
+            product.setSku(requireAvailableSku(ecosystemId, dto.sku()));
         }
         if (dto.name() != null) {
+            requireName(dto.name());
             product.setName(dto.name());
         }
         if (dto.category() != null) {
-            product.setCategory(dto.category());
+            product.setCategory(canonicalCategory(ecosystemId, dto.category()));
         }
         String currency = Objects.requireNonNullElse(dto.priceCurrency(), product.getPriceCurrency());
         if (!currency.equals(product.getPriceCurrency()) && dto.price() == null) {
@@ -244,11 +288,16 @@ public class ProductService {
             }
             applyUnits(product, dto.units());
         }
+        if (dto.tax() != null) {
+            taxes.assign(product, dto.tax(), user);
+        }
         product = save(product);
+        if (dto.supplierReferences() != null) {
+            replaceSupplierReferences(ecosystemId, id, dto.supplierReferences());
+        }
         auditService.logAt(user.getUserId(), "PRODUCT_UPDATED", "product", id, product.getSku(), product.getDefaultWarehouse().getId());
         evictProductMeta(ecosystemId, id);
-        return toResponse(toMeta(product), null, access.forUser(user),
-                access.balances(user, product.getId()).getOrDefault(product.getId(), Map.of()));
+        return detailResponse(toMeta(product), ecosystemId, user);
     }
 
     @Transactional
@@ -301,14 +350,100 @@ public class ProductService {
         }
     }
 
+    private void replaceSupplierReferences(UUID ecosystemId, UUID productId, List<SupplierPartInput> input) {
+        var resolved = new HashSet<SupplierPartReference>();
+        for (var reference : input) {
+            requireSupplierText(reference.supplierName(), "Supplier name");
+            requireSupplierText(reference.partNumber(), "Part number");
+            String name = reference.supplierName().strip();
+            var part = supplierReferences.resolveSupplier(
+                    ecosystemId, name, name.toLowerCase(Locale.ROOT), reference.partNumber());
+            if (!resolved.add(part)) {
+                throw new BusinessRuleException("Supplier and part number must be unique in the request");
+            }
+            if (supplierReferences.findProductId(ecosystemId, part.supplierId(), part.partNumber())
+                    .filter(id -> !id.equals(productId)).isPresent()) {
+                throw new BusinessRuleException("Supplier part number already belongs to another product");
+            }
+        }
+        if (!resolved.equals(new HashSet<>(supplierReferences.findForProduct(ecosystemId, productId)))) {
+            supplierReferences.replace(ecosystemId, productId, List.copyOf(resolved));
+        }
+    }
+
+    private static void requireSupplierText(String value, String field) {
+        if (value == null || value.isBlank() || value.length() > 128 || value.indexOf(0) >= 0) {
+            throw new BusinessRuleException(field + " must contain 1 to 128 characters of nonblank text");
+        }
+    }
+
+    private String canonicalCategory(UUID ecosystemId, String category) {
+        String label = cleanCategory(category);
+        if (label.isEmpty()) {
+            throw new BusinessRuleException("Product category is required", "VALIDATION_FAILED");
+        }
+        return productRepository.findCanonicalCategory(ecosystemId, label).orElse(label);
+    }
+
+    private static String cleanCategory(String category) {
+        return category == null ? "" : CATEGORY_WHITESPACE.matcher(category).replaceAll(" ").trim();
+    }
+
+    private String requireAvailableSku(UUID ecosystemId, String sku) {
+        if (productRepository.existsByEcosystem_IdAndSku(ecosystemId, sku)) {
+            throw duplicateSku();
+        }
+        return sku;
+    }
+
+    private String allocateSku(UUID ecosystemId, String name, String category) {
+        String prefix = limitSku(skuPart(category), 20);
+        String item = skuPart(name);
+        String stem = (prefix.isEmpty() ? "" : prefix + "-") + (item.isEmpty() ? "ITEM" : item);
+        String candidate = limitSku(stem, ProductCreate.SKU_MAX_LENGTH);
+        for (long number = 2; productRepository.existsByEcosystem_IdAndSku(ecosystemId, candidate); number++) {
+            String suffix = "-" + number;
+            candidate = limitSku(stem, ProductCreate.SKU_MAX_LENGTH - suffix.length()) + suffix;
+        }
+        return candidate;
+    }
+
+    private static String skuPart(String value) {
+        return Normalizer.normalize(value, Normalizer.Form.NFKD).replaceAll("\\p{M}", "")
+                .replaceAll("[^a-zA-Z0-9]+", "-").replaceAll("^-|-$", "").toUpperCase(Locale.ROOT);
+    }
+
+    private static String limitSku(String value, int limit) {
+        return value.substring(0, Math.min(value.length(), limit)).replaceFirst("-$", "");
+    }
+
+    private static void requireName(String name) {
+        if (name == null || name.isBlank()) {
+            throw new BusinessRuleException("Product name is required", "VALIDATION_FAILED");
+        }
+    }
+
+    private static BusinessRuleException duplicateSku() {
+        return new BusinessRuleException("SKU already exists in this workspace. Enter a different SKU.",
+                "SKU_ALREADY_EXISTS");
+    }
+
     private Product save(Product product) {
         try {
             return productRepository.saveAndFlush(product);
         } catch (DataIntegrityViolationException ex) {
-            if (ex.getCause() instanceof ConstraintViolationException violation
-                    && violation.getConstraintName() != null
-                    && violation.getConstraintName().toLowerCase(Locale.ROOT).contains(BARCODE_UNIQUE_CONSTRAINT)) {
-                throw new BusinessRuleException("Barcode already exists in this workspace", "BARCODE_ALREADY_EXISTS");
+            if (ex.getCause() instanceof ConstraintViolationException violation && violation.getConstraintName() != null) {
+                String constraint = violation.getConstraintName().toLowerCase(Locale.ROOT);
+                if (constraint.contains(BARCODE_UNIQUE_CONSTRAINT)) {
+                    throw new BusinessRuleException("Barcode already exists in this workspace", "BARCODE_ALREADY_EXISTS");
+                }
+                if (constraint.contains(SKU_UNIQUE_CONSTRAINT) || constraint.contains("products_ecosystem_sku_unique")) {
+                    throw duplicateSku();
+                }
+                if ("products_purchase_order_precision_check".equals(constraint)) {
+                    throw new BusinessRuleException("Precision cannot represent outstanding purchase quantities",
+                            "INVALID_QUANTITY");
+                }
             }
             throw ex;
         }
@@ -342,11 +477,22 @@ public class ProductService {
                 product.getLowStockThreshold(),
                 List.of(product.getImages()),
                 new ProductUnits(product.getBaseUnit(), product.getQuantityPrecision(), product.getUnitsPerCase(),
-                        product.getBarcode(Kind.BASE), product.getBarcode(Kind.CASE)));
+                        product.getBarcode(Kind.BASE), product.getBarcode(Kind.CASE)), product.getTax());
     }
 
     private ProductResponse toResponse(ProductMeta meta, UUID stockWarehouseId, WarehouseAccess.Scope scope,
             Map<UUID, BigDecimal> balances) {
+        return toResponse(meta, stockWarehouseId, scope, balances, null, null);
+    }
+
+    private ProductResponse detailResponse(ProductMeta meta, UUID ecosystemId, CurrentUser user) {
+        return toResponse(meta, null, access.forUser(user), access.balances(user, meta.id()).getOrDefault(meta.id(), Map.of()),
+                supplierReferences.findForProduct(ecosystemId, meta.id()), null);
+    }
+
+    private ProductResponse toResponse(ProductMeta meta, UUID stockWarehouseId, WarehouseAccess.Scope scope,
+            Map<UUID, BigDecimal> balances, List<SupplierPartReference> references,
+            List<SupplierPartReference> matchedReferences) {
         UUID defaultSite = scope.allows(meta.defaultWarehouseId()) ? meta.defaultWarehouseId() : null;
         BigDecimal stock = stockWarehouseId != null ? balances.getOrDefault(stockWarehouseId, BigDecimal.ZERO)
                 : scope.workspaceWide() ? balances.getOrDefault(defaultSite, BigDecimal.ZERO)
@@ -363,6 +509,6 @@ public class ProductService {
                 meta.lowStockThreshold(),
                 meta.images(),
                 meta.units(),
-                balances);
+                balances, meta.tax(), references, matchedReferences);
     }
 }

@@ -16,6 +16,28 @@ export interface Warehouse {
   id: string;
   name: string;
   location: string;
+  address?: WarehouseAddress | null;
+  addressStatus?: WarehouseAddressStatus;
+}
+
+export interface WarehouseAddress {
+  countryCode: string;
+  regionCode: string | null;
+  streetAddress: string;
+}
+
+export type WarehouseAddressStatus = "UNVERIFIED" | "VERIFIED" | "REVIEW_REQUESTED";
+
+export type WarehouseAddressOutcome =
+  "MATCHED" | "COUNTRY_MISMATCH" | "REGION_MISMATCH" | "UNVERIFIED";
+
+interface GeographyOption {
+  code: string;
+  labels: Record<"en" | "es", string>;
+}
+
+export interface WarehouseCountry extends GeographyOption {
+  regions: GeographyOption[];
 }
 
 export interface ProductUnits {
@@ -24,6 +46,28 @@ export interface ProductUnits {
   unitsPerCase?: number | null;
   baseBarcode?: string | null;
   caseBarcode?: string | null;
+}
+
+export interface ProductTax {
+  categoryCode: string;
+  priceConvention: "GROSS" | "NET";
+}
+
+export interface TaxRate {
+  categoryCode: string;
+  effectiveFrom: string;
+  effectiveUntil: string | null;
+  rate: number;
+  exempt: boolean;
+}
+
+export interface SupplierPartInput {
+  supplierName: string;
+  partNumber: string;
+}
+
+export interface SupplierPartReference extends SupplierPartInput {
+  supplierId: string;
 }
 
 export interface Product {
@@ -40,10 +84,23 @@ export interface Product {
   lowStockThreshold: number;
   images: string[];
   units?: ProductUnits;
+  tax?: ProductTax | null;
+  supplierReferences?: SupplierPartReference[];
+  matchedSupplierReferences?: SupplierPartReference[];
 }
 
-export type ProductInput = Omit<Product, "id" | "warehouseId" | "stockByWarehouse"> & {
+export type ProductInput = Omit<
+  Product,
+  | "id"
+  | "sku"
+  | "warehouseId"
+  | "stockByWarehouse"
+  | "supplierReferences"
+  | "matchedSupplierReferences"
+> & {
+  sku?: string;
   warehouseId: string;
+  supplierReferences?: SupplierPartInput[];
 };
 
 export type StockMovementType = "IN" | "OUT" | "TRANSFER" | "ADJUSTMENT";
@@ -78,7 +135,11 @@ export interface StockMovementInput {
   note?: string | null;
 }
 
-export type WarehouseInput = Omit<Warehouse, "id">;
+export interface WarehouseInput {
+  name: string;
+  address?: WarehouseAddress;
+  reviewAddress?: boolean;
+}
 
 export interface UserProvisionInput {
   name: string;
@@ -160,6 +221,7 @@ export interface WorkspaceSettings {
   baseCurrency: string | null;
   businessTimeZone: string | null;
   salesEnabled: boolean;
+  acceptedTenderCurrencies?: string[] | null;
   businessName: string;
   contactEmail: string;
   taxRate: number;
@@ -175,6 +237,7 @@ export type WorkspaceSettingsUpdate = Partial<
     WorkspaceSettings,
     | "businessCountry"
     | "baseCurrency"
+    | "acceptedTenderCurrencies"
     | "businessTimeZone"
     | "salesEnabled"
     | "businessName"
