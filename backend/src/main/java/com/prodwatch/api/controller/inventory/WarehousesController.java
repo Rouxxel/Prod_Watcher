@@ -4,6 +4,9 @@ import java.util.List;
 import java.util.UUID;
 
 import com.prodwatch.api.config.RateLimit;
+import com.prodwatch.api.dto.warehouse.WarehouseAddress;
+import com.prodwatch.api.dto.warehouse.WarehouseAddressCheck;
+import com.prodwatch.api.dto.warehouse.WarehouseCountry;
 import com.prodwatch.api.dto.warehouse.WarehouseCreate;
 import com.prodwatch.api.dto.warehouse.WarehouseResponse;
 import com.prodwatch.api.dto.warehouse.WarehouseUpdate;
@@ -46,6 +49,22 @@ public class WarehousesController {
     public List<WarehouseResponse> list(
             @RequestParam(defaultValue = "false") boolean fresh, @AuthenticationPrincipal CurrentUser user) {
         return fresh ? warehouseService.listFresh(user) : warehouseService.list(user);
+    }
+
+    @RateLimit("warehouses_endpoint")
+    @GetMapping("/countries")
+    public List<WarehouseCountry> countries() {
+        return warehouseService.countries();
+    }
+
+    @RateLimit("warehouses_endpoint")
+    @PostMapping("/address-check")
+    public WarehouseAddressCheck checkAddress(
+            @RequestParam(required = false) UUID warehouseId,
+            @Valid @RequestBody WarehouseAddress address,
+            @AuthenticationPrincipal CurrentUser user) {
+        RoleChecker.requireRole(user, AppRole.admin, AppRole.warehouse_manager);
+        return warehouseService.checkAddress(warehouseId, address, user);
     }
 
     @RateLimit("warehouses_endpoint")

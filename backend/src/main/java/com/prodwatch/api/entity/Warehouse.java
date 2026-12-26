@@ -3,8 +3,12 @@ package com.prodwatch.api.entity;
 import java.time.Instant;
 import java.util.UUID;
 
+import com.prodwatch.api.dto.warehouse.WarehouseAddressStatus;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -28,6 +32,19 @@ public class Warehouse {
 
     @Column(name = "location", nullable = false)
     private String location;
+
+    @Column(name = "country_code", length = 2)
+    private String countryCode;
+
+    @Column(name = "region_code", length = 6)
+    private String regionCode;
+
+    @Column(name = "street_address", length = 255)
+    private String streetAddress;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "address_status", nullable = false, length = 16)
+    private WarehouseAddressStatus addressStatus = WarehouseAddressStatus.UNVERIFIED;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "ecosystem_id", nullable = false)
@@ -81,6 +98,29 @@ public class Warehouse {
 
     public void setLocation(String location) {
         this.location = location;
+    }
+
+    public String getCountryCode() {
+        return countryCode;
+    }
+
+    public String getRegionCode() {
+        return regionCode;
+    }
+
+    public String getStreetAddress() {
+        return streetAddress;
+    }
+
+    public WarehouseAddressStatus getAddressStatus() {
+        return addressStatus;
+    }
+
+    public void setAddress(String countryCode, String regionCode, String streetAddress, WarehouseAddressStatus status) {
+        this.countryCode = countryCode;
+        this.regionCode = regionCode;
+        this.streetAddress = streetAddress;
+        this.addressStatus = status;
     }
 
     public Ecosystem getEcosystem() {

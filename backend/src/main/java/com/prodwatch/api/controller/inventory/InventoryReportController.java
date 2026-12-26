@@ -1,6 +1,8 @@
 package com.prodwatch.api.controller.inventory;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.util.UUID;
 
 import com.prodwatch.api.config.RateLimit;
 import com.prodwatch.api.dto.reports.InventoryReport.*;
@@ -31,6 +33,47 @@ public class InventoryReportController {
     public Detail movements(@ModelAttribute Filter filter, @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size, @AuthenticationPrincipal CurrentUser user) {
         return reports.movements(reports.resolveCutoff(filter, user), filter, page, size, user);
+    }
+
+    @GetMapping("/export.xlsx")
+    @RateLimit("movements_endpoint")
+    public void workbook(@ModelAttribute Filter filter, @RequestParam(defaultValue = "en") String language,
+            @AuthenticationPrincipal CurrentUser user, HttpServletResponse response) throws IOException {
+        boolean spanish = "es".equals(language);
+        UUID cutoff = reports.resolveCutoff(filter, user);
+        try (var file = reports.workbook(cutoff, filter, user, spanish)) {
+            sendFile(response, file, cutoff, InventoryReportService.WORKBOOK_CONTENT_TYPE,
+                    (spanish ? "inventario-" : "inventory-") + file.day() + ".xlsx");
+        }
+    }
+
+    @GetMapping("/export.pdf")
+    @RateLimit("movements_endpoint")
+    public void pdf(@ModelAttribute Filter filter, @RequestParam(defaultValue = "en") String language,
+            @RequestParam(defaultValue = "full") String section, @AuthenticationPrincipal CurrentUser user,
+            HttpServletResponse response) throws IOException {
+        boolean spanish = "es".equals(language);
+        UUID cutoff = reports.resolveCutoff(filter, user);
+        try (var file = reports.pdf(cutoff, filter, user, spanish, section)) {
+            String filename = switch (section) {
+                case "products" -> spanish ? "productos" : "products";
+                case "warehouses" -> spanish ? "almacenes" : "warehouses";
+                case "stock-movements" -> spanish ? "movimientos-de-inventario" : "stock-movements";
+                case "inventory-audit" -> spanish ? "auditoria-de-inventario" : "inventory-audit";
+                default -> spanish ? "inventario" : "inventory";
+            };
+            sendFile(response, file, cutoff, "application/pdf", filename + "-" + file.day() + ".pdf");
+        }
+    }
+
+    private static void sendFile(HttpServletResponse response, InventoryReportService.ReportFile file, UUID cutoff,
+            String contentType, String filename) throws IOException {
+        response.setContentType(contentType);
+        response.setContentLengthLong(Files.size(file.path()));
+        response.setHeader("Content-Disposition", "attachment; filename=" + filename);
+        response.setHeader("X-Report-Cutoff", cutoff.toString());
+        response.setHeader("Cache-Control", "no-store");
+        Files.copy(file.path(), response.getOutputStream());
     }
 
     @GetMapping("/export.csv")

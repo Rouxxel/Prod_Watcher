@@ -2,7 +2,13 @@ package com.prodwatch.api.entity;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
+
+import com.prodwatch.api.dto.settings.TenderExchangePolicy;
+
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -49,6 +55,14 @@ public class WorkspaceSettings {
 
     @Column(name = "base_currency", length = 3)
     private String baseCurrency;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "accepted_tender_currencies", nullable = false, columnDefinition = "jsonb")
+    private List<String> acceptedTenderCurrencies = List.of();
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "tender_exchange_policy", columnDefinition = "jsonb")
+    private TenderExchangePolicy tenderExchangePolicy;
 
     @Column(name = "business_time_zone", length = 128)
     private String businessTimeZone;
@@ -171,6 +185,22 @@ public class WorkspaceSettings {
 
     public void setBaseCurrency(String baseCurrency) {
         this.baseCurrency = baseCurrency;
+    }
+
+    public List<String> getAcceptedTenderCurrencies() {
+        return acceptedTenderCurrencies;
+    }
+
+    public void setAcceptedTenderCurrencies(List<String> acceptedTenderCurrencies) {
+        this.acceptedTenderCurrencies = List.copyOf(acceptedTenderCurrencies);
+    }
+
+    public TenderExchangePolicy getTenderExchangePolicy() {
+        return tenderExchangePolicy;
+    }
+
+    public void setTenderExchangePolicy(TenderExchangePolicy tenderExchangePolicy) {
+        this.tenderExchangePolicy = tenderExchangePolicy;
     }
 
     public String getBusinessTimeZone() {

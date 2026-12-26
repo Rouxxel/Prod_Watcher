@@ -53,6 +53,14 @@
             "endpoint_route": "/products"
         },
 
+        "suppliers_endpoint": {
+            "request_limit": 60,
+            "unit_of_time_for_limit": "m",
+            "endpoint_prefix": "/api/v1",
+            "endpoint_tag": "suppliers",
+            "endpoint_route": "/suppliers"
+        },
+
         "warehouses_endpoint": {
             "request_limit": 30,
             "unit_of_time_for_limit": "m",

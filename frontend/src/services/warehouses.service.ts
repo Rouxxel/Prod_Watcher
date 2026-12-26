@@ -1,7 +1,23 @@
-import type { Warehouse, WarehouseInput } from "@/types";
+import type {
+  Warehouse,
+  WarehouseAddress,
+  WarehouseAddressOutcome,
+  WarehouseCountry,
+  WarehouseInput,
+} from "@/types";
 import { apiDelete, apiGet, apiPatch, apiPost, isApiError } from "./api";
 
 export const warehousesService = {
+  async countries(): Promise<WarehouseCountry[]> {
+    return apiGet<WarehouseCountry[]>("/warehouses/countries");
+  },
+  async checkAddress(address: WarehouseAddress, id?: string) {
+    const query = id ? `?warehouseId=${encodeURIComponent(id)}` : "";
+    return apiPost<{ outcome: WarehouseAddressOutcome }>(
+      `/warehouses/address-check${query}`,
+      address,
+    );
+  },
   async list(fresh = false): Promise<Warehouse[]> {
     return apiGet<Warehouse[]>(fresh ? "/warehouses?fresh=true" : "/warehouses");
   },

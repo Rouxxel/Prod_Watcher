@@ -1,0 +1,4 @@
+services:
+  api:
+    environment:
+      SPRING_FLYWAY_TARGET: "47"

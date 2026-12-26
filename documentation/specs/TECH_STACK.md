@@ -33,6 +33,8 @@ The first command migrates a fresh database. The second targets V26, inserts syn
 
 Both migration paths exercise shipment dispatch and receipt through the packaged HTTP API. The fixture dispatches ten units, receives eight, retries the receipt, and resolves the remaining two by loss or later receipt. It checks the underlying on-hand balances, competing withdrawals, concurrent receipts and the effects of warehouse reassignment on reads, writes and replays. [Shipment fixture](../../backend/src/test/postgres/shipments.sh)
 
+The packaged suite also verifies the ordered V37.1, V39, V40 and V41 migrations, tax schedules, mixed-rate quotes, split tender and change, scoped inventory reports and workbook export. Use `--check-workbook` or `--check-pdf` for a focused export check. Use `--check-restore` with `PRODWATCH_RESTORE_EVIDENCE` set to a new absolute directory to rehearse recovery before workbook checks change the synthetic warehouse assignments. [Recovery guide](../guides/warehouse-recovery.md)
+
 For PostgreSQL connection recovery, run `bash src/test/postgres/fresh-install.sh --check-pool-recovery` after building the JAR. See the [operator guide](../../backend/README.md#closed-database-connections) for interpreting validation warnings.
 
 ### Synthetic regional shop verification

@@ -95,9 +95,27 @@ public class OpeningImportService {
 
     @Transactional(readOnly = true)
     public OpeningImportResult get(UUID key, CurrentUser user) {
-        Receipt receipt = find(authorizedWorkspace(user), key);
+        return requireReceipt(authorizedWorkspace(user), key, user);
+    }
+
+    @Transactional(readOnly = true)
+    public Progress progress(UUID key, CurrentUser user) {
+        UUID tenant = authorizedWorkspace(user);
+        OpeningImportResult receipt = requireReceipt(tenant, key, user);
+        List<RowOutcome> rows = jdbc.query("""
+                select row_number, movement_id from opening_import_rows
+                where ecosystem_id = ? and import_key = ? order by row_number
+                """, (rs, index) -> new RowOutcome(rs.getInt(1), rs.getObject(2, UUID.class)), tenant, key);
+        if (rows.size() != receipt.postedRows()) {
+            throw new IllegalStateException("Opening import receipt does not match its committed rows");
+        }
+        return new Progress(receipt.importKey(), receipt.previewId(), "COMPLETED", rows.size(), rows);
+    }
+
+    private OpeningImportResult requireReceipt(UUID tenant, UUID key, CurrentUser user) {
+        Receipt receipt = find(tenant, key);
         if (receipt == null) throw new ResourceNotFoundException("Opening import not found");
-        requireReceiptSites(user.getEcosystemId(), key, user);
+        requireReceiptSites(tenant, key, user);
         return receipt.result();
     }
 
@@ -166,4 +184,8 @@ public class OpeningImportService {
     }
 
     private record Receipt(OpeningImportResult result, String hash) {}
+
+    public record Progress(UUID importKey, String previewId, String status, int postedRows, List<RowOutcome> rows) {}
+
+    public record RowOutcome(int rowNumber, UUID movementId) {}
 }

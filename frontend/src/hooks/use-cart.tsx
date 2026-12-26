@@ -3,15 +3,18 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { canUsePosCheckout } from "@/lib/role-access";
 import { isApiError } from "@/services/api";
-import { cartTotals } from "./cart-totals";
 import { useCurrencies, useSettingsContext } from "@/hooks/use-settings";
 import { toastApiError } from "@/lib/api-error";
 import { notify, validation } from "@/lib/notify";
 import { useI18n } from "@/hooks/use-i18n";
-import { transactionsService } from "@/services/transactions.service";
-import { cartLineKey, type CartItem, type Product, type Transaction } from "@/types";
-
-type CheckoutResult = { ok: true; transaction: Transaction } | { ok: false };
+import {
+  transactionsService,
+  type BookedTransaction,
+  type CheckoutSettings,
+  type SaleInput,
+  type SaleQuote,
+} from "@/services/transactions.service";
+import { cartLineKey, type CartItem, type Product } from "@/types";
 
 export interface CartAddContext {
   warehouseId: string;
@@ -21,68 +24,88 @@ export interface CartAddContext {
 }
 
 type SaleCartItem = CartItem & { units?: Product["units"] };
+type Attempt = { input: SaleInput; items: SaleCartItem[] };
+type CheckoutReview = { quote: SaleQuote; settings: CheckoutSettings };
 
 interface CartCtx {
   items: SaleCartItem[];
   isCheckingOut: boolean;
+  locked: boolean;
   add: (p: Product, context: CartAddContext) => boolean;
   setQty: (productId: string, warehouseId: string, qty: number, maxStock?: number) => void;
   remove: (productId: string, warehouseId: string) => void;
   clear: () => void;
-  checkout: () => Promise<CheckoutResult>;
-  currencyCode: string;
+  requestReview: () => Promise<void>;
+  review: CheckoutReview | null;
+  closeReview: () => void;
+  attempt: Attempt | null;
+  notice: string | null;
+  checkout: (input?: SaleInput) => Promise<BookedTransaction | null>;
   minorUnits: number | undefined;
-  preview: ReturnType<typeof cartTotals> | null;
   canCheckout: boolean;
-  taxLineLabel: string;
 }
 
 const Ctx = createContext<CartCtx | null>(null);
 
+function savedAttempt(slot: string | undefined): Attempt | null {
+  if (!slot) return null;
+  try {
+    const raw = sessionStorage.getItem(slot);
+    return raw ? (JSON.parse(raw) as Attempt) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function CartProvider({ children }: { children: ReactNode }) {
   const { user } = useCurrentUser();
   return (
-    <SaleCart key={user?.id} canSell={!!user && canUsePosCheckout(user.role)}>
+    <SaleCart
+      key={user ? [user.ecosystemId, user.id].join(":") : ""}
+      canSell={!!user && canUsePosCheckout(user.role)}
+    >
       {children}
     </SaleCart>
   );
 }
 
 function SaleCart({ children, canSell }: { children: ReactNode; canSell: boolean }) {
-  const { t, language } = useI18n();
+  const { t } = useI18n();
   const { user } = useCurrentUser();
-  const { settings, taxRate, taxLabel, baseCurrency, salesEnabled } = useSettingsContext();
-  const [items, setItems] = useState<SaleCartItem[]>([]);
+  const { settings, baseCurrency, salesEnabled } = useSettingsContext();
+  const slot = user ? ["prodwatch:checkout", user.ecosystemId ?? "", user.id].join(":") : undefined;
+  const [attempt, setAttempt] = useState(() => savedAttempt(slot));
+  const [items, setItems] = useState<SaleCartItem[]>(() => attempt?.items ?? []);
   const [isCheckingOut, setIsCheckingOut] = useState(false);
+  const [review, setReview] = useState<CheckoutReview | null>(null);
+  const [notice, setNotice] = useState<string | null>(attempt ? "shop.payment.pending" : null);
   const posting = useRef(false);
   const qc = useQueryClient();
   const currencyCode = items[0]?.priceCurrency ?? baseCurrency;
   const registry = useCurrencies(canSell && !!settings && salesEnabled);
   const minorUnits = registry.data?.find((entry) => entry.code === currencyCode)?.minorUnits;
-  const preview = minorUnits === undefined ? null : cartTotals(items, minorUnits, taxRate);
-  const percent = new Intl.NumberFormat(language, {
-    style: "percent",
-    maximumFractionDigits: 2,
-  }).format(taxRate);
-  const taxLineLabel = `${taxLabel} (${percent})`;
   const canSellHere = canSell && !!settings && salesEnabled;
-  const canCheckout = canSellHere && !!preview && items.length > 0 && !isCheckingOut;
+  const locked = isCheckingOut || !!attempt;
+  const canCheckout =
+    (canSell && !!attempt) || (canSellHere && minorUnits !== undefined && items.length > 0);
+
+  function rememberAttempt(next: Attempt | null) {
+    setAttempt(next);
+    if (!slot) return;
+    try {
+      if (next) sessionStorage.setItem(slot, JSON.stringify(next));
+      else sessionStorage.removeItem(slot);
+    } catch {
+      // A browser with storage disabled can still retry in the current tab.
+    }
+  }
 
   function add(p: Product, context: CartAddContext) {
-    if (!canSellHere || posting.current) return false;
+    if (!canSellHere || attempt || posting.current) return false;
     const priceCurrency = p.priceCurrency ?? "USD";
     const existing = items.find(
       (i) => i.productId === p.id && i.warehouseId === context.warehouseId,
     );
-    if (
-      existing &&
-      (existing.priceCurrency !== priceCurrency ||
-        existing.unitPrice !== p.price ||
-        existing.sku !== p.sku)
-    ) {
-      notify.warning(t("money.priceChanged"));
-      return false;
-    }
     if (items.length && priceCurrency !== currencyCode) {
       notify.warning(t("money.mixedCart", { code: currencyCode }));
       return false;
@@ -96,7 +119,16 @@ function SaleCart({ children, canSell }: { children: ReactNode; canSell: boolean
     setItems(
       existing
         ? items.map((line) =>
-            line === existing ? { ...line, qty: nextQty, maxStock: context.maxStock } : line,
+            line === existing
+              ? {
+                  ...line,
+                  name: p.name,
+                  sku: p.sku,
+                  unitPrice: p.price,
+                  qty: nextQty,
+                  maxStock: context.maxStock,
+                }
+              : line,
           )
         : [
             ...items,
@@ -118,7 +150,7 @@ function SaleCart({ children, canSell }: { children: ReactNode; canSell: boolean
   }
 
   function setQty(productId: string, warehouseId: string, qty: number, maxStock?: number) {
-    if (!canSellHere || posting.current) return;
+    if (!canSellHere || attempt || posting.current) return;
     const nextQty = Math.max(0, Math.min(qty, maxStock ?? qty));
     setItems((prev) =>
       prev
@@ -136,50 +168,107 @@ function SaleCart({ children, canSell }: { children: ReactNode; canSell: boolean
   }
 
   function clear() {
-    if (canSellHere && !posting.current) setItems([]);
+    if (canSellHere && !attempt && !posting.current) setItems([]);
   }
 
-  async function checkout(): Promise<CheckoutResult> {
-    if (!user || !canCheckout || !preview || posting.current) return { ok: false };
+  async function loadReview() {
+    const [quote, currentSettings] = await Promise.all([
+      transactionsService.quote(items),
+      transactionsService.checkoutSettings(),
+    ]);
+    setItems((current) =>
+      current.map((line) => {
+        const quoted = quote.items.find(
+          (item) => item.productId === line.productId && item.warehouseId === line.warehouseId,
+        );
+        return quoted
+          ? {
+              ...line,
+              name: quoted.name,
+              sku: quoted.sku,
+              unitPrice: quoted.unitPrice,
+              priceCurrency: quote.currency,
+            }
+          : line;
+      }),
+    );
+    setReview({ quote, settings: currentSettings });
+  }
+
+  async function requestReview() {
+    if (!canCheckout || attempt || posting.current) return;
     posting.current = true;
     setIsCheckingOut(true);
+    setNotice(null);
     try {
-      const transaction = await transactionsService.create(
-        {
-          items: items.map(
-            ({ productId, name, sku, qty, unitPrice, priceCurrency, warehouseId }) => ({
-              productId,
-              name,
-              sku,
-              qty,
-              unitPrice,
-              priceCurrency,
-              warehouseId,
-            }),
-          ),
-          currency: currencyCode,
-          ...preview,
-        },
-        user,
-      );
+      await loadReview();
+    } catch (err) {
+      toastApiError(err, t("shop.payment.review"));
+    } finally {
+      posting.current = false;
+      setIsCheckingOut(false);
+    }
+  }
+
+  function closeReview() {
+    if (posting.current) return;
+    setReview(null);
+    if (!attempt) setNotice(null);
+  }
+
+  async function checkout(confirmation?: SaleInput): Promise<BookedTransaction | null> {
+    if (!user || !canCheckout || posting.current) return null;
+    const input = attempt?.input ?? confirmation;
+    if (!input || (!attempt && input.quoteToken !== review?.quote.quoteToken)) return null;
+    posting.current = true;
+    setIsCheckingOut(true);
+    rememberAttempt({ input, items });
+    setNotice(null);
+    try {
+      const transaction = await transactionsService.create(input, user);
+      rememberAttempt(null);
+      setReview(null);
       setItems([]);
-      await Promise.all([
+      void Promise.all([
         qc.invalidateQueries({ queryKey: ["products"] }),
         qc.invalidateQueries({ queryKey: ["transactions"] }),
         qc.invalidateQueries({ queryKey: ["movements"] }),
       ]);
-      return { ok: true, transaction };
+      return transaction;
     } catch (err) {
-      if (isApiError(err) && err.code === "CART_PRICE_CHANGED") {
-        notify.warning(t("money.priceChanged"));
-        await qc.invalidateQueries({ queryKey: ["products"] });
-      } else if (isApiError(err) && err.code === "SALES_DISABLED") {
-        notify.warning(t("money.salesDisabled"));
-        await qc.invalidateQueries({ queryKey: ["settings"] });
+      const code = isApiError(err) ? err.code : undefined;
+      if (
+        code === "CART_PRICE_CHANGED" ||
+        code === "TENDER_RATE_CHANGED" ||
+        code === "TENDER_RATE_STALE" ||
+        code === "TENDER_RATE_UNAVAILABLE" ||
+        code === "TENDER_CURRENCY_NOT_ACCEPTED"
+      ) {
+        rememberAttempt(null);
+        setReview(null);
+        setNotice("shop.payment.updated");
+        try {
+          await loadReview();
+        } catch (refreshError) {
+          toastApiError(refreshError, t("shop.payment.review"));
+        }
+        void qc.invalidateQueries({ queryKey: ["products"] });
+      } else if (
+        isApiError(err) &&
+        (err.status === 400 || err.status === 422 || code === "INSUFFICIENT_STOCK")
+      ) {
+        rememberAttempt(null);
+        if (code === "INVALID_TENDER") setNotice("shop.payment.invalid");
+        else if (code === "INSUFFICIENT_TENDER") setNotice("shop.payment.short");
+        else if (code === "TENDER_CHANGE_UNAVAILABLE") setNotice("shop.payment.changeUnavailable");
+        else toastApiError(err, t("common.checkout"));
+        if (code === "SALES_DISABLED") void qc.invalidateQueries({ queryKey: ["settings"] });
       } else {
-        toastApiError(err, t("common.checkout"));
+        setNotice(
+          code === "OPERATION_KEY_CONFLICT" ? "common.conflictHelp" : "shop.payment.pending",
+        );
       }
-      return { ok: false };
+      return null;
     } finally {
       posting.current = false;
       setIsCheckingOut(false);
@@ -191,16 +280,19 @@ function SaleCart({ children, canSell }: { children: ReactNode; canSell: boolean
       value={{
         items,
         isCheckingOut,
+        locked,
         add,
         setQty,
         remove,
         clear,
+        requestReview,
+        closeReview,
         checkout,
-        preview,
+        review,
+        attempt,
+        notice,
         canCheckout,
-        currencyCode,
         minorUnits,
-        taxLineLabel,
       }}
     >
       {children}

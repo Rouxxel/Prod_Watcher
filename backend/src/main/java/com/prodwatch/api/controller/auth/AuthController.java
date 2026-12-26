@@ -70,9 +70,10 @@ public class AuthController {
     public SignupResponse signup(@Valid @RequestBody SignupRequest body) {
         String email = SignupEmailService.normalizeEmail(body.email());
         signupEmailService.assertEmailAvailable(email);
-        AuthSession session = supabaseAuthService.signUp(email, body.password(), body.name().trim());
-        if (session.userId() != null) {
-            authBootstrapService.ensureAdminRoleFromSignup(session.userId());
+        String businessName = body.businessName().strip();
+        AuthSession session = supabaseAuthService.signUp(email, body.password(), body.name().trim(), businessName);
+        if (session.userId() != null && Boolean.TRUE.equals(session.emailConfirmed())) {
+            authBootstrapService.ensureAdminRoleFromSignup(session.userId(), businessName);
         }
         return new SignupResponse("Check your email to confirm your account");
     }
@@ -84,7 +85,7 @@ public class AuthController {
         if (session.userId() == null) {
             throw new UnauthorizedException("Invalid credentials");
         }
-        authBootstrapService.ensureAdminRoleFromSignup(session.userId());
+        authBootstrapService.ensureAdminRoleFromSignup(session.userId(), session.signupBusinessName());
         UserResponse user = userService.getForAuthSession(session.userId());
         if (!user.active()) {
             throw new UnauthorizedException("Account is inactive");
@@ -111,7 +112,7 @@ public class AuthController {
         if (session.userId() == null) {
             throw new BusinessRuleException("Invalid confirmation token");
         }
-        authBootstrapService.ensureAdminRoleFromSignup(session.userId());
+        authBootstrapService.ensureAdminRoleFromSignup(session.userId(), session.signupBusinessName());
         UserResponse user = userService.getForAuthSession(session.userId());
         return new LoginResponse(
                 session.accessToken(),

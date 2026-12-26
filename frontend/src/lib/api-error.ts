@@ -13,6 +13,8 @@ export function validationMessageKey(code?: string) {
       return "common.quantityHelp";
     case "INVALID_SKU":
       return "common.checkSku";
+    case "SKU_ALREADY_EXISTS":
+      return "stock.products.skuTaken";
     case "VALIDATION_FAILED":
       return "common.invalid";
   }

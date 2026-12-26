@@ -11,5 +11,9 @@
   "regional.zone": "Zona horaria del negocio",
   "regional.chooseZone": "Seleccionar zona horaria",
   "regional.sales": "Habilitar ventas",
-  "regional.salesInfo": "Desactiva las ventas para usar este espacio solo para inventario."
+  "regional.salesInfo": "Desactiva las ventas para usar este espacio solo para inventario.",
+  "regional.tenderCurrencies": "Monedas de pago adicionales",
+  "regional.addTenderCurrency": "Añadir moneda",
+  "regional.tenderCurrenciesInfo": "Añade monedas que los clientes puedan usar para pagar, además de la moneda base.",
+  "regional.removeTenderCurrency": "Quitar {code} de las monedas de pago adicionales"
 }

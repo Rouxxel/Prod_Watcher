@@ -4,6 +4,8 @@ import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -31,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class InventoryReportService {
+    public static final String WORKBOOK_CONTENT_TYPE = InventoryWorkbook.CONTENT_TYPE;
     private final JdbcTemplate jdbc;
     private final NamedParameterJdbcTemplate queries;
     private final WarehouseAccess access;
@@ -211,6 +214,59 @@ public class InventoryReportService {
                 writer.write("\r\n");
             }
             writer.flush();
+        }
+    }
+
+    public record ReportFile(Path path, LocalDate day) implements AutoCloseable {
+        @Override
+        public void close() throws IOException {
+            Files.deleteIfExists(path);
+        }
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = 120)
+    public ReportFile workbook(UUID id, Filter filter, CurrentUser user, boolean spanish) throws IOException {
+        return reportFile(id, filter, user, spanish, ".xlsx", null);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = 120)
+    public ReportFile pdf(UUID id, Filter filter, CurrentUser user, boolean spanish, String section) throws IOException {
+        InventoryReportTables.Section only = switch (section) {
+            case "full" -> null;
+            case "products" -> InventoryReportTables.Section.PRODUCTS;
+            case "warehouses" -> InventoryReportTables.Section.WAREHOUSES;
+            case "stock-movements" -> InventoryReportTables.Section.MOVEMENTS;
+            case "inventory-audit" -> InventoryReportTables.Section.AUDIT;
+            default -> throw new BusinessRuleException("Unknown inventory PDF section", "REPORT_INVALID_SECTION");
+        };
+        return reportFile(id, filter, user, spanish, ".pdf", only);
+    }
+
+    private ReportFile reportFile(UUID id, Filter filter, CurrentUser user, boolean spanish,
+                                  String extension, InventoryReportTables.Section only) throws IOException {
+        Query q = query(id, filter, user);
+        boolean workspaceWide = user.getRole() == AppRole.admin;
+        q.params().addValue("site", filter.warehouseId()).addValue("product", filter.productId())
+                .addValue("wide", workspaceWide);
+        Window window = q.window();
+        ZoneId zone = ZoneId.of(window.zone());
+        String asOf = window.asOf().atZone(zone).toOffsetDateTime().toString();
+        String capturedAt = jdbc.queryForObject("select current_timestamp", Timestamp.class)
+                .toInstant().atZone(zone).toOffsetDateTime().toString();
+        var context = new InventoryReportTables.Context(id.toString(), window.day().toString(), zone, asOf, capturedAt,
+                filter.warehouseId() == null ? null : filter.warehouseId().toString(),
+                filter.productId() == null ? null : filter.productId().toString(), workspaceWide, spanish);
+        Path path = Files.createTempFile("prodwatch-inventory-", extension);
+        boolean complete = false;
+        try {
+            try (InventoryReportTables.Output output = ".pdf".equals(extension)
+                    ? new InventoryReportPdf(path, context, only) : new InventoryWorkbook(Files.newOutputStream(path))) {
+                new InventoryReportTables(output, queries, q.params(), q.events(), BALANCES, context).write(only);
+            }
+            complete = true;
+            return new ReportFile(path, window.day());
+        } finally {
+            if (!complete) Files.deleteIfExists(path);
         }
     }
 

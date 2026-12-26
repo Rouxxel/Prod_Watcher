@@ -1,0 +1,5 @@
+services:
+  api:
+    environment:
+      SPRING_FLYWAY_TARGET: "43"
+      SPRING_JPA_HIBERNATE_DDL_AUTO: none

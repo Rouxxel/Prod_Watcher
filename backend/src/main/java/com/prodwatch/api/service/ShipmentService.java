@@ -17,6 +17,7 @@ import com.prodwatch.api.entity.StockMovementType;
 import com.prodwatch.api.error.BusinessRuleException;
 import com.prodwatch.api.error.ResourceNotFoundException;
 import com.prodwatch.api.repository.ProductRepository;
+import com.prodwatch.api.repository.InventoryCostPosting.Inbound;
 import com.prodwatch.api.security.CurrentUser;
 import com.prodwatch.api.security.RoleChecker;
 import com.prodwatch.api.security.TenantContext;
@@ -151,7 +152,8 @@ public class ShipmentService {
             UUID movement = null;
             if (kind == EventType.RECEIPT) {
                 movement = movements.create(new StockMovementCreate(StockMovementType.IN, product.getId(), qty,
-                        null, shipment.toWarehouseId(), "Warehouse shipment", null, reason), user).id();
+                        null, shipment.toWarehouseId(), "Warehouse shipment", null, reason), user,
+                        Inbound.shipment(id, shipment.receivedQty().add(shipment.lostQty()))).id();
             }
             jdbc.update("""
                     insert into shipment_resolutions (id, shipment_id, kind, qty, reason, actor_id, created_at, movement_id)

@@ -5,7 +5,7 @@ check_physical_count() {
     local product=00000000-0000-4000-a000-000000000030
     local tenant=00000000-0000-4000-a000-000000000001
     local actor=00000000-0000-4000-a000-000000000003
-    local token response status body count cutoff current submit left right i
+    local token response status body count cutoff current submit left right i line
     local url=http://127.0.0.1:8080/api/v1/stock-counts
     token=$(fixture_token "$actor")
     sql -c "insert into products(id, ecosystem_id, default_warehouse_id, name, sku, category, price)
@@ -62,30 +62,38 @@ SQL
     fixture_request 200 "$url"
     grep -Fq '"reason":"Damaged piece"' <<<"$body"
     grep -Fq "\"finishedBy\":\"$actor\"" <<<"$body"
-    # Allocate the lower receipt position first but commit the higher position first.
-    # A review must wait for both transactions before returning the higher cutoff.
+    # Stock inserts hold the product lock through commit. A review must wait for
+    # the open receipt and include its quantity and ledger position.
     fixture_request 200 "$url" --data "$(printf '{"productId":"%s","warehouseId":"%s"}' "$product" "$site")"
     count=$(sql -c "select id from stock_counts where product_id='$product' and finished_at is null")
-    sql <<SQL &
-SET application_name='count-review-fixture';
-BEGIN;
-INSERT INTO stock_movements(ecosystem_id,product_id,user_id,type,qty,to_warehouse_id,provider)
-VALUES ('$tenant','$product','$actor','IN',2,'$site','Lower position');
-SELECT pg_sleep(5);
-COMMIT;
-SQL
-    left=$!
+    coproc COUNT_RECEIPT { sql; }
+    left=$COUNT_RECEIPT_PID
+    printf '%s\n' "SET application_name='count-review-fixture';
+        BEGIN;
+        INSERT INTO stock_movements(ecosystem_id,product_id,user_id,type,qty,to_warehouse_id,provider)
+        VALUES ('$tenant','$product','$actor','IN',2,'$site','Pending count receipt');
+        SELECT 'ready';" >&"${COUNT_RECEIPT[1]}"
+    read -r -t 30 line <&"${COUNT_RECEIPT[0]}"
+    [[ "$line" == ready ]]
+    [[ "$(sql -c "select quantity=47 from inventory_balances where product_id='$product' and warehouse_id='$site'")" == t ]]
+    (
+        fixture_request 200 "$url/$count"
+        grep -Eq '"review":\{"quantity":49([.,}])' <<<"$body"
+        current=$(sed -nE 's/.*"review":\{[^}]*"cutoff":([0-9]+).*/\1/p' <<<"$body")
+        [[ -n "$current" && "$current" == "$(sql -c "select ledger_position from stock_movements
+            where product_id='$product' and provider='Pending count receipt'")" ]]
+    ) & right=$!
     for ((i=0; i<40; i++)); do
-        [[ "$(sql -c "select exists(select 1 from pg_stat_activity where application_name='count-review-fixture' and wait_event='PgSleep')")" == t ]] && break
+        [[ "$(sql -c "select exists(select 1 from pg_stat_activity waiter, pg_stat_activity receipt
+            where receipt.application_name='count-review-fixture'
+              and waiter.query like 'select id from products%for update'
+              and receipt.pid = any(pg_blocking_pids(waiter.pid)))")" == t ]] && break
         sleep 0.05
     done
-    [[ $i -lt 40 ]]
-    sql -c "insert into stock_movements(ecosystem_id,product_id,user_id,type,qty,to_warehouse_id,provider)
-            values ('$tenant','$product','$actor','IN',3,'$site','Higher position')"
-    [[ "$(sql -c "select quantity=50 from inventory_balances where product_id='$product' and warehouse_id='$site'")" == t ]]
-    fixture_request 200 "$url/$count"
-    grep -Eq '"review":\{"quantity":52([.,}])' <<<"$body"
+    printf 'COMMIT;\n\\q\n' >&"${COUNT_RECEIPT[1]}"
     wait "$left"
+    [[ $i -lt 40 ]] || { echo 'Stock count review did not wait for its pending receipt' >&2; return 1; }
+    wait "$right"
     token=$(fixture_token 00000000-0000-4000-a000-000000000024)
     fixture_request 404 "$url/$count"
 }

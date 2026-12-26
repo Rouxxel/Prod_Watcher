@@ -25,10 +25,12 @@ public interface AuditEntryRepository extends JpaRepository<AuditEntry, UUID> {
 
     @Query(value = """
             select ae.* from audit_entries ae where ae.ecosystem_id = :ecosystemId
+              and (cast(:action as varchar) is null or ae.action = :action)
               and (cast(:entity as varchar) is null or ae.entity = :entity)
               and (cast(:userId as uuid) is null or ae.user_id = :userId)
               and ae.created_at >= coalesce(:from, ae.created_at)
               and ae.created_at <= coalesce(:to, ae.created_at)
+              and (cast(:before as timestamp with time zone) is null or ae.created_at < :before)
               and (:wide or exists (
                   select 1 from audit_warehouse_sites s left join warehouse_assignments a
                     on a.ecosystem_id = s.ecosystem_id and a.warehouse_id = s.warehouse_id and a.user_id = :actor
@@ -38,10 +40,12 @@ public interface AuditEntryRepository extends JpaRepository<AuditEntry, UUID> {
             """, nativeQuery = true)
     List<AuditEntry> findWithFilters(
             @Param("ecosystemId") UUID ecosystemId,
+            @Param("action") String action,
             @Param("entity") String entity,
             @Param("userId") UUID userId,
             @Param("from") Instant from,
             @Param("to") Instant to,
+            @Param("before") Instant before,
             @Param("actor") UUID actor,
             @Param("wide") boolean workspaceWide);
 }

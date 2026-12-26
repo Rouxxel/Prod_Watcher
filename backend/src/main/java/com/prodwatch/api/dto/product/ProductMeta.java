@@ -15,4 +15,5 @@ public record ProductMeta(
         UUID defaultWarehouseId,
         int lowStockThreshold,
         List<String> images,
-        ProductUnits units) {}
+        ProductUnits units,
+        ProductTax tax) {}

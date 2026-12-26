@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCurrentUser } from "@/hooks/use-current-user";
-import { auditService } from "@/services/audit.service";
+import { auditService, type AuditFilters } from "@/services/audit.service";
 import { movementsService } from "@/services/movements.service";
-import { productsService } from "@/services/products.service";
+import { productsService, type CatalogSearch } from "@/services/products.service";
 import { transactionsService } from "@/services/transactions.service";
 import { usersService } from "@/services/users.service";
 import { warehousesService } from "@/services/warehouses.service";
@@ -15,23 +15,38 @@ import type {
   WarehouseInput,
 } from "@/types";
 
-function useScopedQuery<T>(name: string, load: () => Promise<T>, variant?: string | boolean) {
+function useScopedQuery<T>(
+  name: string,
+  load: () => Promise<T>,
+  variant?: string | boolean | CatalogSearch | AuditFilters,
+  enabled = true,
+) {
   const { user } = useCurrentUser();
   return useQuery({
     queryKey: [name, user?.id, user?.ecosystemId, user?.role, variant],
     queryFn: load,
-    enabled: Boolean(user),
+    enabled: Boolean(user) && enabled,
   });
 }
 
 export const useProducts = (warehouseId?: string) =>
   useScopedQuery("products", () => productsService.list(warehouseId), warehouseId ?? "all");
 
+export const useCatalog = (filter: CatalogSearch, enabled = true) =>
+  useScopedQuery("products", () => productsService.search(filter), filter, enabled);
+
+export const useProductDetails = (id?: string) =>
+  useScopedQuery("products", async () => (await productsService.get(id ?? "")) ?? null, id, !!id);
+
+export const useProductCategories = (enabled: boolean) =>
+  useScopedQuery("products", productsService.categories, "categories", enabled);
+
 export const useWarehouses = (fresh = false) =>
   useScopedQuery("warehouses", () => warehousesService.list(fresh), fresh);
 
 export const useMovements = () => useScopedQuery("movements", () => movementsService.list());
-export const useAudit = () => useScopedQuery("audit", () => auditService.list());
+export const useAudit = (filters: AuditFilters = {}, enabled = true) =>
+  useScopedQuery("audit", () => auditService.list(filters), filters, enabled);
 export const useTransactions = () =>
   useScopedQuery("transactions", () => transactionsService.list());
 export const useUsers = () => useScopedQuery("users", () => usersService.list());
