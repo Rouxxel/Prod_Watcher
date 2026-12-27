@@ -297,6 +297,37 @@ class ProductCatalogTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void duplicateSupplierPartReturnsAProductConflictCode() throws Exception {
+        products.create(new ProductCreate("Existing adapter", "EXISTING-ADAPTER", "general",
+                BigDecimal.TEN, "USD", warehouse.getId(), 0, List.of(), null, null,
+                List.of(new SupplierPartInput("EMPI", "3ERFD12432"))), worker);
+
+        mvc.perform(post("/api/v1/products")
+                        .header("Authorization", TestFixtures.bearerHeader(TestFixtures.WORKER_ID))
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"name":"New adapter","sku":"NEW-ADAPTER","category":"general","price":3,
+                                 "warehouseId":"%s","lowStockThreshold":6,"images":[],
+                                 "supplierReferences":[{"supplierName":"Empi","partNumber":"3ERFD12432"}]}
+                                """.formatted(warehouse.getId())))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("SUPPLIER_PART_ALREADY_ASSIGNED"));
+    }
+
+    @Test
+    void missingProductNameReturnsAFieldSpecificCode() throws Exception {
+        mvc.perform(post("/api/v1/products")
+                        .header("Authorization", TestFixtures.bearerHeader(TestFixtures.WORKER_ID))
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"name":"","category":"general","price":3,
+                                 "warehouseId":"%s","lowStockThreshold":6,"images":[]}
+                                """.formatted(warehouse.getId())))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_PRODUCT_NAME"));
+    }
+
+    @Test
     void catalogPagesMatchLiteralSupplierPartsWithoutDuplicatingProducts() throws Exception {
         var first = products.create(new ProductCreate("Adapter", "ADAPTER", "general", BigDecimal.TEN,
                 "USD", warehouse.getId(), 0, List.of(), ProductUnits.PIECES, null, List.of(
@@ -433,8 +464,8 @@ class ProductCatalogTest extends AbstractIntegrationTest {
     void invalidCaseConversionsAreRejected(String conversion) {
         assertThatThrownBy(() -> products.create(create("INVALID", warehouse,
                         new ProductUnits(ProductUnit.KG, 3, new BigDecimal(conversion), null, null)), worker))
-                .isInstanceOf(BusinessRuleException.class)
-                .hasMessageContaining("Case conversion");
+                .isInstanceOfSatisfying(BusinessRuleException.class,
+                        ex -> assertThat(ex.getCode()).isEqualTo("INVALID_CASE_CONVERSION"));
     }
 
     @ParameterizedTest

@@ -270,7 +270,8 @@ public class ProductService {
         }
         String currency = Objects.requireNonNullElse(dto.priceCurrency(), product.getPriceCurrency());
         if (!currency.equals(product.getPriceCurrency()) && dto.price() == null) {
-            throw new BusinessRuleException("Changing price currency requires an explicit price");
+            throw new BusinessRuleException("Changing price currency requires an explicit price",
+                    "PRODUCT_PRICE_REQUIRED");
         }
         if (dto.price() != null) {
             validatePrice(dto.price(), currency);
@@ -292,7 +293,8 @@ public class ProductService {
 
         if (dto.units() != null) {
             if (dto.units().baseUnit() != product.getBaseUnit()) {
-                throw new BusinessRuleException("A product's base unit is fixed after creation");
+                throw new BusinessRuleException("A product's base unit is fixed after creation",
+                    "PRODUCT_BASE_UNIT_FIXED");
             }
             applyUnits(product, dto.units());
         }
@@ -329,20 +331,23 @@ public class ProductService {
         Integer precision = units.quantityPrecision();
         if (units.baseUnit() == null || precision == null || precision < 0 || precision > 3
                 || (units.baseUnit() == ProductUnit.PIECE && precision != 0)) {
-            throw new BusinessRuleException("Quantity precision must be 0 for pieces and between 0 and 3 for measured units");
+            throw new BusinessRuleException("Quantity precision must be 0 for pieces and between 0 and 3 for measured units",
+                    "INVALID_PRODUCT_UNIT_PRECISION");
         }
         if (precision < product.getQuantityPrecision()
                 && stockMovementRepository.hasMovementsExceedingPrecision(
                         product.getEcosystem().getId(), product.getId(), precision)) {
-            throw new BusinessRuleException("New quantity precision cannot represent prior stock movements");
+            throw new BusinessRuleException("New quantity precision cannot represent prior stock movements",
+                    "PRODUCT_PRECISION_IN_USE");
         }
         BigDecimal unitsPerCase = units.unitsPerCase();
         if (unitsPerCase != null && (unitsPerCase.signum() <= 0 || unitsPerCase.compareTo(CASE_LIMIT) >= 0
                 || unitsPerCase.stripTrailingZeros().scale() > precision)) {
-            throw new BusinessRuleException("Case conversion must be positive, below 1000000000 and within quantity precision");
+            throw new BusinessRuleException("Case conversion must be positive, below 1000000000 and within quantity precision",
+                    "INVALID_CASE_CONVERSION");
         }
         if (units.caseBarcode() != null && unitsPerCase == null) {
-            throw new BusinessRuleException("Case barcode requires a case conversion");
+            throw new BusinessRuleException("Case barcode requires a case conversion", "CASE_BARCODE_REQUIRES_CONVERSION");
         }
         validateBarcode(units.baseBarcode());
         validateBarcode(units.caseBarcode());
@@ -354,7 +359,8 @@ public class ProductService {
 
     private void validateBarcode(String barcode) {
         if (barcode != null && !BARCODE.matcher(barcode).matches()) {
-            throw new BusinessRuleException("Barcode must contain 1 to 128 printable ASCII characters without spaces");
+            throw new BusinessRuleException("Barcode must contain 1 to 128 printable ASCII characters without spaces",
+                    "INVALID_BARCODE");
         }
     }
 
@@ -367,11 +373,13 @@ public class ProductService {
             var part = supplierReferences.resolveSupplier(
                     ecosystemId, name, name.toLowerCase(Locale.ROOT), reference.partNumber());
             if (!resolved.add(part)) {
-                throw new BusinessRuleException("Supplier and part number must be unique in the request");
+                throw new BusinessRuleException("Supplier and part number must be unique in the request",
+                    "DUPLICATE_SUPPLIER_PART");
             }
             if (supplierReferences.findProductId(ecosystemId, part.supplierId(), part.partNumber())
                     .filter(id -> !id.equals(productId)).isPresent()) {
-                throw new BusinessRuleException("Supplier part number already belongs to another product");
+                throw new BusinessRuleException("Supplier part number already belongs to another product",
+                    "SUPPLIER_PART_ALREADY_ASSIGNED");
             }
         }
         if (!resolved.equals(new HashSet<>(supplierReferences.findForProduct(ecosystemId, productId)))) {
@@ -381,14 +389,15 @@ public class ProductService {
 
     private static void requireSupplierText(String value, String field) {
         if (value == null || value.isBlank() || value.length() > 128 || value.indexOf(0) >= 0) {
-            throw new BusinessRuleException(field + " must contain 1 to 128 characters of nonblank text");
+            throw new BusinessRuleException(field + " must contain 1 to 128 characters of nonblank text",
+                    "INVALID_SUPPLIER_REFERENCE");
         }
     }
 
     private String canonicalCategory(UUID ecosystemId, String category) {
         String label = cleanCategory(category);
         if (label.isEmpty()) {
-            throw new BusinessRuleException("Product category is required", "VALIDATION_FAILED");
+            throw new BusinessRuleException("Product category is required", "INVALID_PRODUCT_CATEGORY");
         }
         return productRepository.findCanonicalCategory(ecosystemId, label).orElse(label);
     }
@@ -427,7 +436,7 @@ public class ProductService {
 
     private static void requireName(String name) {
         if (name == null || name.isBlank()) {
-            throw new BusinessRuleException("Product name is required", "VALIDATION_FAILED");
+            throw new BusinessRuleException("Product name is required", "INVALID_PRODUCT_NAME");
         }
     }
 
@@ -459,8 +468,12 @@ public class ProductService {
 
     private void validatePrice(BigDecimal price, String currency) {
         int digits = CurrencyUnit.find(currency).minorUnits();
-        if (price.stripTrailingZeros().scale() > digits || price.compareTo(BigDecimal.TEN.pow(10)) >= 0) {
-            throw new BusinessRuleException("Price exceeds supported precision for " + currency);
+        if (price.compareTo(BigDecimal.TEN.pow(10)) >= 0) {
+            throw new BusinessRuleException("Price must be below 10000000000", "PRODUCT_PRICE_TOO_LARGE");
+        }
+        if (price.stripTrailingZeros().scale() > digits) {
+            throw new BusinessRuleException("Price exceeds supported precision for " + currency,
+                    "PRODUCT_PRICE_PRECISION");
         }
     }
 
