@@ -45,7 +45,7 @@ Re-run the same wrapper after a partial failure. Stable posting keys preserve ea
 
 ## Refresh activity for existing demo accounts
 
-Pass `--activity-only` to either wrapper to use an existing demo owner and post activity without reprovisioning Auth users or warehouse assignments. `seed-activity-only.sql` checks completed posting counts for Acme Demo. Use the wrapper for activity writes so the application can maintain the ledger and costing invariants.
+Pass `--activity-only` to either wrapper to use an existing demo owner and post activity without reprovisioning Auth users or warehouse assignments. [`seed-activity-only.sql`](../../migrations/operations/seed-activity-only.sql) checks completed posting counts for Acme Demo. Use the wrapper for activity writes so the application can maintain the ledger and costing invariants.
 
 ## Verify on a disposable stack
 
@@ -64,4 +64,4 @@ On Bash, use `./gradlew bootJar --no-daemon` in `backend/`. The fresh and upgrad
 
 To verify the English owner and Spanish restricted employee in Chromium, install frontend dependencies and the Playwright Chromium browser, then run `python backend/src/test/postgres/verify-demo-seed.py --browser`.
 
-`verify-database.sql` contains broader database checks for interactive development. See [database setup](../../docs/SUPABASE_SETUP.md) and the [schema reference](../../docs/DATABASE_SCHEMA.md).
+[`verify-database.sql`](../../migrations/operations/verify-database.sql) contains broader database checks for interactive development. See [database setup](../../docs/SUPABASE_SETUP.md) and the [schema reference](../../docs/DATABASE_SCHEMA.md).

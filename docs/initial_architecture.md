@@ -112,7 +112,7 @@ Sales operations must:
 - Framework: **Java — Spring Boot 3** (Java 17+)
 - API style: RESTful (`/api/v1/...`)
 - Persistence: Spring Data JPA
-- Migrations: Flyway (`backend/src/main/resources/db/migration/`)
+- Migrations: Flyway (`migrations/flyway/`)
 - Validation: Jakarta Bean Validation on DTOs
 - Security: Spring Security + Supabase JWT validation
 - Structure: `controller` → `service` → `repository` → `entity` / `dto`

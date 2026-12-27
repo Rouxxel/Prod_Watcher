@@ -17,6 +17,7 @@ import urllib.request
 
 FIXTURE = Path(__file__).resolve().parent
 BACKEND = FIXTURE.parents[2]
+SQL_FIXTURES = BACKEND.parent / "migrations" / "fixtures" / "postgres"
 DEMO = "33333333-3333-4333-8333-333333333301"
 LEGACY = "00000000-0000-4000-a000-000000000001"
 REQUEST = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -120,7 +121,7 @@ class Fixture:
             self.compose("-f", str(FIXTURE / "compose.v26.yaml"), "up", "-d", "--pull", "never",
                          "--wait", "--wait-timeout", "150", "api")
             require(self.version() == 26, "Expected the legacy V26 migration target")
-            self.sql((FIXTURE / "seed-workspace.sql").read_text(encoding="utf-8"))
+            self.sql((SQL_FIXTURES / "seed-workspace.sql").read_text(encoding="utf-8"))
             original = self.non_demo_legacy()
             self.compose("up", "-d", "--force-recreate", "--pull", "never",
                          "--wait", "--wait-timeout", "150", "api")

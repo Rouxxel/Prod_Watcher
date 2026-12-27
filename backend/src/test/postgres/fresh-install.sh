@@ -75,7 +75,7 @@ SQL
 if [[ "${1:-}" == "--check-upgrade" ]]; then
     start_api -f compose.v26.yaml
     [[ "$(sql -c 'SELECT version FROM public.flyway_schema_history ORDER BY installed_rank DESC LIMIT 1')" == 26 ]]
-    sql < seed-workspace.sql
+    sql < ../../../../migrations/fixtures/postgres/seed-workspace.sql
     legacy_migrations=$(history)
     legacy_rows=$(workspace_data)
     legacy_money=$(financial_data)
@@ -91,7 +91,7 @@ if [[ "${1:-}" == "--check-upgrade" ]]; then
 elif [[ "${1:-}" == "--check-settlement-reports" ]]; then
     start_api -f compose.v43.yaml
     [[ "$(sql -c 'SELECT version FROM public.flyway_schema_history ORDER BY installed_rank DESC LIMIT 1')" == 43 ]]
-    sql < seed-workspace.sql
+    sql < ../../../../migrations/fixtures/postgres/seed-workspace.sql
     previous_history=$(history)
     previous_sales=$(financial_data)
     start_api
@@ -100,14 +100,14 @@ elif [[ "${1:-}" == "--check-settlement-reports" ]]; then
     [[ "$previous_sales" == "$(financial_data)" ]]
 else
     start_api
-    sql < seed-workspace.sql
+    sql < ../../../../migrations/fixtures/postgres/seed-workspace.sql
 fi
 
-sql < assert-migrated.sql
+sql < ../../../../migrations/fixtures/postgres/assert-migrated.sql
 before_history=$(history)
 before_counts=$(row_counts)
 start_api
-sql < assert-migrated.sql
+sql < ../../../../migrations/fixtures/postgres/assert-migrated.sql
 after_history=$(history)
 after_counts=$(row_counts)
 [[ "$before_history" == "$after_history" ]] || { echo 'Restart changed Flyway history' >&2; exit 1; }
@@ -116,10 +116,10 @@ echo 'Migration, database health, Flyway history and row counts passed.'
 printf 'Flyway V26 onward: %s\n' "$(sql -c "SELECT string_agg(version, ', ' ORDER BY installed_rank) FROM flyway_schema_history
     WHERE installed_rank >= (SELECT installed_rank FROM flyway_schema_history WHERE version = '26')")"
 
-sql < tax-categories.sql
+sql < ../../../../migrations/fixtures/postgres/tax-categories.sql
 echo 'Workspace tax category constraints and historical receipt checks passed.'
 
-sql < regional-shop-fixtures.sql
+sql < ../../../../migrations/fixtures/postgres/regional-shop-fixtures.sql
 echo 'Regional shop fixture checks passed.'
 
 source ./measured-stock.sh

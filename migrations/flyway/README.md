@@ -1,6 +1,6 @@
 # ProdWatch database migrations
 
-The configured Flyway location is `classpath:db/migration`. New and existing installations use the same versioned scripts. The alternative V1-V14 scripts in `../squashed_v1-v14/` reuse version numbers and are outside the active location.
+The configured Flyway location is `classpath:db/migration`. New and existing installations use the same versioned scripts. The alternative V1-V14 scripts in [`../archive/v1-v14/`](../archive/v1-v14/) reuse version numbers and are outside the active location.
 
 | Versions | Changes |
 | --- | --- |
@@ -22,4 +22,4 @@ Use the same migration location for databases with the historical V1-V26 chain. 
 
 Add new schema changes as new versions. Keep deployed versioned scripts intact, and mirror structural changes in the H2 test schema.
 
-See [backend setup](../../../../../README.md) for build and PostgreSQL test commands.
+See [backend setup](../../backend/README.md) for build and PostgreSQL test commands.

@@ -1,6 +1,6 @@
 # Supabase Setup — Storage & Auth
 
-One Supabase Postgres project hosts **many businesses** (ecosystems). The Java API scopes business data by `ecosystem_id`. New owner sign-ups get an empty workspace. Fresh and existing installations share the same [Flyway migration chain](../backend/src/main/resources/db/migration/README.md).
+One Supabase Postgres project hosts **many businesses** (ecosystems). The Java API scopes business data by `ecosystem_id`. New owner sign-ups get an empty workspace. Fresh and existing installations share the same [Flyway migration chain](../migrations/flyway/README.md).
 
 V3 creates the Auth triggers, V11 creates the product image bucket and V26 scopes Storage write policies by ecosystem. Apply the dashboard settings below once per new Supabase project.
 
@@ -197,9 +197,9 @@ Apply once per environment (project):
 
 | File | Purpose |
 | --- | --- |
-| `backend/src/main/resources/db/migration/V3__profiles_and_roles.sql` | Auth user → profile trigger, bootstrap admin function |
-| `backend/src/main/resources/db/migration/V11__storage_product_images.sql` | Storage bucket and initial policies |
-| `backend/src/main/resources/db/migration/V26__storage_ecosystem_paths.sql` | Ecosystem-prefixed write policies |
-| `backend/src/main/resources/db/migration/V19__ecosystems.sql` | Ecosystems table |
+| `migrations/flyway/V3__profiles_and_roles.sql` | Auth user → profile trigger, bootstrap admin function |
+| `migrations/flyway/V11__storage_product_images.sql` | Storage bucket and initial policies |
+| `migrations/flyway/V26__storage_ecosystem_paths.sql` | Ecosystem-prefixed write policies |
+| `migrations/flyway/V19__ecosystems.sql` | Ecosystems table |
 | `backend/scripts/seed-auth-users.ps1` / `.sh` | Dev auth users + Acme Demo ecosystem |
 | `backend/.env.example` | Env vars + dev seed password comments |

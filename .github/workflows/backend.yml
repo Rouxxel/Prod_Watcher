@@ -4,12 +4,14 @@ on:
   pull_request:
     paths:
       - 'backend/**'
+      - 'migrations/**'
       - '.github/workflows/backend.yml'
   push:
     branches:
       - main
     paths:
       - 'backend/**'
+      - 'migrations/**'
       - '.github/workflows/backend.yml'
 
 permissions:
@@ -74,7 +76,7 @@ jobs:
         uses: docker/setup-buildx-action@v3
 
       - name: Build Docker image
-        run: docker build -t prodwatch-backend:latest backend
+        run: docker build -t prodwatch-backend:latest -f backend/Dockerfile .
 
       - name: Run Trivy vulnerability scanner
         uses: aquasecurity/trivy-action@master

@@ -28,7 +28,7 @@ Each business is an **ecosystem**. The API enforces `ecosystem_id` on every tena
 
 **Defense in depth:** Postgres RLS and storage policies (greenfield V12 and V13) scope direct Supabase access; Java API uses service role and enforces tenancy in services.
 
-See [`src/main/resources/db/migration/README.md`](src/main/resources/db/migration/README.md), [`docs/DATABASE_SCHEMA.md`](../docs/DATABASE_SCHEMA.md), and [`API.md`](API.md) (`UserResponse.ecosystemId`).
+See [`../migrations/flyway/README.md`](../migrations/flyway/README.md), [`docs/DATABASE_SCHEMA.md`](../docs/DATABASE_SCHEMA.md), and [`API.md`](API.md) (`UserResponse.ecosystemId`).
 
 ---
 
@@ -77,7 +77,7 @@ Optional:
 
 `bootRun` and the start scripts load `backend/.env` automatically.
 
-On a **new Supabase project**, enable Auth and Storage and set `SPRING_FLYWAY_BASELINE_VERSION=0` for the first start so the complete historical migration chain runs from V1. On an existing installation with a Flyway history, keep the current migration location. Startup runs `repair()` then `migrate()` and uses the recorded history. See the [migration guide](src/main/resources/db/migration/README.md) for manually provisioned databases.
+On a **new Supabase project**, enable Auth and Storage and set `SPRING_FLYWAY_BASELINE_VERSION=0` for the first start so the complete historical migration chain runs from V1. On an existing installation with a Flyway history, keep the current migration location. Startup runs `repair()` then `migrate()` and uses the recorded history. See the [migration guide](../migrations/flyway/README.md) for manually provisioned databases.
 
 ### 4. Seed dev users (optional)
 
@@ -193,9 +193,11 @@ docker compose up --build
 
 ### Production image
 
+Run from the repository root so the image build can read the SQL migrations.
+
 ```bash
-docker build -t prodwatch-api .
-docker run -p 8080:8080 --env-file .env prodwatch-api
+docker build -t prodwatch-api -f backend/Dockerfile .
+docker run -p 8080:8080 --env-file backend/.env prodwatch-api
 ```
 
 The Dockerfile runs `./gradlew clean bootJar` and starts `java -jar app.jar` on port **8080**.
@@ -204,9 +206,9 @@ The Dockerfile runs `./gradlew clean bootJar` and starts `java -jar app.jar` on 
 
 ## Render deployment
 
-1. Create a **Web Service** pointing at the `backend/` directory (or connect the repo and set root directory to `backend`).
-2. **Build command:** `./gradlew clean bootJar -x test`
-3. **Start command:** `java -jar build/libs/app.jar`
+1. Create a **Web Service** using the repository root as its root directory.
+2. **Build command:** `cd backend && ./gradlew clean bootJar -x test`
+3. **Start command:** `java -jar backend/build/libs/app.jar`
 4. Set the full JDBC connection in `DATABASE_URL` as shown in `.env.example`. Use TLS and percent-encode reserved characters in the password.
    - **Session pooler:** Copy the host and user from Supabase **Connect → Session pooler**. The default pooled user is `postgres.<project-ref>` on port 5432. The other connection references in the template do not override `DATABASE_URL`.
    - **Direct:** The default direct user is `postgres`. Render uses IPv4 egress, so the direct endpoint requires the Supabase IPv4 add-on. [Render connection guide](https://render.com/articles/how-to-connect-a-render-service-to-supabase-postgres) · [Supabase connection modes](https://supabase.com/docs/guides/database/connecting-to-postgres)
@@ -221,7 +223,7 @@ The Dockerfile runs `./gradlew clean bootJar` and starts `java -jar app.jar` on 
    - Preflight `OPTIONS` from Vercel origin
    - Authenticated `GET /api/v1/products` from the hosted frontend
 
-Alternatively, deploy via Docker using the included `Dockerfile`.
+Alternatively, deploy via Docker using `backend/Dockerfile` and the repository root as the build context.
 
 ### Closed database connections
 
@@ -240,7 +242,7 @@ When Hikari reports `Failed to validate connection`, record the UTC time and ins
 ./gradlew clean bootJar # → build/libs/app.jar
 ```
 
-Test profile uses `src/test/resources/application-test.properties` and `schema-h2.sql` (includes `provider` / `recipient` on `stock_movements`).
+Test profile uses `src/test/resources/application-test.properties` and [`schema-h2.sql`](../migrations/fixtures/h2/schema-h2.sql) (includes `provider` / `recipient` on `stock_movements`).
 
 API routes and rate limits are config-driven: `src/main/resources/core_specs/configuration/config_file.json`.
 

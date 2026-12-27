@@ -10,6 +10,6 @@ ProdWatch tracks what a business holds at each warehouse and what leaves the she
 | Run the application, test a change or find deployment instructions | [Tech stack and verification](specs/TECH_STACK.md) |
 | Design a screen that works in English and Spanish | [Visual language](specs/AESTHETICS.md) |
 | Integrate a client or inspect a response | [REST API reference](../backend/API.md) |
-| Configure a database or check the applied schema | [Supabase setup](../docs/SUPABASE_SETUP.md), [migration guide](../backend/src/main/resources/db/migration/README.md), [database verification](../docs/DATABASE_VERIFICATION.md) |
+| Configure a database or check the applied schema | [Supabase setup](../docs/SUPABASE_SETUP.md), [migration guide](../migrations/flyway/README.md), [database verification](../docs/DATABASE_VERIFICATION.md) |
 
 The guides describe the application in this source tree. Use the hosting service's deployed revision and a smoke check to identify what is running in a particular environment.

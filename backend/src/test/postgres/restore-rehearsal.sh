@@ -47,7 +47,7 @@ check_restore_rehearsal() (
     printf '%s\n' "$body" >"$evidence/source-export.csv"
     [[ "$body" == *"$site"* && "$body" != *00000000-0000-4000-a000-000000000004* ]]
 
-    sql < restore-totals.sql >"$evidence/source-totals.txt"
+    sql < ../../../../migrations/fixtures/postgres/restore-totals.sql >"$evidence/source-totals.txt"
     sql -c "select current_setting('server_version'), pg_current_snapshot();
         select version from public.flyway_schema_history order by installed_rank desc limit 1;" > "$evidence/source-database.txt"
     local started=${EPOCHREALTIME/./}
@@ -68,7 +68,7 @@ check_restore_rehearsal() (
     report_stamps >"$evidence/restored-before-reconciliation-stamps.txt"
     awk -F'|' '$2 <= 0 { exit 1 }' "$evidence/restored-before-reconciliation-stamps.txt"
     local reconciliation_start=${EPOCHREALTIME/./}
-    sql -f - < ../../../scripts/recovery/reconcile-report-visibility.sql
+    sql -f - < ../../../../migrations/operations/reconcile-report-visibility.sql
     local reconciled=${EPOCHREALTIME/./}
     report_stamps >"$evidence/restored-after-reconciliation-stamps.txt"
     awk -F'|' '$2 != 0 { exit 1 }' "$evidence/restored-after-reconciliation-stamps.txt"
@@ -81,7 +81,7 @@ check_restore_rehearsal() (
         "$(( (10#$api_ready - 10#$reconciled) / 1000 ))" \
         "$(( (10#$api_ready - 10#$recovery_start) / 1000 ))" | tee -a "$evidence/recovery-timing.txt"
 
-    sql < restore-totals.sql >"$evidence/restored-totals.txt"
+    sql < ../../../../migrations/fixtures/postgres/restore-totals.sql >"$evidence/restored-totals.txt"
     sql -c "select current_setting('server_version'), pg_current_snapshot();
         select version from public.flyway_schema_history order by installed_rank desc limit 1;" > "$evidence/restored-database.txt"
     diff -u "$evidence/source-totals.txt" "$evidence/restored-totals.txt"
