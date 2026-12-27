@@ -50,6 +50,12 @@ The PostgreSQL fixture runs on both the fresh and upgrade paths and rolls back i
 
 To run the regional browser checks from `frontend/`, use `npm run test:browser -- workspace.spec.ts -g "synthetic regional shops"`. The simulated API supplies completed sale totals to the real dashboard. Playwright creates a named first location in each workspace and verifies that the daily total changes at Berlin midnight after the spring clock change and at Caracas midnight. The browser is set to Honolulu and tests the same daily totals in Spanish and English. [Browser scenarios](../../frontend/tests/browser/workspace.spec.ts)
 
+### Synthetic fiscal acceptance
+
+From `backend/`, run `./gradlew test --tests com.prodwatch.api.service.SyntheticFiscalPilotTest`. The Berlin and Caracas fixtures use the application services to import synthetic sales and linked corrections, settle the business day, and test recovery after an issuer accepts a document and the response times out. They verify the original and correction through the fiscal document read endpoints. The deterministic issuer exists in test code. The suite uses H2 for import, fiscal, ledger and HTTP assertions by default. Run the same suite on a disposable PostgreSQL database with the application migrations applied to verify business-day settlement through the native SQL query.
+
+From `frontend/`, run `npm run test:browser -- fiscal-documents.spec.ts`. These rendered transaction-history checks use a simulated API to verify pending and issued status, original and correction downloads, and document-language retention for each region in English and Spanish.
+
 ## 3. Local and hosted operation
 
 1. Copy each component's `.env.example` to its local `.env`. Configure the API's database connection and Supabase Auth using a development project. Configure the frontend's `VITE_API_BASE_URL` with the API prefix (locally `http://localhost:8080/api/v1`). Browser-side Supabase configuration is used for optional product image uploads. [Backend quick start](../../backend/README.md#quick-start-local--supabase) · [Frontend setup](../../frontend/README.md#running-locally)

@@ -2,6 +2,12 @@ package com.prodwatch.api.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -42,12 +48,17 @@ import com.prodwatch.api.support.TestFixtures;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 @SpringBootTest
+@AutoConfigureMockMvc
 @ActiveProfiles("test")
 class FiscalDocumentServiceTest {
     @Autowired FiscalDocumentService fiscal;
@@ -56,6 +67,7 @@ class FiscalDocumentServiceTest {
     @Autowired ProfileRepository profiles;
     @Autowired WarehouseRepository warehouses;
     @Autowired JdbcTemplate jdbc;
+    @Autowired MockMvc mvc;
 
     private static final byte[] PAYLOAD = {0, 1, -1, 127};
 
@@ -202,6 +214,98 @@ class FiscalDocumentServiceTest {
         assertThatThrownBy(() -> fiscal.reprint(operation, employee)).isInstanceOf(ResourceNotFoundException.class);
     }
 
+    @Test
+    void readsFiscalStatusAndDownloadsTheUnchangedDocumentWithoutContactingTheProvider() throws Exception {
+        String path = documentsPath(sale);
+        var admin = authentication(asAuthentication(cashier));
+        mvc.perform(fiscalGet(path).with(admin)).andExpect(status().isOk()).andExpect(content().json("[]"));
+
+        provider.timeoutAfterAcceptance = true;
+        provider.mediaType = "application/pdf";
+        State original = issueSale();
+        String originalPath = path + "/" + original.operationId() + "/reprint";
+        mvc.perform(fiscalGet(path).with(admin))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$[0].status").value("PENDING_RECONCILIATION"))
+                .andExpect(jsonPath("$[0].providerReference").doesNotExist());
+        mvc.perform(fiscalGet(originalPath).with(admin)).andExpect(status().isNotFound());
+        assertThat(provider.lookups.get()).isEqualTo(1);
+        assertThat(provider.submissions.get()).isEqualTo(1);
+
+        fiscal.reconcile(original.operationId(), cashier, provider);
+        provider.timeoutAfterAcceptance = false;
+        State correction = fiscal.issue(sale, Kind.CORRECTION, original.operationId(), "en", PAYLOAD, cashier, provider);
+        jdbc.update("update profiles set language = 'en' where id = ?", cashier.getUserId());
+        int lookups = provider.lookups.get();
+        int submissions = provider.submissions.get();
+
+        mvc.perform(fiscalGet(path).with(admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].kind").value("SALE"))
+                .andExpect(jsonPath("$[0].language").value("es"))
+                .andExpect(jsonPath("$[0].status").value("ISSUED"))
+                .andExpect(jsonPath("$[1].kind").value("CORRECTION"))
+                .andExpect(jsonPath("$[1].originalOperationId").value(original.operationId().toString()));
+        mvc.perform(fiscalGet(originalPath).with(admin))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(header().string("Content-Disposition",
+                        "attachment; filename=\"fiscal-document-" + original.operationId() + ".pdf\""))
+                .andExpect(content().contentType("application/pdf"))
+                .andExpect(content().bytes(provider.accepted.get(original.operationId()).bytes()));
+        mvc.perform(fiscalGet(documentsPath(newSale()) + "/" + original.operationId() + "/reprint").with(admin))
+                .andExpect(status().isNotFound());
+
+        assertThat(provider.lookups.get()).isEqualTo(lookups);
+        assertThat(provider.submissions.get()).isEqualTo(submissions);
+        assertThat(jdbc.queryForObject("select count(*) from fiscal_documents where transaction_id = ?",
+                Integer.class, sale)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("select count(*) from stock_movements where ecosystem_id = ?",
+                Integer.class, cashier.getEcosystemId())).isZero();
+    }
+
+    @Test
+    void fiscalReadsRequireTheSameWorkspaceAndEverySaleSite() throws Exception {
+        UUID first = TestFixtures.saveWarehouse(warehouses, ecosystems, "Fiscal list first", "Site").getId();
+        UUID second = TestFixtures.saveWarehouse(warehouses, ecosystems, "Fiscal list second", "Site").getId();
+        sale = transactions.saveAndFlush(Transaction.create(List.of(lineAt(first), lineAt(second)),
+                BigDecimal.TEN, BigDecimal.ONE, BigDecimal.valueOf(11), profile, "EUR", null)).getId();
+        UUID operation = issueSale().operationId();
+        String path = documentsPath(sale);
+        String reprint = path + "/" + operation + "/reprint";
+        var outsider = TestFixtures.currentUser(UUID.randomUUID(), UUID.randomUUID(), AppRole.admin);
+        mvc.perform(fiscalGet(path).with(authentication(asAuthentication(outsider)))).andExpect(status().isNotFound());
+        mvc.perform(fiscalGet(reprint).with(authentication(asAuthentication(outsider)))).andExpect(status().isNotFound());
+
+        var employee = TestFixtures.currentUser(cashier.getUserId(), AppRole.cashier);
+        var employeeAuth = authentication(asAuthentication(employee));
+        assignSite(employee, first);
+        mvc.perform(fiscalGet(path).with(employeeAuth)).andExpect(status().isNotFound());
+        mvc.perform(fiscalGet(reprint).with(employeeAuth)).andExpect(status().isNotFound());
+        assignSite(employee, second);
+        mvc.perform(fiscalGet(path).with(employeeAuth)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].operationId").value(operation.toString()));
+        mvc.perform(fiscalGet(reprint).with(employeeAuth)).andExpect(status().isOk())
+                .andExpect(content().contentType("application/octet-stream"));
+    }
+
+    private static MockHttpServletRequestBuilder fiscalGet(String path) {
+        // Keep this fixture's requests in their own bucket in the shared MockMvc context.
+        return get(path).with(request -> {
+            request.setRemoteAddr("192.0.2.80");
+            return request;
+        });
+    }
+
+    private static UsernamePasswordAuthenticationToken asAuthentication(CurrentUser actor) {
+        return new UsernamePasswordAuthenticationToken(actor, null, actor.getAuthorities());
+    }
+
+    private static String documentsPath(UUID transactionId) {
+        return "/api/v1/transactions/" + transactionId + "/fiscal-documents";
+    }
+
     private void assignSite(CurrentUser employee, UUID site) {
         jdbc.update("insert into warehouse_assignments (ecosystem_id, user_id, warehouse_id) values (?, ?, ?)",
                 employee.getEcosystemId(), employee.getUserId(), site);
@@ -225,6 +329,7 @@ class FiscalDocumentServiceTest {
         private final Map<UUID, Artifact> accepted = new ConcurrentHashMap<>();
         private final AtomicInteger lookups = new AtomicInteger();
         private final AtomicInteger submissions = new AtomicInteger();
+        private String mediaType = "application/octet-stream";
         private boolean timeoutAfterAcceptance;
         private boolean lookupUnavailable;
         private CountDownLatch submitStarted;
@@ -261,7 +366,7 @@ class FiscalDocumentServiceTest {
                 byte[] bytes = new byte[prefix.length + payload.length];
                 System.arraycopy(prefix, 0, bytes, 0, prefix.length);
                 System.arraycopy(payload, 0, bytes, prefix.length, payload.length);
-                return new Artifact("synthetic:" + id, "application/octet-stream", bytes);
+                return new Artifact("synthetic:" + id, mediaType, bytes);
             });
             if (timeoutAfterAcceptance) throw new UncertainOutcome();
             return result;
