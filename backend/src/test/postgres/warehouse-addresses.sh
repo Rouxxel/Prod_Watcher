@@ -11,7 +11,7 @@ check_warehouse_address_upgrade() {
 
     start_api -f compose.v43.yaml
     [[ "$(sql -c 'SELECT version FROM flyway_schema_history ORDER BY installed_rank DESC LIMIT 1')" == 43 ]]
-    sql < seed-workspace.sql
+    sql < ../../../../migrations/fixtures/postgres/seed-workspace.sql
     sql -c "INSERT INTO warehouses (id, ecosystem_id, name, location) VALUES ('$other', '$workspace', 'Other', 'Annex');
             INSERT INTO warehouse_assignments VALUES ('$workspace', '$manager', '$warehouse');"
     history_v43=$(history)

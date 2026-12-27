@@ -51,7 +51,7 @@ cost="$api/stock-movements/cost"
 if [[ "${1:-}" == --check-upgrade ]]; then
     start_api -f compose.inventory-cost-v51.yaml
     [[ "$(sql -c 'select version from flyway_schema_history order by installed_rank desc limit 1')" == 51 ]]
-    sql < seed-workspace.sql
+    sql < ../../../../migrations/fixtures/postgres/seed-workspace.sql
     history=$(sql -c 'select row_to_json(h) from flyway_schema_history h order by installed_rank')
     legacy=$(sql -c "select to_jsonb(m) from stock_movements m order by id")
     start_api

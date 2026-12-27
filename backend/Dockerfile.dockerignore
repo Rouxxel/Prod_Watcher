@@ -1,0 +1,16 @@
+**
+!backend/
+!backend/gradlew
+!backend/settings.gradle
+!backend/build.gradle
+!backend/gradle/
+!backend/gradle/**
+!backend/src/
+!backend/src/main/
+!backend/src/main/**
+!migrations/
+!migrations/flyway/
+!migrations/flyway/**
+!migrations/archive/
+!migrations/archive/v1-v14/
+!migrations/archive/v1-v14/**

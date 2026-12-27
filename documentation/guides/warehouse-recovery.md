@@ -24,11 +24,11 @@ The catalog benchmark uses 2,000 synthetic SKUs and 2,000 receipts, four paralle
 Movement and shipment resolution rows carry the PostgreSQL transaction ID that posted them. Audit entries also carry this stamp on schemas with the audit snapshot migration (V41). These IDs and saved report snapshots belong to the source cluster. A newly initialized cluster can exclude restored postings when it compares their source IDs to a new snapshot.
 
 1. Agree the business cutoff, pause writes, and save the expected report and CSV. Keep writes paused until the archive completes. Hold application, worker and direct client access to the restore target until verification is complete.
-2. Restore the logical archive into the intended isolated target. Verify the database identity and connect with a database owner role that can change the named triggers and update the affected tables. Run the [reconciliation script](../../backend/scripts/recovery/reconcile-report-visibility.sql) from the repository root using a PostgreSQL client service configured for that target.
+2. Restore the logical archive into the intended isolated target. Verify the database identity and connect with a database owner role that can change the named triggers and update the affected tables. Run the [reconciliation script](../../migrations/operations/reconcile-report-visibility.sql) from the repository root using a PostgreSQL client service configured for that target.
 
    ```bash
    psql -X --dbname='service=prodwatch-offline-restore' \
-     --file=backend/scripts/recovery/reconcile-report-visibility.sql
+     --file=migrations/operations/reconcile-report-visibility.sql
    ```
 
 3. Confirm the script committed before starting the application or allowing Flyway to upgrade the restored schema. Archives from V37.1 through pre-V41 clear the two ledger stamps. Archives with V41 clear audit stamps in the same transaction. If Flyway installs V41 subsequently, restored audit rows begin with null stamps under that migration. Older schemas require a version-appropriate recovery procedure.

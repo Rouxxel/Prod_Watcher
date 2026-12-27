@@ -70,7 +70,7 @@ SQL
 
 start_api -f compose.supplier-receipts-v49.yaml
 [[ "$(sql -c 'select version from flyway_schema_history order by installed_rank desc limit 1')" == 49 ]]
-sql < seed-workspace.sql
+sql < ../../../../migrations/fixtures/postgres/seed-workspace.sql
 sql <<SQL
 INSERT INTO warehouses (id, ecosystem_id, name, location) VALUES ('$other_site', '$tenant', 'Annex', 'Annex');
 INSERT INTO suppliers (id, ecosystem_id, name, name_key) VALUES ('$supplier', '$tenant', 'Parts & Co', 'parts & co');

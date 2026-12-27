@@ -52,6 +52,19 @@ dependencies {
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
+tasks.named('processResources') {
+    from(rootProject.file('../migrations/flyway')) {
+        into 'db/migration'
+    }
+    from(rootProject.file('../migrations/archive/v1-v14')) {
+        into 'db/squashed_v1-v14'
+    }
+}
+
+tasks.named('processTestResources') {
+    from(rootProject.file('../migrations/fixtures/h2/schema-h2.sql'))
+}
+
 tasks.named('test') {
     useJUnitPlatform()
 }

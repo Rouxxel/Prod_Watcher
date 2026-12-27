@@ -54,7 +54,7 @@ ALTER TABLE storage.objects OWNER TO postgres;
 SQL
 start_api -f compose.supplier-v47.yaml
 [[ "$(sql -c 'SELECT version FROM public.flyway_schema_history ORDER BY installed_rank DESC LIMIT 1')" == 47 ]]
-sql < seed-workspace.sql
+sql < ../../../../migrations/fixtures/postgres/seed-workspace.sql
 sql <<SQL
 INSERT INTO public.suppliers (id, ecosystem_id, name, name_key) VALUES ('$supplier', '$tenant', 'EMPI', 'empi');
 INSERT INTO public.product_supplier_references (ecosystem_id, supplier_id, part_number, product_id)

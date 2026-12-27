@@ -67,7 +67,7 @@ SQL
 
 start_api -f compose.purchase-orders-v48.yaml
 [[ "$(sql -c 'SELECT version FROM public.flyway_schema_history ORDER BY installed_rank DESC LIMIT 1')" == 48 ]]
-sql < seed-workspace.sql
+sql < ../../../../migrations/fixtures/postgres/seed-workspace.sql
 sql <<SQL
 UPDATE public.products SET low_stock_threshold = 20 WHERE id = '$product';
 INSERT INTO public.warehouses (id, ecosystem_id, name, location) VALUES ('$other_site', '$tenant', 'Second', 'Annex');

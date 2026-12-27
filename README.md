@@ -32,9 +32,9 @@ ProdWatch runs as **multi-tenant SaaS** on a shared Supabase Postgres project. E
 | **Staff provision** | Inherits the admin's ecosystem |
 | **Cross-tenant UUID** | Returns **404** (no data leakage) |
 
-One Supabase project can host many businesses. For **new/greenfield databases**, Flyway **V1–V14** creates ecosystems, RLS, and storage path isolation — see [`backend/src/main/resources/db/migration/README.md`](backend/src/main/resources/db/migration/README.md) and [`docs/DATABASE_SCHEMA.md`](docs/DATABASE_SCHEMA.md). Existing databases with the legacy V1–V26 Flyway history must remain on the pre-squash release or branch.
+One Supabase project can host many businesses. New and existing databases use the same Flyway history under [`migrations/flyway/`](migrations/flyway/README.md). The root [migrations directory](migrations/README.md) also contains database operations and test SQL.
 
-**Deployment:** use the V1–V14 chain only for a new, empty database; never apply it to an existing V1–V26 database. Deploy the backend + frontend, then optionally run the dev seed script for demos only.
+**Deployment:** use the active migration chain and preserve Flyway history on existing databases. Deploy the backend and frontend, then run the seed script only when refreshing the demo workspace.
 
 ---
 
@@ -96,5 +96,5 @@ GitHub Actions workflows run on pull requests and pushes to `main`:
 
 - [`docs/DATABASE_SCHEMA.md`](docs/DATABASE_SCHEMA.md) — schema, views, and multi-tenancy
 - [`docs/SUPABASE_SETUP.md`](docs/SUPABASE_SETUP.md) — Supabase project setup
-- [`backend/src/main/resources/db/migration/README.md`](backend/src/main/resources/db/migration/README.md) — greenfield Flyway catalog (V1–V14)
+- [`migrations/flyway/README.md`](migrations/flyway/README.md) — active Flyway history and baseline selection
 - [`backend/scripts/README.md`](backend/scripts/README.md) — dev seed scripts

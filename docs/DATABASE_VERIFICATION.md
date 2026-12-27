@@ -105,7 +105,7 @@ Query: section 7 in `verify-database.sql`.
 
 ## Flyway + manual SQL Editor
 
-Follow the [active Flyway migration guide](../backend/src/main/resources/db/migration/README.md) for new and existing installations.
+Follow the [active Flyway migration guide](../migrations/flyway/README.md) for new and existing installations.
 
 ---
 

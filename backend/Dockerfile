@@ -9,15 +9,20 @@ FROM eclipse-temurin:17-jdk AS builder
 WORKDIR /app
 
 # Copy Gradle wrapper + build scripts first to leverage layer caching.
-COPY gradlew settings.gradle build.gradle ./
-COPY gradle ./gradle
+COPY backend/gradlew backend/settings.gradle backend/build.gradle ./
+COPY backend/gradle ./gradle
+
+# Normalize the wrapper for Linux image builds from Windows checkouts.
+RUN sed -i 's/\r$//' gradlew && chmod +x gradlew
 
 # Pre-fetch dependencies (cached unless build files change).
 # `|| true` so the first run doesn't fail just because there are no sources yet.
-RUN chmod +x gradlew && ./gradlew --no-daemon dependencies || true
+RUN ./gradlew --no-daemon dependencies || true
 
 # Copy sources and build the jar (skip tests for a faster image build).
-COPY src ./src
+COPY backend/src ./src
+COPY migrations/flyway /migrations/flyway
+COPY migrations/archive/v1-v14 /migrations/archive/v1-v14
 RUN ./gradlew --no-daemon clean bootJar -x test
 
 # ---- Production stage: minimal JRE runtime ----

@@ -2,7 +2,7 @@
 
 PostgreSQL schema on **Supabase** for ProdWatch inventory + POS. **Multi-tenant:** business data is scoped by `ecosystem_id`.
 
-The active [Flyway migrations](../backend/src/main/resources/db/migration/README.md) maintain the same version history for new and existing databases. Frontend domain types live in `frontend/src/types/index.ts`.
+The active [Flyway migrations](../migrations/flyway/README.md) maintain the same version history for new and existing databases. Frontend domain types live in `frontend/src/types/index.ts`.
 
 **Demo ecosystem id:** `33333333-3333-4333-8333-333333333301` (`Acme Demo`).
 
@@ -455,7 +455,7 @@ Tenant tables use `ecosystem_id = current_user_ecosystem_id()` (plus role checks
 
 ## Migration index
 
-The [migration guide](../backend/src/main/resources/db/migration/README.md) lists the active versions and explains migration history handling on fresh and existing Supabase projects.
+The [migration guide](../migrations/flyway/README.md) lists the active versions and explains migration history handling on fresh and existing Supabase projects.
 
 ### Opening inventory imports
 
