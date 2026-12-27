@@ -109,7 +109,7 @@
   "receipts.operator": "ID del operador",
   "receipts.movement": "ID del movimiento de inventario",
   "receipts.download": "Descargar documento original",
-  "receipts.downloadError": "El documento original no está disponible. Revisa el acceso al almacén y reintenta.",
+  "receipts.downloadError": "No se pudo descargar el documento original.",
   "receipts.matchError": "No se pudieron cargar las unidades de inventario.",
   "receipts.duplicate": "Ya hay una recepción con este archivo o referencia. Consulta el historial del almacén donde se registró.",
   "receipts.balanceChanged": "Cambió el saldo de la orden. Vuelve a la orden y revisa la cantidad pendiente.",

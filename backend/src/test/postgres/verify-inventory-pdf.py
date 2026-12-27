@@ -66,6 +66,12 @@ def visible_table(page):
 
 
 def pdf_tables(path, expected, cutoff, scope, language):
+    for title in expected.keys() & {"Products", "Productos"}:
+        columns = expected[title][0]
+        image_header = "ImageURLs" if language == "en" else "URLdeimágenes"
+        index = columns.index(image_header)
+        expected = dict(expected)
+        expected[title] = [row[:index] + row[index + 1:] for row in expected[title]]
     report = {}
     page_counts = Counter()
     document_text = []

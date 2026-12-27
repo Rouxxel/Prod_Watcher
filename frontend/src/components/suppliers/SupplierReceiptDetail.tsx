@@ -1,4 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
+import { DownloadProgress } from "@/components/common/DownloadProgress";
 import { formatQuantity } from "@/components/products/stock-quantity";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -12,6 +13,7 @@ import {
 } from "@/components/ui/table";
 import { useI18n } from "@/hooks/use-i18n";
 import { useSettingsContext } from "@/hooks/use-settings";
+import { apiErrorReason } from "@/lib/api-error";
 import { dateTime } from "@/lib/format";
 import { costDecimal } from "@/services/inventory-cost.service";
 import { supplierReceiptsService, type Receipt } from "@/services/supplier-receipts.service";
@@ -26,7 +28,10 @@ export function SupplierReceiptDetail({
   const { t, language } = useI18n();
   const { businessTimeZone } = useSettingsContext();
   const { receipt, lines } = detail;
-  const download = useMutation({ mutationFn: () => supplierReceiptsService.download(receipt) });
+  const download = useMutation({
+    networkMode: "always",
+    mutationFn: () => supplierReceiptsService.download(receipt),
+  });
 
   return (
     <Card className="gap-3 p-4">
@@ -106,10 +111,11 @@ export function SupplierReceiptDetail({
           {t("receipts.download")}
         </Button>
         <span className="break-all text-sm">{receipt.sourceName}</span>
+        {download.isPending && <DownloadProgress />}
       </div>
       {download.isError && (
         <p role="alert" className="text-sm text-destructive">
-          {t("receipts.downloadError")}
+          {t("receipts.downloadError")} {apiErrorReason(download.error)}
         </p>
       )}
     </Card>

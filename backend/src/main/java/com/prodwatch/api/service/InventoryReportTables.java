@@ -235,7 +235,7 @@ final class InventoryReportTables {
     }
 
     private void products() throws IOException {
-        try (var sheet = table(Section.PRODUCTS, "Product ID|ID de producto", "SKU", "Product|Producto",
+        try (var sheet = table(Section.PRODUCTS, productColumns(new String[]{"Product ID|ID de producto", "SKU", "Product|Producto",
                 "Category|Categoría", "Base unit|Unidad base", "Quantity precision|Precisión de cantidad",
                 "Units per case|Unidades por caja", "Unit barcode|Código de unidad", "Case barcode|Código de caja",
                 "Default warehouse|Almacén predeterminado", "Low-stock threshold|Umbral de existencias",
@@ -243,16 +243,25 @@ final class InventoryReportTables {
                 "On hand|Existencias", "In transit|En tránsito", "Unit selling price|Precio unitario",
                 "Currency|Moneda", "Pricing status|Estado del precio", "Indicative retail value|Valor estimado de venta",
                 "Day inbound|Entradas del día", "Day outbound|Salidas del día", "Day net|Neto del día",
-                "Default warehouse ID|ID de almacén predeterminado")) {
-            rows(totals + PRODUCT_ROWS, rs -> sheet.row(rs.getString("id"), rs.getString("sku"), rs.getString("name"),
+                "Default warehouse ID|ID de almacén predeterminado"}))) {
+            rows(totals + PRODUCT_ROWS, rs -> sheet.row(productColumns(new Object[]{rs.getString("id"), rs.getString("sku"), rs.getString("name"),
                     rs.getString("category"), unit(rs.getString("base_unit")), rs.getInt("quantity_precision"),
                     rs.getBigDecimal("units_per_case"), rs.getString("base_barcode"), rs.getString("case_barcode"),
                     rs.getString("default_warehouse"), rs.getInt("low_stock_threshold"), rs.getString("image_urls"),
                     date(rs, "created_at"), date(rs, "updated_at"), rs.getBigDecimal("closing"),
                     rs.getBigDecimal("in_transit"), rs.getBigDecimal("price"), rs.getString("price_currency"),
                     pricing(rs, "price"), rs.getBigDecimal("retail"), rs.getBigDecimal("inbound"),
-                    rs.getBigDecimal("outbound"), rs.getBigDecimal("net"), rs.getString("scoped_default_id")));
+                    rs.getBigDecimal("outbound"), rs.getBigDecimal("net"), rs.getString("scoped_default_id")})));
         }
+    }
+
+    // Project the same column out of the PDF header and each product row.
+    private <T> T[] productColumns(T[] columns) {
+        if (output.spreadsheet()) return columns;
+        int imageColumn = 11;
+        T[] visible = Arrays.copyOf(columns, columns.length - 1);
+        System.arraycopy(columns, imageColumn + 1, visible, imageColumn, visible.length - imageColumn);
+        return visible;
     }
 
     private void warehouses() throws IOException {

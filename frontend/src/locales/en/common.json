@@ -6,6 +6,8 @@
   "common.error": "This page didn't load",
   "common.errorHelp": "Try refreshing the page or go back to the home page.",
   "common.retry": "Try again",
+  "common.preparingDownload": "Preparing download…",
+  "common.downloadFailed": "Could not start the download.",
   "common.description": "ProdWatch inventory and point-of-sale management dashboard.",
   "common.hidePassword": "Hide password",
   "common.showPassword": "Show password",

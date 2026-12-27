@@ -4,7 +4,9 @@ import { useState } from "react";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { useI18n } from "@/hooks/use-i18n";
 import { toastApiError } from "@/lib/api-error";
+import { saveDownload } from "@/lib/download";
 import { dateTime } from "@/lib/format";
+import { DownloadProgress } from "@/components/common/DownloadProgress";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -87,6 +89,7 @@ export function InventoryReportPanel({
   });
   const snapshot = report.data;
   const download = useMutation({
+    networkMode: "always",
     mutationFn: (
       options: DownloadFormat & {
         filter: ReportFilter;
@@ -106,18 +109,13 @@ export function InventoryReportPanel({
     },
     onSuccess: (blob, options) => {
       const { businessDay, format, language: reportLanguage } = options;
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
       const fileName =
         format === "pdf"
           ? pdfFilenames[options.section][reportLanguage]
           : format === "xlsx" && reportLanguage === "es"
             ? "inventario"
             : "inventory";
-      link.download = `${fileName}-${businessDay}.${format}`;
-      link.click();
-      URL.revokeObjectURL(url);
+      saveDownload(blob, `${fileName}-${businessDay}.${format}`);
     },
     onError: (err, { format }) => {
       const key =
@@ -131,7 +129,7 @@ export function InventoryReportPanel({
   });
 
   const downloadSnapshot = (options: DownloadFormat) => {
-    if (!snapshot) return;
+    if (!snapshot || download.isPending) return;
     download.mutate({
       ...options,
       filter: {
@@ -254,6 +252,7 @@ export function InventoryReportPanel({
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
+          {download.isPending && <DownloadProgress />}
         </form>
         {report.isPending && <p role="status">{t("management.loading")}</p>}
         {report.isError && (

@@ -6,6 +6,8 @@
   "common.error": "No se pudo cargar esta página",
   "common.errorHelp": "Intenta actualizar la página o vuelve al inicio.",
   "common.retry": "Reintentar",
+  "common.preparingDownload": "Preparando la descarga…",
+  "common.downloadFailed": "No se pudo iniciar la descarga.",
   "common.description": "Panel de gestión de inventario y punto de venta de ProdWatch.",
   "common.hidePassword": "Ocultar contraseña",
   "common.showPassword": "Mostrar contraseña",

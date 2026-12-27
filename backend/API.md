@@ -1177,7 +1177,8 @@ A cutoff pins committed movements and shipment losses as well as the regional da
 `GET /api/v1/stock-movements/report/export.pdf` returns the same six report tables in one PDF. Set
 `section=products`, `warehouses`, `stock-movements` or `inventory-audit` to download one table. Omit `section`
 or use `section=full` for the complete report. Pass the same cutoff, warehouse, product and language
-parameters as for the workbook. The PDF contains all qualifying rows in the same order and repeats column
+parameters as for the workbook. The Products PDF omits the workbook's Image URLs column in both combined and section exports.
+The PDF contains all qualifying rows in the same order and repeats column
 headers, business day, ledger cutoff, catalog capture time, warehouse scope and page number on each page.
 The response is an attachment and includes `X-Report-Cutoff` and `Cache-Control: no-store`.
 

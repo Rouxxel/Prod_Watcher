@@ -266,7 +266,25 @@ test("Spanish admin posts a direct receipt, sees duplicate recovery and download
   await page.getByRole("button", { name: "Abrir recepción INV-20" }).click();
   await expect(page.getByText("Lote 0007-A")).toBeVisible();
   await expect(page.getByText("Vence el 2028-02-29")).toBeVisible();
+  let finishDownload!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    finishDownload = resolve;
+  });
+  await page.route("**/supplier-receipts/receipt/source*", async (route) => {
+    await pending;
+    await route.fallback();
+  });
   const waitForDownload = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Descargar documento original" }).click();
+  const button = page.getByRole("button", { name: "Descargar documento original" });
+  await button.click();
+  const progress = page.getByRole("status").filter({ hasText: "Preparando la descarga" });
+  try {
+    await expect(progress).toBeVisible();
+    await expect(button).toBeDisabled();
+  } finally {
+    finishDownload();
+  }
   expect((await waitForDownload).suggestedFilename()).toBe("fixture.csv");
+  await expect(progress).toHaveCount(0);
+  await expect(button).toBeEnabled();
 });
