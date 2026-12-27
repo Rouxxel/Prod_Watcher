@@ -2,6 +2,7 @@ package com.prodwatch.api.repository;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -60,7 +61,8 @@ public class SupplierReceiptRepository {
                 """, (row, i) -> new Line(id(row, "product_id"), row.getString("product_name"),
                 row.getString("part_number"), ProductUnit.valueOf(row.getString("base_unit")),
                 row.getBigDecimal("confirmed_qty"), id(row, "order_line_id"), id(row, "movement_id"),
-                row.getBigDecimal("unit_cost"), row.getString("cost_currency")),
+                row.getBigDecimal("unit_cost"), row.getString("cost_currency"), row.getString("lot_code"),
+                row.getObject("expiry_date", LocalDate.class)),
                 tenant, receipt);
     }
 
@@ -89,11 +91,11 @@ public class SupplierReceiptRepository {
     public void insertLines(UUID tenant, UUID receipt, UUID order, List<Line> lines) {
         jdbc.batchUpdate("""
                 insert into supplier_receipt_lines (ecosystem_id, receipt_id, product_id, product_name,
-                    part_number, base_unit, confirmed_qty, order_id, order_line_id, movement_id)
-                values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    part_number, base_unit, confirmed_qty, order_id, order_line_id, movement_id, lot_code, expiry_date)
+                values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, lines.stream().map(line -> new Object[]{tenant, receipt, line.productId(), line.productName(),
                 line.partNumber(), line.baseUnit().name(), line.confirmedQty(), order, line.orderLineId(),
-                line.movementId()}).toList());
+                line.movementId(), line.lotCode(), line.expiryDate()}).toList());
     }
 
     private Summary summary(ResultSet row, int i) throws SQLException {

@@ -10,6 +10,7 @@ import com.prodwatch.api.dto.product.ProductBarcodeResponse;
 import com.prodwatch.api.dto.product.ProductCreate;
 import com.prodwatch.api.dto.product.ProductResponse;
 import com.prodwatch.api.dto.product.ProductUpdate;
+import com.prodwatch.api.dto.product.StockCurrencySummary;
 import com.prodwatch.api.entity.AppRole;
 import com.prodwatch.api.security.CurrentUser;
 import com.prodwatch.api.security.RoleChecker;
@@ -61,6 +62,12 @@ public class ProductsController {
     @Operation(summary = "List distinct category labels across the current workspace catalog")
     public List<String> categories(@AuthenticationPrincipal CurrentUser user) {
         return productService.categories(user);
+    }
+
+    @RateLimit("products_endpoint")
+    @GetMapping("/stock-summary")
+    public List<StockCurrencySummary> stockSummary(@AuthenticationPrincipal CurrentUser user) {
+        return productService.stockSummary(user);
     }
 
     @RateLimit("products_endpoint")

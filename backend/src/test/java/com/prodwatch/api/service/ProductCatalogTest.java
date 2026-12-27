@@ -144,6 +144,44 @@ class ProductCatalogTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void stockSummaryUsesAssignedSitesAndKeepsPriceCurrenciesSeparate() throws Exception {
+        TestFixtures.seedUser(profiles, roles, ecosystems, TestFixtures.ADMIN_ID, AppRole.admin);
+        var admin = TestFixtures.currentUser(TestFixtures.ADMIN_ID, AppRole.admin);
+        var remote = TestFixtures.saveWarehouse(warehouses, ecosystems, "Remote", "Fixture");
+        var first = products.create(new ProductCreate("First", "FIRST", "Fixtures", BigDecimal.TEN,
+                "USD", warehouse.getId(), 3, List.of()), admin);
+        var second = products.create(new ProductCreate("Second", "SECOND", "Fixtures", BigDecimal.ONE,
+                "EUR", remote.getId(), 3, List.of()), admin);
+        movements.create(new StockMovementCreate(StockMovementType.IN, first.id(), 2,
+                null, warehouse.getId(), "Fixture", null, null), admin);
+        movements.create(new StockMovementCreate(StockMovementType.IN, first.id(), 4,
+                null, remote.getId(), "Fixture", null, null), admin);
+        movements.create(new StockMovementCreate(StockMovementType.IN, second.id(), 5,
+                null, remote.getId(), "Fixture", null, null), admin);
+
+        var other = TestFixtures.otherEcosystem(ecosystems);
+        var foreign = TestFixtures.saveWarehouse(warehouses, other, "Foreign", "Fixture");
+        productRepository.saveAndFlush(Product.create("Foreign", "FOREIGN", "Fixtures", BigDecimal.TEN,
+                foreign, 3, new String[0]));
+
+        mvc.perform(get("/api/v1/products/stock-summary").header("Authorization",
+                        TestFixtures.bearerHeader(TestFixtures.ADMIN_ID)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].currency").value("EUR"))
+                .andExpect(jsonPath("$[0].value").value(5))
+                .andExpect(jsonPath("$[0].lowStock").value(0))
+                .andExpect(jsonPath("$[1].currency").value("USD"))
+                .andExpect(jsonPath("$[1].value").value(60))
+                .andExpect(jsonPath("$[1].lowStock").value(0));
+        mvc.perform(get("/api/v1/products/stock-summary").header("Authorization",
+                        TestFixtures.bearerHeader(TestFixtures.WORKER_ID)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].value").value(0))
+                .andExpect(jsonPath("$[0].lowStock").value(1))
+                .andExpect(jsonPath("$[1].value").value(20))
+                .andExpect(jsonPath("$[1].lowStock").value(1));
+    }
+
+    @Test
     void catalogPagesKeepTiesStableAndFilterBeforeTakingThePage() throws Exception {
         var remote = TestFixtures.saveWarehouse(warehouses, ecosystems, "Remote", "Fixture");
         var admin = TestFixtures.currentUser(TestFixtures.ADMIN_ID, AppRole.admin);

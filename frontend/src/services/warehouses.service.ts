@@ -18,6 +18,10 @@ export const warehousesService = {
       address,
     );
   },
+  async approveAddressReview(id: string, address: WarehouseAddress): Promise<Warehouse> {
+    return apiPost<Warehouse>(`/warehouses/${id}/address-review/approve`, address);
+  },
+
   async list(fresh = false): Promise<Warehouse[]> {
     return apiGet<Warehouse[]>(fresh ? "/warehouses?fresh=true" : "/warehouses");
   },

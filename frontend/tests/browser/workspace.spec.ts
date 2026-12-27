@@ -244,6 +244,21 @@ async function mockWorkspace(
         },
       });
     }
+    if (request.method() === "GET" && path === "/products/stock-summary") {
+      const rows = new Map<string, { currency: string; value: number; lowStock: number }>();
+      for (const item of catalog) {
+        if (!locations.length) break;
+        const currency = item.priceCurrency ?? "USD";
+        const row = rows.get(currency) ?? { currency, value: 0, lowStock: 0 };
+        const onHand = item.stockByWarehouse
+          ? locations.reduce((total, site) => total + (item.stockByWarehouse?.[site.id] ?? 0), 0)
+          : item.stock;
+        row.value += item.price * onHand;
+        if (onHand <= item.lowStockThreshold) row.lowStock++;
+        rows.set(currency, row);
+      }
+      return route.fulfill({ json: [...rows.values()] });
+    }
     if (request.method() === "GET" && path === "/products/search") {
       const query = new URL(request.url()).searchParams;
       const page = Number(query.get("page") ?? 0);
@@ -407,7 +422,13 @@ for (const copy of [
     verified: "Street address verified",
     unverified: "Could not verify this street address.",
     review: "Flag address for review",
-    flagged: "Street address flagged for review",
+    flagged: "Street address pending review",
+    hint: "Enter the street and number, or nearby cross streets. Add the postal code if known.",
+    reviewAction: "Review address",
+    approve: "Approve address",
+    approved: "Street address approved by a reviewer",
+    conflict: "The address or review status changed.",
+    cancel: "Cancel",
     edit: "Edit Verification fixture",
     save: "Save changes",
   },
@@ -428,14 +449,18 @@ for (const copy of [
     verified: "Dirección verificada",
     unverified: "No se pudo verificar la dirección.",
     review: "Marcar la dirección para revisión",
-    flagged: "Dirección marcada para revisión",
+    flagged: "Dirección pendiente de revisión",
+    hint: "Indica la calle y el número o las calles cercanas. Agrega el código postal si lo conoces.",
+    reviewAction: "Revisar dirección",
+    approve: "Aprobar dirección",
+    approved: "Dirección aprobada tras la revisión",
+    conflict: "Cambió la dirección o el estado de revisión.",
+    cancel: "Cancelar",
     edit: "Editar Verification fixture",
     save: "Guardar cambios",
   },
 ]) {
-  test(`warehouse verification previews discrepancies and saves review status in ${copy.language}`, async ({
-    page,
-  }) => {
+  test(`warehouse verification and administrator review in ${copy.language}`, async ({ page }) => {
     const { locations } = await mockWorkspace(page, "inventory", "admin", [], {}, (address) => {
       if (address.streetAddress !== "Fixture Street 17") return "UNVERIFIED";
       return address.regionCode === copy.regionCode ? "MATCHED" : "REGION_MISMATCH";
@@ -451,6 +476,7 @@ for (const copy of [
     await dialog.getByLabel(copy.name, { exact: true }).fill("Verification fixture");
     await dialog.getByLabel(copy.country).selectOption(copy.countryCode);
     await dialog.getByLabel(copy.region).selectOption(copy.wrongRegion);
+    await expect(dialog.getByLabel(copy.street)).toHaveAccessibleDescription(copy.hint);
     await dialog.getByLabel(copy.street).fill("Fixture Street 17");
     await check.click();
     await expect(dialog.getByRole("alert")).toContainText(copy.mismatch);
@@ -477,8 +503,54 @@ for (const copy of [
     await page.reload();
     await expect(page.getByText(copy.flagged)).toBeVisible();
     expect(locations[0].addressStatus).toBe("REVIEW_REQUESTED");
+
+    const location = locations[0];
+    const savedAddress = location.address!;
+    let attempts = 0;
+    await page.route("**/warehouses/*/address-review/approve", async (route) => {
+      const input = route.request().postDataJSON();
+      expect(route.request().method()).toBe("POST");
+      if (++attempts === 1) {
+        expect(input).toEqual(savedAddress);
+        location.address = { ...savedAddress, streetAddress: "Fixture Street 21" };
+        return route.fulfill({ status: 409, json: { code: "WAREHOUSE_ADDRESS_REVIEW_CONFLICT" } });
+      }
+      expect(input).toEqual(location.address);
+      location.addressStatus = "REVIEW_APPROVED";
+      return route.fulfill({ json: location });
+    });
+    const reviewAction = page.getByRole("button", { name: copy.reviewAction, exact: true });
+    const approval = page.getByRole("alertdialog");
+    const approve = approval.getByRole("button", { name: copy.approve, exact: true });
+    await reviewAction.click();
+    await expect(approval).toContainText("Fixture Street 19");
+    await approve.click();
+    await expect(approval.getByRole("alert")).toContainText(copy.conflict);
+    await expect(approve).toBeDisabled();
+    await approval.getByRole("button", { name: copy.cancel, exact: true }).click();
+    await reviewAction.click();
+    await expect(approval).toContainText("Fixture Street 21");
+    await approve.click();
+    await expect(approval).toBeHidden();
+    await expect(page.getByText(copy.approved)).toBeVisible();
+    await expect(reviewAction).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByText(copy.approved)).toBeVisible();
   });
 }
+
+test("warehouse manager sees pending review but cannot approve the address", async ({ page }) => {
+  await mockWorkspace(page, "inventory", "warehouse_manager", [
+    {
+      ...warehouse,
+      address: { countryCode: "VE", regionCode: "VE-A", streetAddress: "Fixture Street 19" },
+      addressStatus: "REVIEW_REQUESTED",
+    },
+  ]);
+  await page.goto("/warehouses");
+  await expect(page.getByText("Dirección pendiente de revisión")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Revisar dirección", exact: true })).toHaveCount(0);
+});
 
 test("completes a legacy warehouse address and reloads localized regions", async ({ page }) => {
   const { locations } = await mockWorkspace(page, "inventory", "admin", [{ ...warehouse }]);
@@ -955,12 +1027,164 @@ async function mockMovementCamera(page: Page) {
   });
 }
 
+test("catalog camera discards stale captures and allows manual entry", async ({ page }) => {
+  await mockMovementCamera(page);
+  const { productWrites, scans } = await mockWorkspace(page, "inventory");
+  await page.goto("/products");
+  const open = () => page.getByRole("button", { name: "Agregar producto" }).click();
+  await open();
+
+  const form = page.getByRole("dialog");
+  const unit = form.getByLabel("C\u00f3digo de barras de la unidad", { exact: true });
+  const box = form.getByLabel("C\u00f3digo de barras de la caja", { exact: true });
+  const unitScan = form.getByRole("button", {
+    name: "Escanear c\u00f3digo de barras de la unidad con la c\u00e1mara",
+  });
+  const caseScan = form.getByRole("button", {
+    name: "Escanear c\u00f3digo de barras de la caja con la c\u00e1mara",
+  });
+  const cancel = form.getByRole("button", { name: "Cancelar escaneo con c\u00e1mara" });
+  const cameraState = () =>
+    page.evaluate(() => ({
+      requests: window.movementCamera.requests.length,
+      detects: window.movementCamera.detects,
+      stops: window.movementCamera.stops,
+    }));
+  const deliver = (barcode: string) =>
+    page.evaluate((value) => window.movementCamera.deliver(value), barcode);
+  const mode = (value: CameraMode) =>
+    page.evaluate((next) => (window.movementCamera.mode = next), value);
+
+  await mode("denied");
+  await unitScan.click();
+  await expect(form.getByRole("alert")).toContainText("Se deneg\u00f3 el acceso");
+  await unit.fill("00094");
+  await expect(form.getByRole("alert")).toHaveCount(0);
+
+  await mode("waiting");
+  await unitScan.click();
+  await expect.poll(cameraState).toMatchObject({ requests: 2 });
+  await cancel.click();
+  await expect(unitScan).toBeDisabled();
+  await page.evaluate(() => window.movementCamera.grant());
+  await expect.poll(cameraState).toEqual({ requests: 2, detects: 0, stops: 1 });
+
+  await mode("ready");
+  await unitScan.click();
+  await expect.poll(cameraState).toMatchObject({ detects: 1 });
+  await mode("waiting");
+  await caseScan.click();
+  await expect.poll(cameraState).toEqual({ requests: 4, detects: 1, stops: 2 });
+  await deliver("00095");
+  await expect(unit).toHaveValue("00094");
+  await expect(box).toBeEmpty();
+
+  await page.evaluate(() => window.movementCamera.grant());
+  await expect.poll(cameraState).toMatchObject({ detects: 2 });
+  await deliver("CODE\n");
+  await expect(form.getByRole("alert")).toContainText("No se puede guardar");
+  await expect(box).toBeEmpty();
+  await expect.poll(cameraState).toMatchObject({ stops: 3 });
+
+  await mode("ready");
+  await caseScan.click();
+  await expect.poll(cameraState).toMatchObject({ detects: 3 });
+  await page.keyboard.press("Escape");
+  await expect(form).toBeHidden();
+  await deliver("00024");
+  await expect.poll(cameraState).toEqual({ requests: 5, detects: 3, stops: 4 });
+  await open();
+  await expect(unit).toBeEmpty();
+  await expect(box).toBeEmpty();
+  expect(productWrites).toHaveLength(0);
+  expect(scans).toHaveLength(0);
+});
+
 for (const language of ["en", "es"] as const) {
   const en = language === "en";
   const recordName = en ? "Record movement" : "Registrar movimiento";
   const startName = en ? "Scan with camera" : "Escanear con la cámara";
   const cancelName = en ? "Cancel camera scan" : "Cancelar escaneo con cámara";
   const inputName = en ? "Scan or enter barcode" : "Escanear o escribir código de barras";
+
+  test(`catalog camera saves uncatalogued unit and case codes (${language})`, async ({ page }) => {
+    await mockMovementCamera(page);
+    const { productWrites, scans } = await mockWorkspace(page, "inventory");
+    await page.goto("/products");
+    if (en) {
+      await page.getByRole("combobox", { name: "Idioma", exact: true }).selectOption("en");
+    }
+    const form = page.getByRole("dialog");
+    const unit = form.getByLabel(en ? "Unit barcode" : "C\u00f3digo de barras de la unidad", {
+      exact: true,
+    });
+    const box = form.getByLabel(en ? "Case barcode" : "C\u00f3digo de barras de la caja", {
+      exact: true,
+    });
+    const unitScan = form.getByRole("button", {
+      name: en
+        ? "Scan unit barcode with camera"
+        : "Escanear c\u00f3digo de barras de la unidad con la c\u00e1mara",
+    });
+    const caseScan = form.getByRole("button", {
+      name: en
+        ? "Scan case barcode with camera"
+        : "Escanear c\u00f3digo de barras de la caja con la c\u00e1mara",
+    });
+    const cameraState = () =>
+      page.evaluate(() => ({
+        detects: window.movementCamera.detects,
+        stops: window.movementCamera.stops,
+      }));
+    const deliver = (barcode: string) =>
+      page.evaluate((value) => window.movementCamera.deliver(value), barcode);
+    const name = "Chocolate Catalog";
+    const create = form.getByRole("button", { name: en ? "Create product" : "Crear producto" });
+
+    await page.getByRole("button", { name: en ? "Add product" : "Agregar producto" }).click();
+    await form.getByLabel(en ? "Name" : "Nombre", { exact: true }).fill(name);
+    await form.getByLabel(en ? "Category" : "Categor\u00eda", { exact: true }).fill("Chocolate");
+
+    await unitScan.click();
+    await expect(create).toBeDisabled();
+    await expect.poll(cameraState).toMatchObject({ detects: 1 });
+    await deliver("00000094");
+    await expect(unit).toHaveValue("00000094");
+    await expect(box).toBeEmpty();
+    await expect.poll(cameraState).toEqual({ detects: 1, stops: 1 });
+
+    await caseScan.click();
+    await expect.poll(cameraState).toMatchObject({ detects: 2 });
+    await deliver("00000189201234");
+    await expect(box).toHaveValue("00000189201234");
+    await expect(create).toBeDisabled();
+    await form.getByLabel(en ? "Base units per case" : "Unidades base por caja").fill("20");
+    await create.click();
+    await expect(form).toBeHidden();
+    expect(productWrites[0].units).toMatchObject({
+      baseBarcode: "00000094",
+      caseBarcode: "00000189201234",
+      unitsPerCase: 20,
+    });
+
+    await page.getByRole("button", { name: `${en ? "Edit" : "Editar"} ${name}` }).click();
+    await expect(unit).toHaveValue("00000094");
+    await expect(box).toHaveValue("00000189201234");
+    await unitScan.click();
+    await expect.poll(cameraState).toMatchObject({ detects: 3 });
+    await deliver("00000095");
+    await expect(unit).toHaveValue("00000095");
+    await expect(box).toHaveValue("00000189201234");
+    await form.getByRole("button", { name: en ? "Save changes" : "Guardar cambios" }).click();
+    await expect(form).toBeHidden();
+    expect(productWrites[1].units).toMatchObject({
+      baseBarcode: "00000095",
+      caseBarcode: "00000189201234",
+      unitsPerCase: 20,
+    });
+    await expect.poll(cameraState).toEqual({ detects: 3, stops: 3 });
+    expect(scans).toHaveLength(0);
+  });
 
   test(`maintains supplier references through product create and edit (${language})`, async ({
     page,
@@ -986,7 +1210,12 @@ for (const language of ["en", "es"] as const) {
     await form.getByLabel(en ? "Name" : "Nombre", { exact: true }).fill(title);
     await form.getByLabel("SKU", { exact: true }).fill("INVOICE-01");
     await form.getByLabel(en ? "Category" : "Categoría", { exact: true }).fill("Parts");
-    await form.getByLabel(en ? "Unit barcode" : "Código de barras de la unidad").fill("00094");
+    await form
+      .getByRole("textbox", {
+        name: en ? "Unit barcode" : "Código de barras de la unidad",
+        exact: true,
+      })
+      .fill("00094");
     await addReference.click();
     await expect(create).toBeDisabled();
     await supplier.fill("EMPI");
@@ -1822,13 +2051,23 @@ test("owner retains shared catalog and consolidated dashboard when switching sit
   page,
 }) => {
   const annex = { ...warehouse, id: "warehouse-2", name: "Anexo" };
-  const { product } = await mockWorkspace(page, "inventory", "admin", [warehouse, annex]);
+  const { product, catalog, visible } = await mockWorkspace(page, "inventory", "admin", [
+    warehouse,
+    annex,
+  ]);
   product.stockByWarehouse = { [warehouse.id]: 4, [annex.id]: 6 };
+  const second = { ...product, id: "second", sku: "SECOND", stockByWarehouse: {} };
+  catalog.push(second);
+  visible.push(second);
   await page.goto("/");
   await page.getByRole("combobox", { name: "Idioma", exact: true }).selectOption("en");
   await page.getByRole("banner").getByRole("combobox", { name: "Working location" }).click();
   await page.getByRole("option", { name: annex.name }).click();
+  await expect(page.getByText("Stock Value", { exact: true })).toBeVisible();
   await expect(page.getByText("$100.00", { exact: true })).toBeVisible();
+  await expect(page.getByText("Low Stock Alerts", { exact: true }).locator("..")).toContainText(
+    "1",
+  );
   await page.getByRole("link", { name: "Products", exact: true }).click();
   await expect(page.getByRole("row").filter({ hasText: product.sku })).toHaveCount(1);
   await expect(page.getByRole("banner")).toContainText(annex.name);

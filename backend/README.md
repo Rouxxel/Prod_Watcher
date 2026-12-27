@@ -81,20 +81,7 @@ On a **new Supabase project**, enable Auth and Storage and set `SPRING_FLYWAY_BA
 
 ### 4. Seed dev users (optional)
 
-After migrations:
-
-```powershell
-# Windows
-.\scripts\seed-auth-users.ps1
-```
-
-```bash
-# macOS/Linux
-bash scripts/seed-auth-users.sh
-```
-
-Password is controlled by `DEV_SEED_PASSWORD` in `.env` (see `.env.example`).
-Existing Supabase users are **not** updated automatically — reset via Admin API if needed.
+After migrations and backend startup, follow the [Acme Demo seed guide](scripts/README.md) for the development Supabase configuration, required password, and seed command.
 
 Alternatively, use **owner sign-up**: `POST /api/v1/auth/signup` → confirm email → login (creates a **new** ecosystem with empty inventory).
 

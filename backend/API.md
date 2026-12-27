@@ -166,7 +166,7 @@ Public.
 ```json
 {
   "email": "jordan@acme.co",
-  "password": "ProdWatchDev2024!"
+  "password": "your-dev-seed-password"
 }
 ```
 
@@ -242,6 +242,10 @@ Public.
 ---
 
 ## Products
+
+### GET `/api/v1/products/stock-summary`
+
+Any authenticated user can read stock totals for their warehouse scope. Each response row contains `currency`, `value`, and `lowStock`. `value` uses current catalog selling price multiplied by on-hand quantity. `lowStock` counts shared products at or below their thresholds across the caller's authorized warehouses. Administrators see all workspace sites. Users with no authorized sites receive an empty list. The endpoint groups by currency and is independent of catalog pagination.
 
 ### GET `/api/v1/products`
 
@@ -425,6 +429,22 @@ Accepts the same body as warehouse creation. Returns **200** with the created `W
 ### PATCH `/api/v1/warehouses/{id}`
 
 **Roles:** admin, warehouse_manager.
+
+---
+
+### POST `/api/v1/warehouses/{id}/address-review/approve`
+
+**Roles:** admin.
+
+Send the current pending address as a `WarehouseAddress`.
+
+```json
+{ "countryCode": "DE", "regionCode": "DE-BE", "streetAddress": "Sample Street 17" }
+```
+
+Returns **200** with a `WarehouseResponse` whose `addressStatus` is `REVIEW_APPROVED`. This represents a manual decision. `VERIFIED` is reserved for a provider match. Repeating approval for the same address returns the reviewed warehouse and records one audit entry in total.
+
+Returns **409** with code `WAREHOUSE_ADDRESS_REVIEW_CONFLICT` if the submitted address is stale or the current address is ineligible for approval. Editing any address field invalidates the previous approval.
 
 ---
 

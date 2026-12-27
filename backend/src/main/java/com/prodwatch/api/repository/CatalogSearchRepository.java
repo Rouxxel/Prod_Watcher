@@ -9,6 +9,7 @@ import java.util.UUID;
 
 import com.prodwatch.api.dto.PageResponse;
 import com.prodwatch.api.dto.product.CatalogSort;
+import com.prodwatch.api.dto.product.StockCurrencySummary;
 import com.prodwatch.api.dto.product.SupplierPartReference;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -65,6 +66,33 @@ public class CatalogSearchRepository {
         var ids = jdbc.queryForList("select p.id" + from + " order by " + order + ", p.id limit :size offset :offset",
                 params, UUID.class);
         return new PageResponse<>(ids, page, size, total);
+    }
+
+    public List<StockCurrencySummary> stockSummary(UUID tenant, boolean workspaceWide, Set<UUID> assignedSites) {
+        if (!workspaceWide && assignedSites.isEmpty()) return List.of();
+
+        var params = new MapSqlParameterSource("tenant", tenant);
+        if (!workspaceWide) params.addValue("sites", assignedSites);
+        String siteFilter = workspaceWide ? "" : " and warehouse_id in (:sites)";
+        return jdbc.query("""
+                with on_hand as (
+                    select product_id, sum(quantity) as quantity
+                    from inventory_balances
+                    where ecosystem_id = :tenant%s
+                    group by product_id
+                )
+                select p.price_currency as currency,
+                       sum(p.price * coalesce(b.quantity, 0)) as stock_value,
+                       sum(case when coalesce(b.quantity, 0) <= p.low_stock_threshold then 1 else 0 end) as low_stock
+                from products p
+                left join on_hand b on b.product_id = p.id
+                where p.ecosystem_id = :tenant
+                  and exists (select 1 from warehouses w where w.ecosystem_id = :tenant)
+                group by p.price_currency
+                order by p.price_currency
+                """.formatted(siteFilter), params,
+                (row, index) -> new StockCurrencySummary(row.getString("currency"),
+                        row.getBigDecimal("stock_value"), row.getLong("low_stock")));
     }
 
     public Map<UUID, List<SupplierPartReference>> matchingSupplierReferences(

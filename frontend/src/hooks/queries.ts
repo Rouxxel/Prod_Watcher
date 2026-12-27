@@ -12,6 +12,7 @@ import type {
   StockMovementInput,
   UserProvisionInput,
   UserUpdateInput,
+  WarehouseAddress,
   WarehouseInput,
 } from "@/types";
 
@@ -37,6 +38,9 @@ export const useCatalog = (filter: CatalogSearch, enabled = true) =>
 
 export const useProductDetails = (id?: string) =>
   useScopedQuery("products", async () => (await productsService.get(id ?? "")) ?? null, id, !!id);
+
+export const useStockSummary = () =>
+  useScopedQuery("products", productsService.stockSummary, "stock-summary");
 
 export const useProductCategories = (enabled: boolean) =>
   useScopedQuery("products", productsService.categories, "categories", enabled);
@@ -91,6 +95,15 @@ export const useUpdateWarehouse = () => {
     mutationFn: ({ id, input }: { id: string; input: WarehouseInput }) =>
       warehousesService.update(id, input),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["warehouses"] }),
+  });
+};
+
+export const useApproveWarehouseAddress = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, address }: { id: string; address: WarehouseAddress }) =>
+      warehousesService.approveAddressReview(id, address),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["warehouses"] }),
   });
 };
 

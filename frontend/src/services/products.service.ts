@@ -24,6 +24,12 @@ interface CatalogPage {
 }
 
 export const productsService = {
+  stockSummary() {
+    return apiGet<{ currency: string; value: number; lowStock: number }[]>(
+      "/products/stock-summary",
+    );
+  },
+
   categories() {
     return apiGet<string[]>("/products/categories");
   },

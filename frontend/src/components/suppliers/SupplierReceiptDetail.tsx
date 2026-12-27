@@ -77,6 +77,16 @@ export function SupplierReceiptDetail({
             <TableRow key={line.movementId}>
               <TableCell>
                 {line.productName} <span className="font-mono text-xs">{line.partNumber}</span>
+                {line.lotCode && (
+                  <div className="break-all text-xs text-muted-foreground">
+                    {t("receipts.lotDetail", { lot: line.lotCode })}
+                  </div>
+                )}
+                {line.expiryDate && (
+                  <div className="text-xs text-muted-foreground">
+                    {t("receipts.expiryDetail", { date: line.expiryDate })}
+                  </div>
+                )}
               </TableCell>
               <TableCell className="tabular-nums">
                 {formatQuantity(line.confirmedQty, language)} {t(`stock.units.${line.baseUnit}`)}

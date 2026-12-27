@@ -83,6 +83,9 @@ export function SupplierReceiptConfirmation({
   const [siteId, setSiteId] = useState("");
   const [actual, setActual] = useState<Record<number, string>>({});
   const [costs, setCosts] = useState<Record<number, { amount: string; currency: string }>>({});
+  const [traceability, setTraceability] = useState<
+    Record<number, { lotCode: string; expiryDate: string }>
+  >({});
   const [confirmOpen, setConfirmOpen] = useState(false);
   const sites = warehouses.data ?? [];
   const site =
@@ -115,9 +118,23 @@ export function SupplierReceiptConfirmation({
       (quantity === null ||
         !/^\d{1,12}(\.\d{1,6})?$/.test(amount) ||
         !currencies.data?.some(({ code }) => code === cost.currency));
-    return { line, orderLine, product, actualText, quantity, invalid, cost, amount, invalidCost };
+    const trace = traceability[line.id] ?? { lotCode: "", expiryDate: "" };
+    const invalidTrace = !!(trace.lotCode.trim() || trace.expiryDate) && quantity === null;
+    return {
+      line,
+      orderLine,
+      product,
+      actualText,
+      quantity,
+      invalid,
+      cost,
+      amount,
+      invalidCost,
+      trace,
+      invalidTrace,
+    };
   });
-  const lines = reviewed.flatMap(({ product, orderLine, quantity, amount, cost }) =>
+  const lines = reviewed.flatMap(({ product, orderLine, quantity, amount, cost, trace }) =>
     product && quantity !== null
       ? [
           {
@@ -127,6 +144,8 @@ export function SupplierReceiptConfirmation({
             quantity,
             unitCost: amount || undefined,
             costCurrency: cost.currency || undefined,
+            lotCode: trace.lotCode.trim() || undefined,
+            expiryDate: trace.expiryDate || undefined,
           },
         ]
       : [],
@@ -136,7 +155,10 @@ export function SupplierReceiptConfirmation({
     !!site &&
     lines.length > 0 &&
     !duplicateProducts &&
-    reviewed.every(({ product, invalid, invalidCost }) => product && !invalid && !invalidCost);
+    reviewed.every(
+      ({ product, invalid, invalidCost, invalidTrace }) =>
+        product && !invalid && !invalidCost && !invalidTrace,
+    );
   const confirm = useMutation({
     mutationFn: () =>
       supplierReceiptsService.confirm(
@@ -247,85 +269,139 @@ export function SupplierReceiptConfirmation({
             </p>
           )}
           {(order || products.isSuccess) &&
-            reviewed.map(({ line, product, orderLine, actualText, invalid, cost, invalidCost }) => (
-              <div key={line.id} className="grid gap-2 rounded-md border p-3 sm:grid-cols-2">
-                <div className="break-words text-sm">
-                  <p className="font-medium">
-                    {product?.productName ?? line.part}{" "}
-                    {product && <span className="font-mono text-xs">{line.part}</span>}
-                  </p>
-                  <p>{t("receipts.stated", { quantity: line.quantity, unit: line.unit })}</p>
-                  {orderLine && (
-                    <p>
-                      {t("purchaseOrders.remaining")} ·{" "}
-                      {formatQuantity(orderLine.remainingQty, language)}{" "}
-                      {t(`stock.units.${orderLine.baseUnit}`)}
+            reviewed.map(
+              ({
+                line,
+                product,
+                orderLine,
+                actualText,
+                invalid,
+                cost,
+                invalidCost,
+                trace,
+                invalidTrace,
+              }) => (
+                <div key={line.id} className="grid gap-2 rounded-md border p-3 sm:grid-cols-2">
+                  <div className="break-words text-sm">
+                    <p className="font-medium">
+                      {product?.productName ?? line.part}{" "}
+                      {product && <span className="font-mono text-xs">{line.part}</span>}
                     </p>
-                  )}
-                  {!product && <p className="text-destructive">{t("receipts.referenceChanged")}</p>}
-                </div>
-                {product && (
-                  <label className="space-y-1 text-sm">
-                    {t("receipts.actualUnit", { unit: t(`stock.units.${product.baseUnit}`) })}
-                    <Input
-                      inputMode="decimal"
-                      maxLength={14}
-                      value={actualText}
-                      disabled={orderLine?.remainingQty === 0}
-                      aria-invalid={invalid || undefined}
-                      onChange={(event) => setActual({ ...actual, [line.id]: event.target.value })}
-                    />
-                    {invalid && (
-                      <span className="text-destructive">{t("receipts.quantityError")}</span>
-                    )}
-                  </label>
-                )}
-                {product && (
-                  <>
-                    <label className="space-y-1 text-sm">
-                      {t("receipts.costPerUnit", { unit: t(`stock.units.${product.baseUnit}`) })}
-                      <Input
-                        inputMode="decimal"
-                        maxLength={19}
-                        value={cost.amount}
-                        disabled={orderLine?.remainingQty === 0}
-                        aria-invalid={invalidCost || undefined}
-                        onChange={(event) =>
-                          setCosts({ ...costs, [line.id]: { ...cost, amount: event.target.value } })
-                        }
-                      />
-                    </label>
-                    <label className="space-y-1 text-sm">
-                      {t("receipts.costCurrency")}
-                      <select
-                        className="h-9 w-full rounded-md border border-input bg-background px-3"
-                        value={cost.currency}
-                        disabled={orderLine?.remainingQty === 0 || !currencies.data}
-                        aria-invalid={invalidCost || undefined}
-                        onChange={(event) =>
-                          setCosts({
-                            ...costs,
-                            [line.id]: { ...cost, currency: event.target.value },
-                          })
-                        }
-                      >
-                        <option value="">{t("receipts.costCurrencyChoose")}</option>
-                        {currencies.data?.map(({ code }) => (
-                          <option value={code} key={code}>
-                            {code}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    {invalidCost && (
-                      <p className="text-sm text-destructive sm:col-span-2">
-                        {t("receipts.costError")}
+                    <p>{t("receipts.stated", { quantity: line.quantity, unit: line.unit })}</p>
+                    {orderLine && (
+                      <p>
+                        {t("purchaseOrders.remaining")} ·{" "}
+                        {formatQuantity(orderLine.remainingQty, language)}{" "}
+                        {t(`stock.units.${orderLine.baseUnit}`)}
                       </p>
                     )}
-                  </>
-                )}
-              </div>
-            ))}
+                    {!product && (
+                      <p className="text-destructive">{t("receipts.referenceChanged")}</p>
+                    )}
+                  </div>
+                  {product && (
+                    <label className="space-y-1 text-sm">
+                      {t("receipts.actualUnit", { unit: t(`stock.units.${product.baseUnit}`) })}
+                      <Input
+                        inputMode="decimal"
+                        maxLength={14}
+                        value={actualText}
+                        disabled={orderLine?.remainingQty === 0}
+                        aria-invalid={invalid || undefined}
+                        onChange={(event) =>
+                          setActual({ ...actual, [line.id]: event.target.value })
+                        }
+                      />
+                      {invalid && (
+                        <span className="text-destructive">{t("receipts.quantityError")}</span>
+                      )}
+                    </label>
+                  )}
+                  {product && (
+                    <>
+                      <label className="space-y-1 text-sm">
+                        {t("receipts.costPerUnit", { unit: t(`stock.units.${product.baseUnit}`) })}
+                        <Input
+                          inputMode="decimal"
+                          maxLength={19}
+                          value={cost.amount}
+                          disabled={orderLine?.remainingQty === 0}
+                          aria-invalid={invalidCost || undefined}
+                          onChange={(event) =>
+                            setCosts({
+                              ...costs,
+                              [line.id]: { ...cost, amount: event.target.value },
+                            })
+                          }
+                        />
+                      </label>
+                      <label className="space-y-1 text-sm">
+                        {t("receipts.costCurrency")}
+                        <select
+                          className="h-9 w-full rounded-md border border-input bg-background px-3"
+                          value={cost.currency}
+                          disabled={orderLine?.remainingQty === 0 || !currencies.data}
+                          aria-invalid={invalidCost || undefined}
+                          onChange={(event) =>
+                            setCosts({
+                              ...costs,
+                              [line.id]: { ...cost, currency: event.target.value },
+                            })
+                          }
+                        >
+                          <option value="">{t("receipts.costCurrencyChoose")}</option>
+                          {currencies.data?.map(({ code }) => (
+                            <option value={code} key={code}>
+                              {code}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      {invalidCost && (
+                        <p className="text-sm text-destructive sm:col-span-2">
+                          {t("receipts.costError")}
+                        </p>
+                      )}
+                      <label className="space-y-1 text-sm">
+                        {t("receipts.lotOptional")}
+                        <Input
+                          maxLength={128}
+                          value={trace.lotCode}
+                          disabled={orderLine?.remainingQty === 0}
+                          aria-invalid={invalidTrace || undefined}
+                          onChange={(event) =>
+                            setTraceability({
+                              ...traceability,
+                              [line.id]: { ...trace, lotCode: event.target.value },
+                            })
+                          }
+                        />
+                      </label>
+                      <label className="space-y-1 text-sm">
+                        {t("receipts.expiryOptional")}
+                        <Input
+                          type="date"
+                          value={trace.expiryDate}
+                          disabled={orderLine?.remainingQty === 0}
+                          aria-invalid={invalidTrace || undefined}
+                          onChange={(event) =>
+                            setTraceability({
+                              ...traceability,
+                              [line.id]: { ...trace, expiryDate: event.target.value },
+                            })
+                          }
+                        />
+                      </label>
+                      {invalidTrace && (
+                        <p className="text-sm text-destructive sm:col-span-2">
+                          {t("receipts.traceQuantityRequired")}
+                        </p>
+                      )}
+                    </>
+                  )}
+                </div>
+              ),
+            )}
           {duplicateProducts && (
             <p role="alert" className="text-destructive">
               {t("receipts.duplicateLine")}

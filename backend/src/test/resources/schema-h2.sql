@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS warehouses (
     address_status varchar(16) NOT NULL DEFAULT 'UNVERIFIED',
     CONSTRAINT warehouses_address_status_valid CHECK (
         address_status = 'UNVERIFIED'
-        OR (country_code IS NOT NULL AND address_status IN ('VERIFIED', 'REVIEW_REQUESTED'))
+        OR (country_code IS NOT NULL AND address_status IN ('VERIFIED', 'REVIEW_REQUESTED', 'REVIEW_APPROVED'))
     ),
     CONSTRAINT warehouses_address_complete CHECK (
         (country_code IS NULL AND region_code IS NULL AND street_address IS NULL)

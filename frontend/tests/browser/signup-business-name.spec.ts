@@ -86,6 +86,7 @@ for (const language of ["en", "es"] as const) {
         "/warehouses": [{ id: "location", name: "Test shop", location: "Main street" }],
         "/products": [],
         "/products/search": { content: [], page: 0, size: 50, total: 0 },
+        "/products/stock-summary": [],
         "/transactions": [],
         "/stock-movements": [],
         "/stock-movements/report": {

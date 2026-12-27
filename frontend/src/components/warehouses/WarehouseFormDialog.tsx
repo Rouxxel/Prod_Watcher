@@ -96,7 +96,11 @@ export function WarehouseFormDialog({
     savedAddress?.countryCode === address.countryCode &&
     savedAddress.regionCode === address.regionCode &&
     savedAddress.streetAddress === address.streetAddress;
-  const previouslyVerified = unchanged && initial?.addressStatus === "VERIFIED";
+  const savedConfirmation =
+    unchanged &&
+    (initial?.addressStatus === "VERIFIED" || initial?.addressStatus === "REVIEW_APPROVED")
+      ? initial.addressStatus
+      : undefined;
   const outcome = saveOutcome ?? (check.isError ? "UNVERIFIED" : check.data?.outcome);
   const mismatch = outcome === "COUNTRY_MISMATCH" || outcome === "REGION_MISMATCH";
 
@@ -237,17 +241,27 @@ export function WarehouseFormDialog({
             <Label htmlFor="wh-street">{t("stock.warehouses.streetAddress")}</Label>
             <Input
               id="wh-street"
+              aria-describedby="wh-street-hint"
               value={form.streetAddress}
               onChange={(e) => updateAddress({ streetAddress: e.target.value })}
               disabled={pending}
               maxLength={255}
               required={addressRequired}
             />
+            <p id="wh-street-hint" className="text-xs text-muted-foreground">
+              {t("stock.warehouses.streetAddressHint")}
+            </p>
           </div>
           {addressReady && (
             <div className="space-y-2 text-sm">
-              {previouslyVerified ? (
-                <p role="status">{t("stock.warehouses.addressVerified")}</p>
+              {savedConfirmation ? (
+                <p role="status">
+                  {t(
+                    savedConfirmation === "VERIFIED"
+                      ? "stock.warehouses.addressVerified"
+                      : "stock.warehouses.addressReviewApproved",
+                  )}
+                </p>
               ) : (
                 <>
                   <Button

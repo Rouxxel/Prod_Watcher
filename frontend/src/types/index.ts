@@ -26,7 +26,8 @@ export interface WarehouseAddress {
   streetAddress: string;
 }
 
-export type WarehouseAddressStatus = "UNVERIFIED" | "VERIFIED" | "REVIEW_REQUESTED";
+export type WarehouseAddressStatus =
+  "UNVERIFIED" | "VERIFIED" | "REVIEW_REQUESTED" | "REVIEW_APPROVED";
 
 export type WarehouseAddressOutcome =
   "MATCHED" | "COUNTRY_MISMATCH" | "REGION_MISMATCH" | "UNVERIFIED";

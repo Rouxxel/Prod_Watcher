@@ -1,124 +1,67 @@
 # Backend scripts
 
-Dev utilities for seeding Supabase auth users and demo activity data.
+## Refresh Acme Demo
 
-> **Dev-only.** Seed data is scoped to the **Acme Demo** ecosystem (`33333333-3333-4333-8333-333333333301`). New sign-ups get their own empty ecosystem via the API. Do not run against production unless you intend to load demo tenants. See [`docs/DATABASE_SCHEMA.md`](../../docs/DATABASE_SCHEMA.md) and [`backend/src/main/resources/db/migration/README.md`](../src/main/resources/db/migration/README.md).
+Use the seed on a development or disposable environment with matching Supabase Auth, PostgREST and ProdWatch backend services. The seed is scoped to the Acme Demo workspace (`33333333-3333-4333-8333-333333333301`). Supabase migrations must be current through V52. Both fresh installs and databases migrated from the supported V26 baseline retain the three Acme Demo sites supplied by the migrations.
 
-> **Greenfield only:** these scripts require a new database migrated with the squashed V1–V14 chain. Do not run them against an existing database with legacy V1–V26 Flyway history.
-
-**Prerequisites**
-
-- Greenfield Flyway migrations **V1–V14** applied (see [`backend/README.md`](../README.md))
-- `backend/.env` copied from [`backend/.env.example`](../.env.example) with real Supabase values
-
-**Required env vars** (in `backend/.env`):
+Both wrappers run the same Python 3.9+ script using only the standard library. Populate the following values in `backend/.env` or export them in the current process. Process variables take precedence. Pass `--env-file <path>` to use a separate file.
 
 | Variable | Purpose |
 | --- | --- |
-| `SUPABASE_URL` | Project URL, e.g. `https://your-ref.supabase.co` |
-| `SUPABASE_SERVICE_ROLE_KEY` | Service role key (Dashboard → Settings → API) |
+| `SUPABASE_URL` | Supabase URL for the target development environment |
+| `SUPABASE_SERVICE_ROLE_KEY` | Auth Admin and restricted demo metadata access |
+| `SUPABASE_ANON_KEY` | Password sign-in for the demo owner |
+| `DEV_SEED_API_URL` | ProdWatch API root ending in `/api/v1`, backed by the same Supabase installation |
+| `DEV_SEED_PASSWORD` | Password for newly provisioned accounts and the existing demo owner on reruns |
 
-Optional: `DEV_SEED_PASSWORD` — defaults to `ProdWatchDev2024!` if unset.
+Use HTTPS for remote endpoints. A local stack can use HTTP on loopback. Choose a dedicated development password and keep the environment file private. Existing demo passwords are preserved.
 
-`psql` and `DATABASE_URL` are **not** required; scripts use the Supabase Auth Admin API and REST API.
-
----
-
-## `seed-auth-users.ps1` (Windows)
-
-Creates dev auth users, ensures the **Acme Demo** ecosystem, assigns roles and `profiles.ecosystem_id`, deactivates/bans the inactive seed user, and loads demo movements, audit entries, and transactions.
-
-### Run from repo root
+From the repository root on Windows, run:
 
 ```powershell
-cd C:\path\to\Prod_Watcher
 .\backend\scripts\seed-auth-users.ps1
 ```
 
-### If PowerShell blocks the script
-
-```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-.\backend\scripts\seed-auth-users.ps1
-```
-
-### Expected output
-
-- `created` or `exists` for each of the 6 seed emails
-- `demo ecosystem ready` and `assigned demo ecosystem to seed profiles`
-- Role lines for `alex@acme.co` (admin) through `devon@acme.co` (cashier)
-- `banned devon@acme.co`
-- Activity data loaded (or a note to run `seed-activity-only.sql` if the RPC step fails)
-
-### Seed accounts
-
-| Email | Role |
-| --- | --- |
-| `alex@acme.co` | admin |
-| `maya@acme.co` | warehouse_manager |
-| `jordan@acme.co` | warehouse_worker |
-| `sam@acme.co` | inspector |
-| `riley@acme.co` | cashier |
-| `devon@acme.co` | cashier (inactive + banned) |
-
-Default password for all: `ProdWatchDev2024!` (unless `DEV_SEED_PASSWORD` is set in `.env`).
-
----
-
-## `seed-auth-users.sh` (macOS / Linux / Git Bash)
-
-Same behavior as the PowerShell script.
-
-### Run from repo root
+From macOS, Linux or Git Bash, run:
 
 ```bash
-cd /path/to/Prod_Watcher
 bash backend/scripts/seed-auth-users.sh
 ```
 
-Make executable (optional):
+| Account | Role | Language | Site access |
+| --- | --- | --- | --- |
+| `alex@acme.co` | Administrator | English | All demo sites |
+| `maya@acme.co` | Warehouse manager | Spanish | Central Depot |
+| `jordan@acme.co` | Warehouse worker | English | Central Depot |
+| `sam@acme.co` | Inspector | Spanish | North Hub |
+| `riley@acme.co` | Cashier | English | Central Depot |
+| `devon@acme.co` | Cashier | Spanish | Inactive and banned |
 
-```bash
-chmod +x backend/scripts/seed-auth-users.sh
-./backend/scripts/seed-auth-users.sh
+The seed recognizes users it created and legacy fixtures whose name, role and Acme Demo workspace all match. If a seed email belongs to an unrelated account or has conflicting metadata, the command stops before changing existing records. The application verifies the authenticated owner and workspace before posting activity.
+
+The sample records include an opening balance of six filter units at North Hub, a Central Depot purchase order for twelve coffee units, a partial delivery of eight coffee units at USD 8.50 each, and a card checkout for two coffee units. This leaves six coffee units on hand and four still due on the order. Inventory, audit history, receipts, costs, sales and tenders follow the same posting paths used by operators. The seed retains the existing workspace tax policy and uses an application quote for checkout.
+
+Re-run the same wrapper after a partial failure. Stable posting keys preserve earlier successful receipts, movements, orders and checkout. Keep existing seed keys attached to their original fixture identities.
+
+## Refresh activity for existing demo accounts
+
+Pass `--activity-only` to either wrapper to use an existing demo owner and post activity without reprovisioning Auth users or warehouse assignments. `seed-activity-only.sql` checks completed posting counts for Acme Demo. Use the wrapper for activity writes so the application can maintain the ledger and costing invariants.
+
+## Verify on a disposable stack
+
+Build the packaged backend JAR first, then run the fresh seed, upgrade, and existing-email collision checks. The harness uses cached Docker Compose images for PostgreSQL, Supabase Auth, PostgREST, and the gateway, with the packaged application on disposable local addresses. See `backend/src/test/postgres/compose.yaml` and `compose.demo-seed.yaml` in the same directory for the image references.
+
+```powershell
+cd backend
+.\gradlew.bat bootJar --no-daemon
+cd ..
+python backend/src/test/postgres/verify-demo-seed.py
+python backend/src/test/postgres/verify-demo-seed.py --upgrade
+python backend/src/test/postgres/verify-demo-seed.py --collision
 ```
 
-Requires `curl` and `bash`. No `psql` needed.
+On Bash, use `./gradlew bootJar --no-daemon` in `backend/`. The fresh and upgrade modes run the seed twice and compare the resulting records. The collision mode verifies that a demo email in a different workspace is left intact.
 
----
+To verify the English owner and Spanish restricted employee in Chromium, install frontend dependencies and the Playwright Chromium browser, then run `python backend/src/test/postgres/verify-demo-seed.py --browser`.
 
-## `seed-activity-only.sql` (fallback)
-
-If users and roles are set but `stock_movements`, `audit_entries`, or `transactions` are still empty, run in **Supabase Dashboard → SQL Editor**:
-
-```sql
-SELECT public.seed_demo_activity();
-```
-
-Or open [`seed-activity-only.sql`](seed-activity-only.sql) and execute its contents.
-
-Safe to re-run — inserts are idempotent (`ON CONFLICT DO NOTHING`).
-
----
-
-## Troubleshooting
-
-| Issue | Fix |
-| --- | --- |
-| `Missing backend/.env` | Copy `backend/.env.example` → `backend/.env` and fill in Supabase credentials |
-| `422 Unprocessable Entity` on first user | User already exists — re-run is OK; script prints `exists` |
-| `remote name could not be resolved` | `SUPABASE_URL` still has placeholder values |
-| `stock_movements still empty` after script | Run `seed-activity-only.sql` in SQL Editor, or re-run the seed script |
-| Re-run after partial success | Script is idempotent; safe to run again |
-
----
-
-## Related docs
-
-- [`docs/SUPABASE_SETUP.md`](../../docs/SUPABASE_SETUP.md) — Auth & Storage dashboard setup
-- [`docs/DATABASE_SCHEMA.md`](../../docs/DATABASE_SCHEMA.md) — Schema reference
-- [`docs/DATABASE_VERIFICATION.md`](../../docs/DATABASE_VERIFICATION.md) — Phase 8 verification
-
-## `verify-database.sql`
-
-Run in **Supabase SQL Editor** after auth + activity seed to validate counts, stock, RLS, and helpers.
+`verify-database.sql` contains broader database checks for interactive development. See [database setup](../../docs/SUPABASE_SETUP.md) and the [schema reference](../../docs/DATABASE_SCHEMA.md).

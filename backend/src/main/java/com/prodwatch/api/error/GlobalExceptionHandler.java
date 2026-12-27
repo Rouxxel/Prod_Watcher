@@ -119,8 +119,8 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.CONFLICT, ex.getMessage(), ex.getCode(), null);
     }
 
-    @ExceptionHandler(WarehouseAssignmentConflictException.class)
-    public ResponseEntity<ErrorResponse> handleAssignmentConflict(WarehouseAssignmentConflictException ex) {
+    @ExceptionHandler({WarehouseAssignmentConflictException.class, WarehouseAddressReviewConflictException.class})
+    public ResponseEntity<ErrorResponse> handleWarehouseConflict(BusinessRuleException ex) {
         return build(HttpStatus.CONFLICT, ex.getMessage(), ex.getCode(), null);
     }
 

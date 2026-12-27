@@ -1,7 +1,13 @@
--- Run in Supabase SQL Editor if stock_movements / audit_entries / transactions are still empty
--- after seed-auth-users.ps1 (roles step only needs this if activity RPC fails).
---
--- Requires greenfield V14+ (seed_demo_activity includes demo ecosystem_id: 33333333-3333-4333-8333-333333333301).
--- Safe to re-run — inserts are idempotent (ON CONFLICT DO NOTHING).
+-- Inspect completed Acme Demo activity after running either seed-auth-users wrapper.
+-- To post activity with already provisioned demo accounts, pass --activity-only to the wrapper.
+-- The application posts inventory, receiving and sales together with their audit and costing records.
+-- This query is read-only and covers only the fixed Acme Demo workspace.
 
-SELECT public.seed_demo_activity();
+SELECT
+    kind,
+    COUNT(*) AS completed_operations
+FROM public.operation_results
+WHERE ecosystem_id = '33333333-3333-4333-8333-333333333301'
+  AND response_json IS NOT NULL
+GROUP BY kind
+ORDER BY kind;

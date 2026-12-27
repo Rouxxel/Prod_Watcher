@@ -22,6 +22,7 @@ import { EmptyState } from "@/components/common/EmptyState";
 import { WarehouseFormDialog } from "@/components/warehouses/WarehouseFormDialog";
 import { InventoryReportPanel } from "@/components/common/InventoryReportPanel";
 import {
+  useApproveWarehouseAddress,
   useCreateWarehouse,
   useDeleteWarehouse,
   useCatalog,
@@ -32,7 +33,8 @@ import { useCurrentUser } from "@/hooks/use-current-user";
 import { addCurrencyTotal, formatCurrencyTotals } from "@/lib/currency-totals";
 import { warehousesService } from "@/services/warehouses.service";
 import { toast } from "sonner";
-import type { Warehouse, WarehouseInput } from "@/types";
+import { isApiError } from "@/services/api";
+import type { Warehouse, WarehouseAddress, WarehouseInput } from "@/types";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -67,6 +69,7 @@ function WarehousesPage() {
   const createMut = useCreateWarehouse();
   const updateMut = useUpdateWarehouse();
   const deleteMut = useDeleteWarehouse();
+  const approveMut = useApproveWarehouseAddress();
   const { isSingleLocation, preference, setDetectedWarehouseCount } = useBusinessMode();
   const smallStore =
     !warehouses.isLoading && preference !== "multi" && (warehouses.data?.length ?? 0) <= 1;
@@ -82,6 +85,13 @@ function WarehousesPage() {
   const [first, setFirst] = useState(false);
   const [editing, setEditing] = useState<Warehouse | null>(null);
   const [toDelete, setToDelete] = useState<Warehouse | null>(null);
+  const [toApprove, setToApprove] = useState<{
+    id: string;
+    address: WarehouseAddress;
+    location: string;
+  } | null>(null);
+  const reviewConflict =
+    isApiError(approveMut.error) && approveMut.error.code === "WAREHOUSE_ADDRESS_REVIEW_CONFLICT";
   const countries = useQuery({
     queryKey: ["warehouse-countries"],
     queryFn: warehousesService.countries,
@@ -229,7 +239,9 @@ function WarehousesPage() {
                               ? "stock.warehouses.addressVerified"
                               : w.addressStatus === "REVIEW_REQUESTED"
                                 ? "stock.warehouses.addressReviewRequested"
-                                : "stock.warehouses.addressNotVerified",
+                                : w.addressStatus === "REVIEW_APPROVED"
+                                  ? "stock.warehouses.addressReviewApproved"
+                                  : "stock.warehouses.addressNotVerified",
                           )}
                         </p>
                       )}
@@ -262,6 +274,19 @@ function WarehousesPage() {
                       )}
                     </div>
                   </div>
+                  {address && w.addressStatus === "REVIEW_REQUESTED" && user?.role === "admin" && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="mt-3"
+                      onClick={() => {
+                        approveMut.reset();
+                        setToApprove({ id: w.id, address, location });
+                      }}
+                    >
+                      {t("stock.warehouses.addressApprove")}
+                    </Button>
+                  )}
                   {s && (
                     <div className="mt-5 grid grid-cols-2 gap-2 text-center">
                       {[
@@ -339,6 +364,42 @@ function WarehousesPage() {
             countriesFailed={countries.isError}
             retryCountries={() => void countries.refetch()}
           />
+
+          <AlertDialog open={!!toApprove} onOpenChange={(open) => !open && setToApprove(null)}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>{t("stock.warehouses.addressApprove")}</AlertDialogTitle>
+                <AlertDialogDescription>
+                  {t("stock.warehouses.addressApprovePrompt")}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <p className="break-words text-sm">{toApprove?.location}</p>
+              {approveMut.isError && (
+                <p role="alert" className="text-sm text-destructive">
+                  {t(
+                    reviewConflict
+                      ? "stock.warehouses.addressApproveConflict"
+                      : "stock.warehouses.addressApproveError",
+                  )}
+                </p>
+              )}
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={approveMut.isPending}>
+                  {t("stock.cancel")}
+                </AlertDialogCancel>
+                <AlertDialogAction
+                  disabled={approveMut.isPending || reviewConflict}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    if (!toApprove) return;
+                    approveMut.mutate(toApprove, { onSuccess: () => setToApprove(null) });
+                  }}
+                >
+                  {t("stock.warehouses.addressApproveConfirm")}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
 
           <AlertDialog open={!!toDelete} onOpenChange={(o) => !o && setToDelete(null)}>
             <AlertDialogContent>

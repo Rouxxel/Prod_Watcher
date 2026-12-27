@@ -3,7 +3,7 @@ import { useI18n } from "@/hooks/use-i18n";
 import { useCurrencies, useSettingsContext } from "@/hooks/use-settings";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Check, ChevronDown, Plus, Upload, X } from "lucide-react";
+import { Camera, Check, ChevronDown, Plus, Upload, X } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -43,6 +43,7 @@ import { taxScheduleQuery } from "@/services/settings.service";
 import { ProductImageCarousel } from "./ProductImageCarousel";
 import { useBusinessMode } from "@/hooks/use-business-mode";
 import { useCurrentUser } from "@/hooks/use-current-user";
+import { useBarcodeCamera } from "./use-barcode-camera";
 import { useProductCategories, useProductDetails } from "@/hooks/queries";
 import {
   buildProductImagePath,
@@ -50,6 +51,9 @@ import {
   uploadProductImage,
 } from "@/lib/storage";
 import { notify } from "@/lib/notify";
+
+const barcodeFields = ["baseBarcode", "caseBarcode"] as const;
+const barcodeMaxLength = 128;
 
 const uploadErrors = new Map<
   string,
@@ -182,6 +186,31 @@ export function ProductFormDialog({
     }
   }, [activeCategoryId]);
   const [units, setUnits] = useState<ProductUnits>(initial?.units ?? pieceUnits);
+  const [barcodeTarget, setBarcodeTarget] = useState<(typeof barcodeFields)[number]>();
+  const [invalidScan, setInvalidScan] = useState(false);
+  const {
+    preview,
+    scanning,
+    requestingCamera,
+    cameraError,
+    setCameraError,
+    startCamera,
+    stopCamera,
+  } = useBarcodeCamera();
+
+  function scanBarcode(key: (typeof barcodeFields)[number]) {
+    if (scanning) stopCamera();
+    if (scanning && barcodeTarget === key) return;
+    setBarcodeTarget(key);
+    setInvalidScan(false);
+    void startCamera((rawValue) => {
+      if (rawValue.length > barcodeMaxLength || /[^!-~]/.test(rawValue)) {
+        setInvalidScan(true);
+        return;
+      }
+      setUnits((current) => ({ ...current, [key]: rawValue }));
+    });
+  }
   const automaticSku = !initial && form.sku === undefined;
   const [conversion, setConversion] = useState(() =>
     initial?.units?.unitsPerCase ? formatQuantity(initial.units.unitsPerCase, language) : "",
@@ -306,6 +335,7 @@ export function ProductFormDialog({
           onSubmit={(e) => {
             e.preventDefault();
             if (
+              scanning ||
               !category ||
               minorUnits === undefined ||
               invalidUnits ||
@@ -588,18 +618,68 @@ export function ProductFormDialog({
                 onChange={(e) => setConversion(e.target.value)}
               />
             </div>
-            {(["baseBarcode", "caseBarcode"] as const).map((key) => (
-              <div key={key}>
-                <Label htmlFor={key}>{t(`stock.units.${key}`)}</Label>
-                <Input
-                  id={key}
-                  maxLength={128}
-                  pattern="[!-~]+"
-                  value={units[key] ?? ""}
-                  onChange={(e) => setUnits({ ...units, [key]: e.target.value || null })}
-                />
-              </div>
-            ))}
+            {barcodeFields.map((key) => {
+              const active = scanning && barcodeTarget === key;
+              const cameraLabel = t(
+                active
+                  ? "stock.units.cameraCancel"
+                  : key === "baseBarcode"
+                    ? "stock.units.cameraUnit"
+                    : "stock.units.cameraCase",
+              );
+              return (
+                <div key={key}>
+                  <Label htmlFor={key}>{t(`stock.units.${key}`)}</Label>
+                  <div className="flex gap-2">
+                    <Input
+                      id={key}
+                      maxLength={barcodeMaxLength}
+                      pattern="[!-~]+"
+                      value={units[key] ?? ""}
+                      onChange={(e) => {
+                        if (scanning) stopCamera();
+                        setCameraError(null);
+                        setInvalidScan(false);
+                        setUnits({ ...units, [key]: e.target.value || null });
+                      }}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      aria-label={cameraLabel}
+                      title={cameraLabel}
+                      disabled={requestingCamera && !active}
+                      onClick={() => scanBarcode(key)}
+                    >
+                      {active ? <X aria-hidden="true" /> : <Camera aria-hidden="true" />}
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
+            <div hidden={!scanning} className="space-y-1.5 sm:col-span-2">
+              {scanning && (
+                <p role="status" className="text-sm text-muted-foreground">
+                  {t("stock.units.cameraHint")}
+                </p>
+              )}
+              <video
+                ref={preview}
+                muted
+                playsInline
+                className="max-h-40 w-full rounded-md bg-muted object-contain"
+              />
+            </div>
+            {(cameraError || invalidScan) && (
+              <p role="alert" className="text-sm text-destructive sm:col-span-2">
+                {t(
+                  cameraError === "stock.units.cameraUnavailable"
+                    ? "stock.units.cameraCatalogUnavailable"
+                    : (cameraError ?? "stock.units.cameraInvalidCode"),
+                )}
+              </p>
+            )}
             {invalidUnits && (
               <p role="alert" className="text-sm text-destructive sm:col-span-2">
                 {t("stock.units.invalidPackage")}
@@ -894,6 +974,7 @@ export function ProductFormDialog({
               disabled={
                 pending ||
                 uploadingImage ||
+                scanning ||
                 !category ||
                 minorUnits === undefined ||
                 invalidUnits ||

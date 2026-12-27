@@ -173,21 +173,9 @@ ORDER BY p.email;
 SELECT email, active FROM profiles WHERE email = 'devon@acme.co';
 ```
 
-### Quick auth API checks (local)
+### Quick auth checks (local)
 
-```bash
-# Provisioned user login (after seed script)
-curl -s -X POST "$SUPABASE_URL/auth/v1/token?grant_type=password" \
-  -H "apikey: $SUPABASE_ANON_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"email":"jordan@acme.co","password":"ProdWatchDev2024!"}'
-
-# Inactive user should fail or be rejected by backend after token issued
-curl -s -X POST "$SUPABASE_URL/auth/v1/token?grant_type=password" \
-  -H "apikey: $SUPABASE_ANON_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"email":"devon@acme.co","password":"ProdWatchDev2024!"}'
-```
+Run the [development seed](../backend/scripts/README.md) and sign in to the local application as Jordan with the password you configured for the demo. Devon's inactive account should be denied.
 
 ---
 

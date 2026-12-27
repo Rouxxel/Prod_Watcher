@@ -134,5 +134,10 @@
   "receipts.costCurrencyError": "No se pudieron cargar las monedas.",
   "receipts.costError": "Ingresa la cantidad recibida, un costo válido con hasta seis decimales y una moneda.",
   "receipts.costColumn": "Costo por unidad base",
-  "receipts.costUnknown": "Costo desconocido"
+  "receipts.costUnknown": "Costo desconocido",
+  "receipts.lotOptional": "Código de lote (opcional)",
+  "receipts.expiryOptional": "Fecha de vencimiento (opcional)",
+  "receipts.traceQuantityRequired": "Ingresa la cantidad recibida para registrar el lote o la fecha de vencimiento.",
+  "receipts.lotDetail": "Lote {lot}",
+  "receipts.expiryDetail": "Vence el {date}"
 }
