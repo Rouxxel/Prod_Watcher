@@ -64,4 +64,4 @@ On Bash, use `./gradlew bootJar --no-daemon` in `backend/`. The fresh and upgrad
 
 To verify the English owner and Spanish restricted employee in Chromium, install frontend dependencies and the Playwright Chromium browser, then run `python backend/src/test/postgres/verify-demo-seed.py --browser`.
 
-[`verify-database.sql`](../../migrations/operations/verify-database.sql) contains broader database checks for interactive development. See [database setup](../../docs/SUPABASE_SETUP.md) and the [schema reference](../../docs/DATABASE_SCHEMA.md).
+[`verify-database.sql`](../../migrations/operations/verify-database.sql) contains broader database checks for interactive development. See [database setup](../../documentation/database/supabase-setup.md) and the [schema reference](../../documentation/database/schema.md).

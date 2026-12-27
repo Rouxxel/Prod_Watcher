@@ -1,5 +1,5 @@
 -- Run in Supabase SQL Editor after migrations + auth seed.
--- Expected counts documented in docs/DATABASE_VERIFICATION.md
+-- Expected counts documented in documentation/database/verification.md
 -- Demo ecosystem id: 33333333-3333-4333-8333-333333333301 (Acme Demo)
 
 -- ---------------------------------------------------------------------------

@@ -1,12 +1,12 @@
 # Supabase Setup — Storage & Auth
 
-One Supabase Postgres project hosts **many businesses** (ecosystems). The Java API scopes business data by `ecosystem_id`. New owner sign-ups get an empty workspace. Fresh and existing installations share the same [Flyway migration chain](../migrations/flyway/README.md).
+One Supabase Postgres project hosts **many businesses** (ecosystems). The Java API scopes business data by `ecosystem_id`. New owner sign-ups get an empty workspace. Fresh and existing installations share the same [Flyway migration chain](../../migrations/flyway/README.md).
 
 V3 creates the Auth triggers, V11 creates the product image bucket and V26 scopes Storage write policies by ecosystem. Apply the dashboard settings below once per new Supabase project.
 
 **Not a single-shop model:** demo seed data (`seed-auth-users.ps1`) lives on the fixed **Acme Demo** ecosystem only. Production sign-ups create separate ecosystems automatically.
 
-See [`DATABASE_SCHEMA.md`](DATABASE_SCHEMA.md).
+See [database schema](schema.md).
 
 ---
 
@@ -175,7 +175,7 @@ SELECT email, active FROM profiles WHERE email = 'devon@acme.co';
 
 ### Quick auth checks (local)
 
-Run the [development seed](../backend/scripts/README.md) and sign in to the local application as Jordan with the password you configured for the demo. Devon's inactive account should be denied.
+Run the [development seed](../../backend/scripts/README.md) and sign in to the local application as Jordan with the password you configured for the demo. Devon's inactive account should be denied.
 
 ---
 

@@ -2,7 +2,7 @@
 
 PostgreSQL schema on **Supabase** for ProdWatch inventory + POS. **Multi-tenant:** business data is scoped by `ecosystem_id`.
 
-The active [Flyway migrations](../migrations/flyway/README.md) maintain the same version history for new and existing databases. Frontend domain types live in `frontend/src/types/index.ts`.
+The active [Flyway migrations](../../migrations/flyway/README.md) maintain the same version history for new and existing databases. Frontend domain types live in `frontend/src/types/index.ts`.
 
 **Demo ecosystem id:** `33333333-3333-4333-8333-333333333301` (`Acme Demo`).
 
@@ -341,7 +341,7 @@ Demo row id `00000000-0000-4000-8000-000000000001` is created in V18 and assigne
 | `bootstrap_assign_admin(user_id)` | Inserts `admin` role if none exists (owner bootstrap) |
 | `handle_new_user()` | Trigger fn: `auth.users` insert → `profiles` row |
 | `current_user_ecosystem_id()` | Returns caller's `profiles.ecosystem_id` (used in RLS + storage) |
-| `seed_demo_activity()` | Historical RPC from V25. The [current demo seed](../backend/scripts/README.md) posts activity through the backend. |
+| `seed_demo_activity()` | Historical RPC from V25. The [current demo seed](../../backend/scripts/README.md) posts activity through the backend. |
 
 ---
 
@@ -455,7 +455,7 @@ Tenant tables use `ecosystem_id = current_user_ecosystem_id()` (plus role checks
 
 ## Migration index
 
-The [migration guide](../migrations/flyway/README.md) lists the active versions and explains migration history handling on fresh and existing Supabase projects.
+The [migration guide](../../migrations/flyway/README.md) lists the active versions and explains migration history handling on fresh and existing Supabase projects.
 
 ### Opening inventory imports
 

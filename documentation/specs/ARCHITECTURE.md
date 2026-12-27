@@ -22,8 +22,7 @@ backend/src/test/
   java/com/prodwatch/api/       Service, controller, persistence and startup tests
   resources/                    H2 schema and test profile
 frontend/tests/{catalog,browser}/ Message parity checks and rendered Chromium scenarios
-documentation/                  Current product guides and technical specifications
-docs/                           Earlier product/design documents and database guides
+documentation/                  Product guides, technical specs, database references and design history
 .github/workflows/              Frontend, backend and security checks
 ```
 
@@ -31,7 +30,7 @@ docs/                           Earlier product/design documents and database gu
 
 - Inventory and POS screens call hooks and domain-specific clients. The router creates the QueryClient. The shared HTTP client resolves paths against `VITE_API_BASE_URL`, attaches the access token to protected requests, and clears it on an authenticated 401.
 - Spring controllers accept DTOs and delegate to services. The security layer establishes request identity and tenant context. Repository queries scope business records to an ecosystem. Each owner signup creates a workspace. Provisioned staff belong to their admin's workspace. WarehouseAssignmentService stores each employee's selected warehouses, validates both sides against that workspace and serializes replacements per employee. Administrators retain workspace-wide access independently from this table.
-- Inventory balances derive from stock movements. The POS flow records sales against products and warehouses. Settings, users and audit entries are scoped to the workspace. See the [schema reference](../../docs/DATABASE_SCHEMA.md).
+- Inventory balances derive from stock movements. The POS flow records sales against products and warehouses. Settings, users and audit entries are scoped to the workspace. See the [schema reference](../database/schema.md).
 
 ### Stock and sales
 

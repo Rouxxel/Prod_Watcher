@@ -2,7 +2,7 @@
 
 ## 1. Product and audience
 
-This expansion builds on the [original product brief](../../docs/PRD.md). A shop owner in Venezuela or Germany should be able to answer “What do I have, where is it, and why did the quantity change?” from the first delivery onward. When the business opens a second location, the same workspace, catalog and stock history must continue to work. Larger operators need warehouse-level accountability and consolidated reporting. Businesses that sell through ProdWatch also need locally meaningful prices, payments and receipts.
+This expansion builds on the [original product brief](../archive/original-product-brief.md). A shop owner in Venezuela or Germany should be able to answer “What do I have, where is it, and why did the quantity change?” from the first delivery onward. When the business opens a second location, the same workspace, catalog and stock history must continue to work. Larger operators need warehouse-level accountability and consolidated reporting. Businesses that sell through ProdWatch also need locally meaningful prices, payments and receipts.
 
 ## 2. Available in this application
 
