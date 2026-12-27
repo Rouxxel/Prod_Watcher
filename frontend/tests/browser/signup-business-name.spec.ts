@@ -181,6 +181,9 @@ for (const language of ["en", "es"] as const) {
     await expectSidebar(page, owner, company);
     await rename(renamedCompany);
     await expectSidebar(page, owner, renamedCompany);
+    const success = page.locator('[data-sonner-toast][data-type="success"]').last();
+    await expect(success).toBeVisible();
+    await expect(success).toHaveCSS("pointer-events", "none");
     await logout();
     await login(owner.email);
     await expectSidebar(page, owner, renamedCompany);

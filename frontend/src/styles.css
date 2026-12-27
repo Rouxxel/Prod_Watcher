@@ -390,6 +390,11 @@
   }
 }
 
+/* Let users click through success notices that offer no action. */
+[data-sonner-toaster] [data-sonner-toast][data-type="success"]:not(:has(button, a)) {
+  pointer-events: none;
+}
+
 /* Themed scrollbars — neon, palette-aligned */
 * {
   scrollbar-width: thin;
