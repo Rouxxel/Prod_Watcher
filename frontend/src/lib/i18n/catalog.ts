@@ -17,6 +17,8 @@ import enSuppliers from "../../locales/en/suppliers.json" with { type: "json" };
 import esSuppliers from "../../locales/es/suppliers.json" with { type: "json" };
 import enPurchaseOrders from "../../locales/en/purchase-orders.json" with { type: "json" };
 import esPurchaseOrders from "../../locales/es/purchase-orders.json" with { type: "json" };
+import enErrors from "../../locales/en/errors.json" with { type: "json" };
+import esErrors from "../../locales/es/errors.json" with { type: "json" };
 
 type PluralMessage = Partial<Record<Intl.LDMLPluralRule, string>> & { other: string };
 export type Catalog = Readonly<Record<string, string | PluralMessage>>;
@@ -33,6 +35,7 @@ export const catalogs = {
     ...enMoney,
     ...enSuppliers,
     ...enPurchaseOrders,
+    ...enErrors,
   },
   es: {
     ...spanishInventory,
@@ -44,6 +47,7 @@ export const catalogs = {
     ...esMoney,
     ...esSuppliers,
     ...esPurchaseOrders,
+    ...esErrors,
   },
 } satisfies Record<string, Catalog>;
 

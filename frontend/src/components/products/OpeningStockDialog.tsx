@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useI18n } from "@/hooks/use-i18n";
+import { DownloadProgress } from "@/components/common/DownloadProgress";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -21,6 +22,8 @@ import {
   type Sheet,
 } from "@/services/opening-stock.service";
 import { isApiError } from "@/services/api";
+import { apiErrorReason } from "@/lib/api-error";
+import { saveDownload } from "@/lib/download";
 import type { User, Warehouse } from "@/types";
 
 const pageSize = 25;
@@ -73,6 +76,16 @@ export function OpeningStockDialog({ user, warehouses }: { user: User; warehouse
   const [templateLocation, setTemplateLocation] = useState("");
   const headers = [...new Set(headersIn(sheet))];
   const selectedLocation = templateLocation || warehouses[0]?.id || "";
+  const templateDownload = useMutation({
+    networkMode: "always",
+    mutationFn: async (location: string) => {
+      const data = columns.join("\t") + "\r\n\t\t" + location + "\tPIECE\t\r\n";
+      saveDownload(
+        new Blob([data], { type: "text/tab-separated-values;charset=utf-8" }),
+        "opening-stock.tsv",
+      );
+    },
+  });
   const entries = preview?.rows ?? [];
   const locations = [...new Set(entries.map((row) => row.warehouseName).filter(Boolean))];
   const source = { sheet, columns: mapping };
@@ -99,17 +112,6 @@ export function OpeningStockDialog({ user, warehouses }: { user: User; warehouse
   function mapColumn(field: Column, value: string) {
     setMapping((old) => ({ ...old, [field]: value || undefined }));
     invalidate();
-  }
-  function download() {
-    const data = columns.join("\t") + "\r\n\t\t" + selectedLocation + "\tPIECE\t\r\n";
-    const url = URL.createObjectURL(
-      new Blob([data], { type: "text/tab-separated-values;charset=utf-8" }),
-    );
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "opening-stock.tsv";
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   async function review() {
     setBusy(true);
@@ -222,10 +224,20 @@ export function OpeningStockDialog({ user, warehouses }: { user: User; warehouse
                 ))}
               </select>
             </label>
-            <Button variant="outline" disabled={!selectedLocation} onClick={download}>
+            <Button
+              variant="outline"
+              disabled={!selectedLocation || templateDownload.isPending}
+              onClick={() => templateDownload.mutate(selectedLocation)}
+            >
               {t("opening.template")}
             </Button>
+            {templateDownload.isPending && <DownloadProgress />}
           </div>
+          {templateDownload.isError && (
+            <p role="alert" className="text-sm text-destructive">
+              {t("common.downloadFailed")} {apiErrorReason(templateDownload.error)}
+            </p>
+          )}
           <label className="block">
             {t("opening.file")}
             <Input

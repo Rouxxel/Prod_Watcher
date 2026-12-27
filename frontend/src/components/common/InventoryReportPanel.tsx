@@ -4,8 +4,9 @@ import { useState } from "react";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { useI18n } from "@/hooks/use-i18n";
 import { toastApiError } from "@/lib/api-error";
-import { notify } from "@/lib/notify";
+import { saveDownload } from "@/lib/download";
 import { dateTime } from "@/lib/format";
+import { DownloadProgress } from "@/components/common/DownloadProgress";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -88,6 +89,7 @@ export function InventoryReportPanel({
   });
   const snapshot = report.data;
   const download = useMutation({
+    networkMode: "always",
     mutationFn: (
       options: DownloadFormat & {
         filter: ReportFilter;
@@ -107,42 +109,27 @@ export function InventoryReportPanel({
     },
     onSuccess: (blob, options) => {
       const { businessDay, format, language: reportLanguage } = options;
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
       const fileName =
         format === "pdf"
           ? pdfFilenames[options.section][reportLanguage]
           : format === "xlsx" && reportLanguage === "es"
             ? "inventario"
             : "inventory";
-      link.download = `${fileName}-${businessDay}.${format}`;
-      link.click();
-      URL.revokeObjectURL(url);
+      saveDownload(blob, `${fileName}-${businessDay}.${format}`);
     },
     onError: (err, { format }) => {
-      if (isApiError(err) && err.status === 404) {
-        notify.error(t("stock.report.downloadError"), t("stock.report.cutoffUnavailable"));
-      } else if (isApiError(err) && err.code === "REPORT_WORKBOOK_LIMIT") {
-        notify.error(t("stock.report.downloadError"), t("stock.report.workbookLimit"));
-      } else if (isApiError(err) && err.code === "REPORT_PDF_LIMIT") {
-        notify.error(t("stock.report.downloadError"), t("stock.report.pdfLimit"));
-      } else if (isApiError(err) && err.code === "REPORT_PDF_UNSUPPORTED_TEXT") {
-        notify.error(t("stock.report.downloadError"), t("stock.report.pdfText"));
-      } else {
-        const key =
-          format === "pdf"
-            ? "stock.report.pdfError"
-            : format === "xlsx"
-              ? "stock.report.workbookError"
-              : "stock.report.downloadError";
-        toastApiError(err, t(key));
-      }
+      const key =
+        format === "pdf"
+          ? "stock.report.pdfError"
+          : format === "xlsx"
+            ? "stock.report.workbookError"
+            : "stock.report.downloadError";
+      toastApiError(err, t(key));
     },
   });
 
   const downloadSnapshot = (options: DownloadFormat) => {
-    if (!snapshot) return;
+    if (!snapshot || download.isPending) return;
     download.mutate({
       ...options,
       filter: {
@@ -265,6 +252,7 @@ export function InventoryReportPanel({
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
+          {download.isPending && <DownloadProgress />}
         </form>
         {report.isPending && <p role="status">{t("management.loading")}</p>}
         {report.isError && (

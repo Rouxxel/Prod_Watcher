@@ -277,7 +277,7 @@ final class InventoryReportPdf implements InventoryReportTables.Output {
         float[] weights = switch (section) {
             case SUMMARY -> new float[]{1.6f, 1, 0.7f, 2.1f, 0.65f, 0.62f, 0.79f, 0.62f, 0.62f, 0.72f, 0.9f};
             case PRODUCTS -> new float[]{1.2f, 0.9f, 1.2f, 0.9f, 0.64f, 0.78f, 0.76f, 0.84f, 0.84f, 1,
-                    0.82f, 1.3f, 1.28f, 1.28f, 0.78f, 0.78f, 0.86f, 0.65f, 0.78f, 0.92f, 0.84f, 0.84f, 0.84f, 1.12f};
+                    0.82f, 1.28f, 1.28f, 0.78f, 0.78f, 0.86f, 0.65f, 0.78f, 0.92f, 0.84f, 0.84f, 0.84f, 1.12f};
             case WAREHOUSES -> new float[]{1.2f, 1.2f, 1.7f, 0.9f, 1.1f, 1.1f};
             case STOCK -> new float[]{1, 1, 1, 0.9f, 1.2f, 0.75f, 0.8f, 0.9f, 0.8f, 0.8f, 0.8f, 0.65f, 0.9f, 1.1f};
             case MOVEMENTS -> new float[]{1.1f, 1.15f, 0.9f, 1.1f, 1, 1.1f, 0.9f, 1.2f, 0.65f, 0.88f, 0.88f, 0.9f,

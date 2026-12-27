@@ -1,3 +1,4 @@
+import { saveDownload } from "@/lib/download";
 import type { ProductUnits, User } from "@/types";
 import { apiGet, apiGetBlob, apiPost } from "./api";
 import { postOnce } from "./posting";
@@ -92,11 +93,6 @@ export const supplierReceiptsService = {
       endpoint(warehouseId, `/${id}/source`),
       "application/octet-stream",
     );
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = sourceName;
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    saveDownload(blob, sourceName);
   },
 };

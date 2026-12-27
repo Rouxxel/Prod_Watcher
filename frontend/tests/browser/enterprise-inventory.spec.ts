@@ -260,6 +260,50 @@ for (const language of ["en", "es"] as const) {
     );
   });
 
+  test(`explains the warehouse failure when downloading a report (${language})`, async ({
+    page,
+  }) => {
+    await mockEnterprise(page, language);
+    let finishExport!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finishExport = resolve;
+    });
+    await page.route("**/report/export.xlsx?**", async (route) => {
+      await pending;
+      await route.fulfill({
+        status: 404,
+        json: { code: "REPORT_WAREHOUSE_NOT_FOUND", detail: "Private report failure details" },
+      });
+    });
+    await page.goto("/warehouses?cutoff=pinned&reportWarehouseId=south");
+    const button = page.getByRole("button", { name: /Download workbook|Descargar libro/ });
+    await button.click();
+    const progress = page
+      .getByRole("status")
+      .filter({ hasText: /Preparing download|Preparando la descarga/ });
+    try {
+      await expect(progress).toBeVisible();
+      await expect(button).toBeDisabled();
+    } finally {
+      finishExport();
+    }
+    const toast = page.locator('[data-sonner-toast][data-type="error"]');
+    const en = language === "en";
+    await expect(toast).toContainText(
+      en
+        ? "Could not download the inventory workbook."
+        : "No se pudo descargar el libro de inventario.",
+    );
+    await expect(toast).toContainText(
+      en
+        ? "The selected warehouse is unavailable for this report."
+        : "El almacén seleccionado no está disponible para este informe.",
+    );
+    await expect(toast).not.toContainText("Private report failure details");
+    await expect(progress).toHaveCount(0);
+    await expect(button).toBeEnabled();
+  });
+
   test(`a pending CSV keeps its original business day (${language})`, async ({ page }) => {
     await mockEnterprise(page, language);
     let release!: () => void;
@@ -276,6 +320,10 @@ for (const language of ["en", "es"] as const) {
     await page.getByRole("button", { name: /Download CSV|Descargar CSV/ }).click();
     await requested;
     try {
+      await expect(
+        page.getByRole("status").filter({ hasText: /Preparing download|Preparando la descarga/ }),
+      ).toBeVisible();
+      await expect(page.getByRole("button", { name: /Download CSV|Descargar CSV/ })).toBeDisabled();
       const day = page.locator("#inventory-report-day");
       await day.fill("2025-03-01");
       await page
@@ -289,6 +337,9 @@ for (const language of ["en", "es"] as const) {
       release();
     }
     expect((await download).suggestedFilename()).toBe("inventory-2030-01-02.csv");
+    await expect(
+      page.getByRole("status").filter({ hasText: /Preparing download|Preparando la descarga/ }),
+    ).toHaveCount(0);
   });
 
   test(`PDF controls download selected sections with the displayed scope (${language})`, async ({

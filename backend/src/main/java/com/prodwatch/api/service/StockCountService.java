@@ -185,7 +185,8 @@ public class StockCountService {
     }
 
     private static long offset(int page, int size) {
-        if (page < 0 || size < 1 || size > 100) throw new BusinessRuleException("Invalid page or size");
+        if (page < 0 || size < 1 || size > 100) throw new BusinessRuleException("Invalid page or size",
+                "INVENTORY_PAGE_INVALID");
         return (long) page * size;
     }
 

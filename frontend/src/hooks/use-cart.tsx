@@ -203,7 +203,7 @@ function SaleCart({ children, canSell }: { children: ReactNode; canSell: boolean
     try {
       await loadReview();
     } catch (err) {
-      toastApiError(err, t("shop.payment.review"));
+      toastApiError(err, t("shop.payment.reviewError"));
     } finally {
       posting.current = false;
       setIsCheckingOut(false);
@@ -250,7 +250,7 @@ function SaleCart({ children, canSell }: { children: ReactNode; canSell: boolean
         try {
           await loadReview();
         } catch (refreshError) {
-          toastApiError(refreshError, t("shop.payment.review"));
+          toastApiError(refreshError, t("shop.payment.reviewError"));
         }
         void qc.invalidateQueries({ queryKey: ["products"] });
       } else if (

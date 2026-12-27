@@ -11,7 +11,7 @@ public final class TenantContext {
     public static UUID requireEcosystemId(CurrentUser user) {
         UUID ecosystemId = user.getEcosystemId();
         if (ecosystemId == null) {
-            throw new BusinessRuleException("User has no ecosystem assigned");
+            throw new BusinessRuleException("User has no ecosystem assigned", "WORKSPACE_ASSIGNMENT_REQUIRED");
         }
         return ecosystemId;
     }

@@ -109,7 +109,7 @@
   "receipts.operator": "Operator ID",
   "receipts.movement": "Stock movement ID",
   "receipts.download": "Download original document",
-  "receipts.downloadError": "The original document is unavailable. Check warehouse access and retry.",
+  "receipts.downloadError": "Could not download the original document.",
   "receipts.matchError": "Product stock units could not be loaded.",
   "receipts.duplicate": "This file or document reference already has a receipt. Check the receipt history for the warehouse where it was posted.",
   "receipts.balanceChanged": "The order balance changed. Return to the order and review the remaining quantity.",

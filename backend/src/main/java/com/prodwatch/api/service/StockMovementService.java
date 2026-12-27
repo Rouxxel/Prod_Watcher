@@ -128,35 +128,42 @@ public class StockMovementService {
         switch (dto.type()) {
             case IN -> {
                 if (dto.toWarehouseId() == null) {
-                    throw new BusinessRuleException("IN movement requires toWarehouseId");
+                    throw new BusinessRuleException("IN movement requires toWarehouseId",
+                            "MOVEMENT_DESTINATION_REQUIRED");
                 }
                 if (dto.provider() == null || dto.provider().isBlank()) {
-                    throw new BusinessRuleException("IN movement requires provider");
+                    throw new BusinessRuleException("IN movement requires provider", "MOVEMENT_PROVIDER_REQUIRED");
                 }
                 if (dto.recipient() != null && !dto.recipient().isBlank()) {
-                    throw new BusinessRuleException("Recipient is only allowed for OUT movements");
+                    throw new BusinessRuleException("Recipient is only allowed for OUT movements",
+                            "MOVEMENT_RECIPIENT_NOT_ALLOWED");
                 }
                 toWarehouse = loadWarehouse(dto.toWarehouseId(), ecosystemId);
             }
             case OUT -> {
                 if (dto.fromWarehouseId() == null) {
-                    throw new BusinessRuleException("OUT movement requires fromWarehouseId");
+                    throw new BusinessRuleException("OUT movement requires fromWarehouseId",
+                            "MOVEMENT_SOURCE_REQUIRED");
                 }
                 if (dto.recipient() == null || dto.recipient().isBlank()) {
-                    throw new BusinessRuleException("OUT movement requires recipient");
+                    throw new BusinessRuleException("OUT movement requires recipient",
+                            "MOVEMENT_RECIPIENT_REQUIRED");
                 }
                 if (dto.provider() != null && !dto.provider().isBlank()) {
-                    throw new BusinessRuleException("Provider is only allowed for IN movements");
+                    throw new BusinessRuleException("Provider is only allowed for IN movements",
+                            "MOVEMENT_PROVIDER_NOT_ALLOWED");
                 }
                 fromWarehouse = loadWarehouse(dto.fromWarehouseId(), ecosystemId);
                 inventoryBalanceService.assertSufficientStock(product.getId(), fromWarehouse.getId(), quantity);
             }
             case TRANSFER -> {
                 if (dto.fromWarehouseId() == null || dto.toWarehouseId() == null) {
-                    throw new BusinessRuleException("TRANSFER requires fromWarehouseId and toWarehouseId");
+                    throw new BusinessRuleException("TRANSFER requires fromWarehouseId and toWarehouseId",
+                            "MOVEMENT_TRANSFER_LOCATIONS_REQUIRED");
                 }
                 if (dto.fromWarehouseId().equals(dto.toWarehouseId())) {
-                    throw new BusinessRuleException("TRANSFER warehouses must differ");
+                    throw new BusinessRuleException("TRANSFER warehouses must differ",
+                            "MOVEMENT_TRANSFER_SAME_WAREHOUSE");
                 }
                 fromWarehouse = loadWarehouse(dto.fromWarehouseId(), ecosystemId);
                 toWarehouse = loadWarehouse(dto.toWarehouseId(), ecosystemId);
@@ -164,10 +171,12 @@ public class StockMovementService {
             }
             case ADJUSTMENT -> {
                 if (dto.fromWarehouseId() != null && dto.toWarehouseId() != null) {
-                    throw new BusinessRuleException("ADJUSTMENT requires only one warehouse");
+                    throw new BusinessRuleException("ADJUSTMENT requires only one warehouse",
+                            "MOVEMENT_ADJUSTMENT_LOCATION_REQUIRED");
                 }
                 if (dto.fromWarehouseId() == null && dto.toWarehouseId() == null) {
-                    throw new BusinessRuleException("ADJUSTMENT requires fromWarehouseId or toWarehouseId");
+                    throw new BusinessRuleException("ADJUSTMENT requires fromWarehouseId or toWarehouseId",
+                            "MOVEMENT_ADJUSTMENT_LOCATION_REQUIRED");
                 }
                 if (dto.fromWarehouseId() != null) {
                     fromWarehouse = loadWarehouse(dto.fromWarehouseId(), ecosystemId);

@@ -51,7 +51,8 @@ public class ExternalSaleImportService {
             id = bookSale(input, user);
         } else {
             if (input.sale() != null || input.expectedChange() != null) {
-                throw new BusinessRuleException("Supply either an existing transaction ID or sale details");
+                throw new BusinessRuleException("Supply either an existing transaction ID or sale details",
+                        "EXTERNAL_SALE_INPUT_CONFLICT");
             }
             lockReceipt(workspace, id);
         }
@@ -67,7 +68,8 @@ public class ExternalSaleImportService {
         if (existing.isPresent()) return existing.get().replay(Kind.CORRECTION, hash);
 
         if (input.externalReference().equals(input.originalExternalReference())) {
-            throw new BusinessRuleException("The correction needs its own external reference");
+            throw new BusinessRuleException("The correction needs its own external reference",
+                    "EXTERNAL_SALE_CORRECTION_REFERENCE");
         }
         UUID id = find(workspace, input.provider(), input.originalExternalReference())
                 .filter(saved -> saved.kind() == Kind.SALE)
@@ -91,7 +93,8 @@ public class ExternalSaleImportService {
     private UUID bookSale(ExternalSaleImport.Sale input, CurrentUser user) {
         TransactionCreate sale = input.sale();
         if (sale == null || sale.currency() == null || sale.quoteToken() == null || sale.tenders() == null) {
-            throw new BusinessRuleException("A new external sale requires a currency, current quote and tenders");
+            throw new BusinessRuleException("A new external sale requires a currency, current quote and tenders",
+                    "EXTERNAL_SALE_DETAILS_REQUIRED");
         }
         TransactionResponse booked = posting.checkout(null, sale, user);
         var expected = input.expectedChange();

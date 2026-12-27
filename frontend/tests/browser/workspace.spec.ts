@@ -751,6 +751,129 @@ for (const [role, mode, path, heading] of [
 }
 
 for (const language of ["en", "es"] as const) {
+  test(`explains why saving the account language failed (${language})`, async ({ page }) => {
+    await mockWorkspace(page, "inventory");
+    if (language === "es") {
+      await page.route("**/api/v1/users/me", (route) =>
+        route.fulfill({ json: { ...operator, language: "en" } }),
+      );
+    }
+    await page.route("**/api/v1/users/me/language", (route) =>
+      route.fulfill({
+        status: 403,
+        json: { detail: "Private language failure details" },
+      }),
+    );
+    await page.goto("/products");
+    const english = language === "en";
+    await page
+      .getByRole("combobox", { name: english ? "Idioma" : "Language", exact: true })
+      .selectOption(language);
+    await expect(page.locator("html")).toHaveAttribute("lang", language);
+    const toast = page.locator('[data-sonner-toast][data-type="warning"]');
+    await expect(toast).toContainText(
+      english
+        ? "Language saved on this device. Your account could not be updated."
+        : "Se guardó el idioma en este dispositivo. No se pudo actualizar tu cuenta.",
+    );
+    await expect(toast).toContainText(
+      english
+        ? "You don't have permission to perform this action."
+        : "No tienes permiso para realizar esta acción.",
+    );
+    await expect(toast).not.toContainText("Private language failure details");
+  });
+
+  test(`explains a settings save failure once (${language})`, async ({ page }) => {
+    await mockWorkspace(page, "inventory");
+    await page.route("**/api/v1/users/me", (route) =>
+      route.fulfill({ json: { ...operator, language } }),
+    );
+    await page.route("**/api/v1/settings", (route) =>
+      route.request().method() === "PATCH" ? route.abort() : route.fallback(),
+    );
+    await page.goto("/settings");
+    const english = language === "en";
+    const businessName = page.getByLabel(english ? "Business name" : "Nombre del negocio");
+    await businessName.fill("Fixture name");
+    await page.getByRole("button", { name: english ? "Save changes" : "Guardar cambios" }).click();
+    const toast = page.locator('[data-sonner-toast][data-type="error"]');
+    await expect(toast).toHaveCount(1);
+    await expect(toast).toContainText(
+      english ? "Could not save settings" : "No se pudo guardar la configuración",
+    );
+    await expect(toast).toContainText(
+      english ? "Could not reach the server." : "No se pudo conectar con el servidor.",
+    );
+    await expect(businessName).toHaveValue("Fixture name");
+  });
+
+  test(`explains rejected settings fields without showing private details (${language})`, async ({
+    page,
+  }) => {
+    await mockWorkspace(page, "inventory");
+    await page.route("**/api/v1/users/me", (route) =>
+      route.fulfill({ json: { ...operator, language } }),
+    );
+    await page.route("**/api/v1/settings", (route) =>
+      route.request().method() === "PATCH"
+        ? route.fulfill({
+            status: 400,
+            json: {
+              code: "VALIDATION_FAILED",
+              detail: "Private server detail",
+              validationIssues: [
+                { field: "email", reason: "format" },
+                { field: "privateField", reason: "required" },
+              ],
+            },
+          })
+        : route.fallback(),
+    );
+    await page.goto("/settings");
+    const english = language === "en";
+    await page.getByLabel(english ? "Business name" : "Nombre del negocio").fill("Fixture name");
+    await page.getByRole("button", { name: english ? "Save changes" : "Guardar cambios" }).click();
+    const toast = page.locator('[data-sonner-toast][data-type="error"]');
+    await expect(toast).toContainText(
+      english
+        ? "Email has an invalid format."
+        : "El campo «Correo electrónico» tiene un formato no válido.",
+    );
+    await expect(toast).not.toContainText(/Private server detail|privateField/);
+  });
+
+  test(`explains why storage refused a product photo (${language})`, async ({ page }) => {
+    await mockWorkspace(page, "inventory");
+    await page.route("**/api/v1/users/me", (route) =>
+      route.fulfill({
+        json: { ...operator, language, ecosystemId: "12345678-1234-4123-8123-123456789abc" },
+      }),
+    );
+    await page.route("**/storage/v1/object/product-images/**", (route) =>
+      route.fulfill({ status: 403, json: { message: "Private storage failure details" } }),
+    );
+    await page.goto("/products");
+    const english = language === "en";
+    await page.getByRole("button", { name: english ? "Add product" : "Agregar producto" }).click();
+    const product = page.getByRole("dialog");
+    const name = product.getByLabel(english ? "Name" : "Nombre", { exact: true });
+    await name.fill("Fixture product");
+    await product.locator('input[type="file"]').setInputFiles({
+      name: "fixture.png",
+      mimeType: "image/png",
+      buffer: Buffer.from("fixture"),
+    });
+    const toast = page.locator('[data-sonner-toast][data-type="error"]');
+    await expect(toast).toContainText(
+      english
+        ? "You don't have permission to upload product photos."
+        : "No tienes permiso para subir fotos de productos.",
+    );
+    await expect(toast).not.toContainText("Private storage failure details");
+    await expect(name).toHaveValue("Fixture product");
+  });
+
   test(`shows localized API failures in ${language} after submitting a movement`, async ({
     page,
   }) => {
@@ -791,8 +914,8 @@ for (const language of ["en", "es"] as const) {
         status: 409,
         body: { code: "INSUFFICIENT_STOCK", params: { requested: 5, available: message } },
         expected: english
-          ? "Refresh the data and check the available stock."
-          : "Actualiza los datos y revisa las existencias disponibles.",
+          ? "There isn’t enough stock at the selected warehouse."
+          : "No hay suficiente inventario en el almacén seleccionado.",
       },
       {
         status: 400,
@@ -802,7 +925,9 @@ for (const language of ["en", "es"] as const) {
       {
         status: 409,
         body: { code: "UNKNOWN_ERROR" },
-        expected: english ? "If the problem persists" : "Si el problema continúa",
+        expected: english
+          ? "The request conflicts with the current data."
+          : "La solicitud entra en conflicto con los datos actuales.",
       },
     ];
     for (const { status, body, expected } of cases) {

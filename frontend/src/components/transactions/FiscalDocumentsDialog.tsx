@@ -1,4 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { DownloadProgress } from "@/components/common/DownloadProgress";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,6 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { useI18n } from "@/hooks/use-i18n";
+import { apiErrorReason } from "@/lib/api-error";
 import { transactionsService, type FiscalDocument } from "@/services/transactions.service";
 
 function FiscalDocumentRow({
@@ -24,6 +26,7 @@ function FiscalDocumentRow({
 }) {
   const { t } = useI18n();
   const reprint = useMutation({
+    networkMode: "always",
     mutationFn: () =>
       transactionsService.downloadFiscalDocument(transactionId, document.operationId),
   });
@@ -63,12 +66,13 @@ function FiscalDocumentRow({
           disabled={reprint.isPending}
           onClick={() => reprint.mutate()}
         >
-          {t(reprint.isPending ? "shop.fiscal.downloading" : "shop.fiscal.download")}
+          {t("shop.fiscal.download")}
         </Button>
       )}
+      {reprint.isPending && <DownloadProgress />}
       {reprint.isError && (
         <p role="alert" className="text-sm text-destructive">
-          {t("shop.fiscal.downloadError")}
+          {t("shop.fiscal.downloadError")} {apiErrorReason(reprint.error)}
         </p>
       )}
     </li>

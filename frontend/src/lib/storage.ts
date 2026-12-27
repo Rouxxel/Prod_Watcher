@@ -6,12 +6,34 @@ const ALLOWED_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "im
 
 const MAX_BYTES = 5 * 1024 * 1024;
 
+type UploadFailure =
+  | "unconfigured"
+  | "invalidWorkspace"
+  | "invalidProduct"
+  | "invalidType"
+  | "tooLarge"
+  | "signIn"
+  | "missingPath"
+  | "network"
+  | "forbidden"
+  | "storageSizeLimit"
+  | "storageType"
+  | "throttled"
+  | "unavailable"
+  | "rejected";
+
+export class ProductImageUploadError extends Error {
+  constructor(readonly reason: UploadFailure) {
+    super(reason);
+  }
+}
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function supabaseUrl(): string {
   const url = import.meta.env.VITE_SUPABASE_URL;
   if (!url) {
-    throw new Error("VITE_SUPABASE_URL is not configured");
+    throw new ProductImageUploadError("unconfigured");
   }
   return url.replace(/\/$/, "");
 }
@@ -19,7 +41,7 @@ function supabaseUrl(): string {
 function supabaseAnonKey(): string {
   const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
   if (!key) {
-    throw new Error("VITE_SUPABASE_ANON_KEY is not configured");
+    throw new ProductImageUploadError("unconfigured");
   }
   return key;
 }
@@ -76,7 +98,7 @@ export interface ProductImagePathOptions {
 export function buildProductImagePath(file: File, options: ProductImagePathOptions): string {
   const ecosystemId = options.ecosystemId.trim();
   if (!UUID_RE.test(ecosystemId)) {
-    throw new Error("Invalid workspace id for image upload.");
+    throw new ProductImageUploadError("invalidWorkspace");
   }
 
   const ext = extensionFor(file);
@@ -85,7 +107,7 @@ export function buildProductImagePath(file: File, options: ProductImagePathOptio
   if (options.productId?.trim()) {
     const productId = options.productId.trim();
     if (!UUID_RE.test(productId)) {
-      throw new Error("Invalid product id for image upload.");
+      throw new ProductImageUploadError("invalidProduct");
     }
     return `${ecosystemId}/${productId}/${filename}`;
   }
@@ -96,14 +118,30 @@ export function buildProductImagePath(file: File, options: ProductImagePathOptio
   return `${ecosystemId}/${draftKey}/${filename}`;
 }
 
-export function validateProductImageFile(file: File): string | null {
+function validateProductImageFile(file: File): void {
   if (!ALLOWED_MIME_TYPES.has(file.type)) {
-    return "Use JPEG, PNG, WebP, or GIF images only.";
+    throw new ProductImageUploadError("invalidType");
   }
   if (file.size > MAX_BYTES) {
-    return "Image must be 5 MB or smaller.";
+    throw new ProductImageUploadError("tooLarge");
   }
-  return null;
+}
+
+function storageFailure(status: number): UploadFailure {
+  switch (status) {
+    case 401:
+      return "signIn";
+    case 403:
+      return "forbidden";
+    case 413:
+      return "storageSizeLimit";
+    case 415:
+      return "storageType";
+    case 429:
+      return "throttled";
+    default:
+      return status === 404 || status >= 500 ? "unavailable" : "rejected";
+  }
 }
 
 /**
@@ -112,19 +150,16 @@ export function validateProductImageFile(file: File): string | null {
  * Path must start with the user's ecosystem_id (enforced by storage RLS V26).
  */
 export async function uploadProductImage(file: File, objectPath?: string): Promise<string> {
-  const validationError = validateProductImageFile(file);
-  if (validationError) {
-    throw new Error(validationError);
-  }
+  validateProductImageFile(file);
 
   const token = getAccessToken();
   if (!token) {
-    throw new Error("You must be logged in to upload images.");
+    throw new ProductImageUploadError("signIn");
   }
 
   const path = (objectPath ?? "").replace(/^\/+/, "");
   if (!path) {
-    throw new Error("Image path is required.");
+    throw new ProductImageUploadError("missingPath");
   }
 
   const encodedPath = path
@@ -132,29 +167,26 @@ export async function uploadProductImage(file: File, objectPath?: string): Promi
     .map((segment) => encodeURIComponent(segment))
     .join("/");
 
-  const response = await fetch(
-    `${supabaseUrl()}/storage/v1/object/${PRODUCT_IMAGES_BUCKET}/${encodedPath}`,
-    {
+  const endpoint = `${supabaseUrl()}/storage/v1/object/${PRODUCT_IMAGES_BUCKET}/${encodedPath}`;
+  const apiKey = supabaseAnonKey();
+  let response: Response;
+  try {
+    response = await fetch(endpoint, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,
-        apikey: supabaseAnonKey(),
+        apikey: apiKey,
         "Content-Type": file.type,
         "x-upsert": "true",
       },
       body: file,
-    },
-  );
+    });
+  } catch {
+    throw new ProductImageUploadError("network");
+  }
 
   if (!response.ok) {
-    let detail = "Upload failed";
-    try {
-      const body = (await response.json()) as { message?: string; error?: string };
-      detail = body.message ?? body.error ?? detail;
-    } catch {
-      detail = (await response.text()) || detail;
-    }
-    throw new Error(detail);
+    throw new ProductImageUploadError(storageFailure(response.status));
   }
 
   return productImagePublicUrl(path);

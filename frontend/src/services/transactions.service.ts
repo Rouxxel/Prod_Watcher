@@ -1,3 +1,4 @@
+import { saveDownload } from "@/lib/download";
 import type { CartItem, ProductUnits, Transaction, WorkspaceSettings } from "@/types";
 import { apiGet, apiGetBlob, apiPost, isApiError } from "./api";
 import { postOnce } from "./posting";
@@ -141,12 +142,7 @@ export const transactionsService = {
     const id = encodeURIComponent(operationId);
     const file = await apiGetBlob(`${fiscalDocumentsPath(transactionId)}/${id}/reprint`, "*/*");
     const extension = fiscalFileExtensions.get(file.type.split(";")[0]) ?? "bin";
-    const url = URL.createObjectURL(file);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `fiscal-document-${id}.${extension}`;
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    saveDownload(file, `fiscal-document-${id}.${extension}`);
   },
 
   async list(): Promise<Transaction[]> {

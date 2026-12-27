@@ -26,6 +26,9 @@ import com.prodwatch.api.util.CustomLogger;
 import com.prodwatch.api.util.Validators;
 
 import java.io.IOException;
+import java.util.List;
+
+import org.springframework.validation.FieldError;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -63,7 +66,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<ErrorResponse> handleNotFound(ResourceNotFoundException ex) {
-        return build(HttpStatus.NOT_FOUND, ex.getMessage());
+        return build(HttpStatus.NOT_FOUND, ex.getMessage(), ex.getCode(), null);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -85,7 +88,27 @@ public class GlobalExceptionHandler {
                 })
                 .filter(value -> !value.equals("VALIDATION_FAILED"))
                 .findFirst().orElse("VALIDATION_FAILED");
-        return build(HttpStatus.BAD_REQUEST, detail, code, null);
+        var issues = ex.getBindingResult().getFieldErrors().stream()
+                .map(GlobalExceptionHandler::validationIssue)
+                .distinct()
+                .limit(8)
+                .toList();
+        return build(HttpStatus.BAD_REQUEST, detail, code, null, issues);
+    }
+
+    private static ErrorResponse.ValidationIssue validationIssue(FieldError error) {
+        String path = error.getField();
+        String field = path.substring(path.lastIndexOf('.') + 1).replaceFirst("\\[\\d+\\]$", "");
+        String constraint = error.getCode();
+        String reason = switch (constraint == null ? "" : constraint) {
+            case "NotNull", "NotBlank", "NotEmpty" -> "required";
+            case "Size", "Length" -> "size";
+            case "Min", "Max", "DecimalMin", "DecimalMax", "Digits", "Positive", "PositiveOrZero",
+                    "Negative", "NegativeOrZero" -> "range";
+            case "Pattern", "Email", "typeMismatch" -> "format";
+            default -> "invalid";
+        };
+        return new ErrorResponse.ValidationIssue(field, reason);
     }
 
     private static String productValidationCode(String field) {
@@ -104,12 +127,14 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler({ServletRequestBindingException.class, MethodArgumentTypeMismatchException.class})
     public ResponseEntity<ErrorResponse> handleInvalidParameter(Exception ex) {
-        return build(HttpStatus.BAD_REQUEST, "Missing or invalid request parameter or header", "VALIDATION_FAILED", null);
+        return build(HttpStatus.BAD_REQUEST, "Missing or invalid request parameter or header", "VALIDATION_FAILED",
+                null, List.of(new ErrorResponse.ValidationIssue(null, "parameter")));
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> handleUnreadableBody(HttpMessageNotReadableException ex) {
-        return build(HttpStatus.BAD_REQUEST, "Request body contains invalid data", "VALIDATION_FAILED", null);
+        return build(HttpStatus.BAD_REQUEST, "Request body contains invalid data", "VALIDATION_FAILED",
+                null, List.of(new ErrorResponse.ValidationIssue(null, "body")));
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
@@ -202,12 +227,17 @@ public class GlobalExceptionHandler {
 
     private ResponseEntity<ErrorResponse> build(HttpStatus status, String detail, String code,
             ErrorResponse.StockParameters params) {
+        return build(status, detail, code, params, List.of());
+    }
+
+    private ResponseEntity<ErrorResponse> build(HttpStatus status, String detail, String code,
+            ErrorResponse.StockParameters params, List<ErrorResponse.ValidationIssue> issues) {
         if (status.is5xxServerError()) {
             CustomLogger.error(status.value() + " " + status.getReasonPhrase() + ": " + detail);
         } else {
             CustomLogger.warning(status.value() + " " + status.getReasonPhrase() + ": " + detail);
         }
-        ErrorResponse body = new ErrorResponse(status.value(), status.getReasonPhrase(), detail, code, params);
+        ErrorResponse body = new ErrorResponse(status.value(), status.getReasonPhrase(), detail, code, params, issues);
         return ResponseEntity.status(status).body(body);
     }
 }

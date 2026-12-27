@@ -31,7 +31,7 @@ public class SignupEmailService {
 
     public void assertEmailAvailable(String email) {
         if (!isEmailAvailable(email)) {
-            throw new BusinessRuleException(EMAIL_TAKEN_MESSAGE);
+            throw new BusinessRuleException(EMAIL_TAKEN_MESSAGE, "USER_EMAIL_ALREADY_REGISTERED");
         }
     }
 

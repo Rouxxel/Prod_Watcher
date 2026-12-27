@@ -295,6 +295,6 @@ public class SupplierReceiptService {
     }
 
     private static ResourceNotFoundException notFound() {
-        return new ResourceNotFoundException("Supplier receipt not found");
+        return new ResourceNotFoundException("Supplier receipt not found", "SUPPLIER_RECEIPT_NOT_FOUND");
     }
 }

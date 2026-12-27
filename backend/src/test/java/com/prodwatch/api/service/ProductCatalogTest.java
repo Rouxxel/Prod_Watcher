@@ -324,7 +324,10 @@ class ProductCatalogTest extends AbstractIntegrationTest {
                                  "warehouseId":"%s","lowStockThreshold":6,"images":[]}
                                 """.formatted(warehouse.getId())))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_PRODUCT_NAME"));
+                .andExpect(jsonPath("$.code").value("INVALID_PRODUCT_NAME"))
+                .andExpect(jsonPath("$.validationIssues[0].field").value("name"))
+                .andExpect(jsonPath("$.validationIssues[0].reason").value("required"))
+                .andExpect(jsonPath("$.validationIssues[0].rejectedValue").doesNotExist());
     }
 
     @Test
