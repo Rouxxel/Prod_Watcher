@@ -94,7 +94,7 @@ GitHub Actions workflows run on pull requests and pushes to `main`:
 
 ## More docs
 
-- [`docs/DATABASE_SCHEMA.md`](docs/DATABASE_SCHEMA.md) — schema, views, and multi-tenancy
-- [`docs/SUPABASE_SETUP.md`](docs/SUPABASE_SETUP.md) — Supabase project setup
+- [`documentation/database/schema.md`](documentation/database/schema.md) — schema, views, and multi-tenancy
+- [`documentation/database/supabase-setup.md`](documentation/database/supabase-setup.md) — Supabase project setup
 - [`migrations/flyway/README.md`](migrations/flyway/README.md) — active Flyway history and baseline selection
 - [`backend/scripts/README.md`](backend/scripts/README.md) — dev seed scripts

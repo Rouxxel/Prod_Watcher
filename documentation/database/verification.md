@@ -7,8 +7,8 @@ The Phase 8 counts and checklist below document the early Supabase demo snapshot
 ## Quick steps to finish verification
 
 1. Start the backend against a development Supabase project with Auth and Storage provisioned. Let Flyway apply the current migration chain.
-2. Follow the [Acme Demo seed setup](../backend/scripts/README.md) to provision the accounts and post activity through the backend.
-3. Use the [disposable seed fixture](../backend/src/test/postgres/verify-demo-seed.py) to verify replay, role scope, ledger, receipt, costing and settlement on the packaged application.
+2. Follow the [Acme Demo seed setup](../../backend/scripts/README.md) to provision the accounts and post activity through the backend.
+3. Use the [disposable seed fixture](../../backend/src/test/postgres/verify-demo-seed.py) to verify replay, role scope, ledger, receipt, costing and settlement on the packaged application.
 
 ---
 
@@ -22,7 +22,7 @@ The Phase 8 counts and checklist below document the early Supabase demo snapshot
 | `stock_movements`, `audit_entries`, `transactions` | Historical `seed_demo_activity()` RPC |
 | `inventory_balances` | View over `stock_movements` |
 
-See [`backend/scripts/README.md`](../backend/scripts/README.md).
+See [`backend/scripts/README.md`](../../backend/scripts/README.md).
 
 ---
 
@@ -80,7 +80,7 @@ Query: section 7 in `verify-database.sql`.
 | Roles in `user_roles` | `verify-database.sql` §5 |
 | `has_role()` works | `verify-database.sql` §6 |
 | Devon inactive | `is_active_user` = false; Auth ban in Dashboard |
-| Auth redirect URLs | [`SUPABASE_SETUP.md`](SUPABASE_SETUP.md) |
+| Auth redirect URLs | [Supabase setup](supabase-setup.md) |
 | Bootstrap sign-up guard |
 | Admin-provisioned skip confirm | Seed script uses `email_confirm: true` |
 
@@ -105,7 +105,7 @@ Query: section 7 in `verify-database.sql`.
 
 ## Flyway + manual SQL Editor
 
-Follow the [active Flyway migration guide](../migrations/flyway/README.md) for new and existing installations.
+Follow the [active Flyway migration guide](../../migrations/flyway/README.md) for new and existing installations.
 
 ---
 

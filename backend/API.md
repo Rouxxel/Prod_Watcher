@@ -1105,8 +1105,8 @@ Per-endpoint limits are defined in `src/main/resources/core_specs/configuration/
 ## Related docs
 
 - [`README.md`](README.md) — setup, env vars, Docker, Render
-- [`docs/DATABASE_SCHEMA.md`](../docs/DATABASE_SCHEMA.md) — Postgres schema reference
-- [`docs/SUPABASE_SETUP.md`](../docs/SUPABASE_SETUP.md) — Supabase project configuration
+- [`documentation/database/schema.md`](../documentation/database/schema.md) — Postgres schema reference
+- [`documentation/database/supabase-setup.md`](../documentation/database/supabase-setup.md) — Supabase project configuration
 - [`frontend/README.md`](../frontend/README.md) — frontend deploy and CORS
 
 ## Physical inventory counts

@@ -5,8 +5,8 @@
 | Resource | Location |
 | --- | --- |
 | **API reference** | [`API.md`](API.md) |
-| Database schema | [`docs/DATABASE_SCHEMA.md`](../docs/DATABASE_SCHEMA.md) |
-| Supabase setup | [`docs/SUPABASE_SETUP.md`](../docs/SUPABASE_SETUP.md) |
+| Database schema | [`documentation/database/schema.md`](../documentation/database/schema.md) |
+| Supabase setup | [`documentation/database/supabase-setup.md`](../documentation/database/supabase-setup.md) |
 | Frontend app | [`frontend/README.md`](../frontend/README.md) |
 
 Base package: **`com.prodwatch.api`**. Gradle project: **`prodwatch-api`**.
@@ -28,7 +28,7 @@ Each business is an **ecosystem**. The API enforces `ecosystem_id` on every tena
 
 **Defense in depth:** Postgres RLS and storage policies (greenfield V12 and V13) scope direct Supabase access; Java API uses service role and enforces tenancy in services.
 
-See [`../migrations/flyway/README.md`](../migrations/flyway/README.md), [`docs/DATABASE_SCHEMA.md`](../docs/DATABASE_SCHEMA.md), and [`API.md`](API.md) (`UserResponse.ecosystemId`).
+See [`../migrations/flyway/README.md`](../migrations/flyway/README.md), [`documentation/database/schema.md`](../documentation/database/schema.md), and [`API.md`](API.md) (`UserResponse.ecosystemId`).
 
 ---
 
@@ -37,7 +37,7 @@ See [`../migrations/flyway/README.md`](../migrations/flyway/README.md), [`docs/D
 ### 1. Prerequisites
 
 - JDK 17+
-- Supabase project with Postgres + Auth ([`docs/SUPABASE_SETUP.md`](../docs/SUPABASE_SETUP.md))
+- Supabase project with Postgres + Auth ([`documentation/database/supabase-setup.md`](../documentation/database/supabase-setup.md))
 
 ### 2. Configure environment
 
