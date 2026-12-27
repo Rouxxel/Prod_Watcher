@@ -110,7 +110,7 @@ public class AuthController {
     public LoginResponse confirmEmail(@Valid @RequestBody ConfirmEmailRequest body) {
         AuthSession session = supabaseAuthService.verifySignupToken(body.token());
         if (session.userId() == null) {
-            throw new BusinessRuleException("Invalid confirmation token");
+            throw new BusinessRuleException("Invalid confirmation token", "AUTH_CONFIRMATION_INVALID");
         }
         authBootstrapService.ensureAdminRoleFromSignup(session.userId(), session.signupBusinessName());
         UserResponse user = userService.getForAuthSession(session.userId());

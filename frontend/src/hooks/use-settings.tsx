@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useI18n } from "@/hooks/use-i18n";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { settingsService } from "@/services/settings.service";
+import { toastApiError } from "@/lib/api-error";
 import type { WorkspaceSettings, WorkspaceSettingsUpdate } from "@/types";
 
 const DEFAULT_TAX_RATE = 0.16;
@@ -27,9 +28,15 @@ export const useCurrencies = (enabled = true) =>
 
 export const useUpdateSettings = () => {
   const qc = useQueryClient();
+  const { t } = useI18n();
   return useMutation({
     mutationFn: (input: WorkspaceSettingsUpdate) => settingsService.update(input),
     onSuccess: (settings) => qc.setQueryData(["settings"], settings),
+    onError: (err, input) =>
+      toastApiError(
+        err,
+        t(input.businessMode ? "management.modeError" : "management.saveSettingsError"),
+      ),
   });
 };
 

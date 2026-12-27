@@ -153,10 +153,7 @@ function SettingsPage() {
       { businessMode: mode },
       {
         onSuccess: () => notify.success(t("management.modeUpdated")),
-        onError: (err) => {
-          setPreference(previous);
-          toastApiError(err, t("management.modeError"));
-        },
+        onError: () => setPreference(previous),
       },
     );
   };
@@ -193,7 +190,6 @@ function SettingsPage() {
 
     updateSettings.mutate(patch, {
       onSuccess: () => validation.saved(t("management.settings")),
-      onError: (err) => toastApiError(err, t("management.saveSettingsError")),
     });
   };
 
@@ -578,7 +574,29 @@ function TaxScheduleSettings({ timeZone }: { timeZone: string }) {
   const [percent, setPercent] = useState("");
   const [exempt, setExempt] = useState(false);
   const [error, setError] = useState<Parameters<typeof t>[0] | null>(null);
-  const addRate = useMutation({ mutationFn: settingsService.addTaxRate });
+  const addRate = useMutation({
+    mutationFn: settingsService.addTaxRate,
+    onError: (err) => {
+      toastApiError(err, t("management.taxSchedule.saveError"));
+      if (isApiError(err)) {
+        if (err.status === 403) {
+          setError("management.adminRequired");
+          return;
+        }
+        switch (err.code) {
+          case "INVALID_TAX_PERIOD":
+            setError("management.taxSchedule.periodInvalid");
+            return;
+          case "DUPLICATE_TAX_PERIOD":
+            setError("management.taxSchedule.duplicate");
+            return;
+          case "INVALID_TAX_RATE":
+            setError("management.taxSchedule.rateInvalid");
+            return;
+        }
+      }
+    },
+  });
   const dates = useMemo(
     () =>
       new Intl.DateTimeFormat(language, {
@@ -633,26 +651,6 @@ function TaxScheduleSettings({ timeZone }: { timeZone: string }) {
         setStart("");
         setEnd("");
         validation.saved(t("management.taxSchedule.title"));
-      },
-      onError: (err) => {
-        if (isApiError(err)) {
-          if (err.status === 403) {
-            setError("management.adminRequired");
-            return;
-          }
-          switch (err.code) {
-            case "INVALID_TAX_PERIOD":
-              setError("management.taxSchedule.periodInvalid");
-              return;
-            case "DUPLICATE_TAX_PERIOD":
-              setError("management.taxSchedule.duplicate");
-              return;
-            case "INVALID_TAX_RATE":
-              setError("management.taxSchedule.rateInvalid");
-              return;
-          }
-        }
-        toastApiError(err, t("management.taxSchedule.saveError"));
       },
     });
   };

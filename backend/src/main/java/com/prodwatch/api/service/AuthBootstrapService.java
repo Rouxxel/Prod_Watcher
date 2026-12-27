@@ -79,7 +79,7 @@ public class AuthBootstrapService {
                 .getResultList()
                 .stream()
                 .findFirst()
-                .orElseThrow(() -> new BusinessRuleException("Profile not found for user"));
+                .orElseThrow(() -> new BusinessRuleException("Profile not found for user", "AUTH_PROFILE_UNAVAILABLE"));
 
         if (profile.getEcosystem() != null) {
             return profile.getEcosystem();
@@ -95,7 +95,7 @@ public class AuthBootstrapService {
     private void assignAdminRole(UUID userId) {
         Profile profile = profileRepository
                 .findById(userId)
-                .orElseThrow(() -> new BusinessRuleException("Profile not found for user"));
+                .orElseThrow(() -> new BusinessRuleException("Profile not found for user", "AUTH_PROFILE_UNAVAILABLE"));
 
         userRoleRepository
                 .findByUser_Id(userId)

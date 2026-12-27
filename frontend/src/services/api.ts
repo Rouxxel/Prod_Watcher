@@ -2,6 +2,17 @@ import { clearAccessToken, getAccessToken } from "@/lib/auth-token";
 import { captureApiError } from "@/lib/error-capture";
 
 type StockParameters = { requested: number; available: number };
+const validationReasons = [
+  "required",
+  "size",
+  "range",
+  "format",
+  "invalid",
+  "parameter",
+  "body",
+] as const;
+type ValidationReason = (typeof validationReasons)[number];
+export type ValidationIssue = { field?: string; reason: ValidationReason };
 
 export class ApiError extends Error {
   readonly status: number;
@@ -13,6 +24,7 @@ export class ApiError extends Error {
     detail: string,
     readonly code?: string,
     readonly params?: StockParameters,
+    readonly validationIssues: ValidationIssue[] = [],
   ) {
     super(detail);
     this.name = "ApiError";
@@ -35,7 +47,12 @@ type RequestOptions = {
 function getBaseUrl(): string {
   const base = import.meta.env.VITE_API_BASE_URL;
   if (!base) {
-    throw new Error("VITE_API_BASE_URL is not configured");
+    throw new ApiError(
+      0,
+      "API configuration error",
+      "API base URL is missing",
+      "API_CONFIGURATION_MISSING",
+    );
   }
   return base.replace(/\/$/, "");
 }
@@ -54,11 +71,26 @@ function isQuantity(value: unknown): value is number {
   );
 }
 
+function readValidationIssues(value: unknown): ValidationIssue[] {
+  if (!Array.isArray(value)) return [];
+  const issues: ValidationIssue[] = [];
+  for (const issue of value.slice(0, 8)) {
+    if (issue && validationReasons.includes(issue.reason)) {
+      issues.push({
+        field: typeof issue.field === "string" ? issue.field : undefined,
+        reason: issue.reason,
+      });
+    }
+  }
+  return issues;
+}
+
 async function parseErrorBody(res: Response): Promise<{
   error: string;
   detail: string;
   code?: string;
   params?: StockParameters;
+  validationIssues?: ValidationIssue[];
 }> {
   try {
     const data = await res.json();
@@ -67,6 +99,7 @@ async function parseErrorBody(res: Response): Promise<{
       error: typeof data?.error === "string" ? data.error : res.statusText,
       detail: typeof data?.detail === "string" ? data.detail : res.statusText,
       code: typeof data?.code === "string" ? data.code : undefined,
+      validationIssues: readValidationIssues(data?.validationIssues),
       params:
         data?.code === "INSUFFICIENT_STOCK" &&
         isQuantity(params?.requested) &&
@@ -110,14 +143,23 @@ async function requestRaw(
     }
   }
 
+  const url = buildUrl(path);
+  let requestBody: BodyInit | undefined;
+  try {
+    requestBody = body instanceof Blob || body === undefined ? body : JSON.stringify(body);
+  } catch {
+    throw new ApiError(
+      0,
+      "Invalid request data",
+      "Request data could not be encoded",
+      "API_REQUEST_ENCODING",
+    );
+  }
+
   let res: Response;
   const errorContext = { method, path };
   try {
-    res = await fetch(buildUrl(path), {
-      method,
-      headers,
-      body: body instanceof Blob ? body : body !== undefined ? JSON.stringify(body) : undefined,
-    });
+    res = await fetch(url, { method, headers, body: requestBody });
   } catch {
     const networkError = new ApiError(0, "Network Error", "Could not reach the server");
     captureApiError(networkError, errorContext);
@@ -130,8 +172,8 @@ async function requestRaw(
   }
 
   if (!res.ok) {
-    const { error, detail, code, params } = await parseErrorBody(res);
-    const apiError = new ApiError(res.status, error, detail, code, params);
+    const { error, detail, code, params, validationIssues } = await parseErrorBody(res);
+    const apiError = new ApiError(res.status, error, detail, code, params, validationIssues);
     captureApiError(apiError, errorContext);
     throw apiError;
   }
@@ -150,16 +192,31 @@ async function request<T>(
     return undefined as T;
   }
 
-  const text = await res.text();
-  if (!text) {
-    return undefined as T;
+  try {
+    const text = await res.text();
+    return text ? (JSON.parse(text) as T) : (undefined as T);
+  } catch {
+    throw new ApiError(
+      res.status,
+      "Unreadable response",
+      "Could not read the response",
+      "API_RESPONSE_UNREADABLE",
+    );
   }
-
-  return JSON.parse(text) as T;
 }
 
 export async function apiGetBlob(path: string, accept = "text/csv"): Promise<Blob> {
-  return (await requestRaw("GET", path, undefined, { accept })).blob();
+  const res = await requestRaw("GET", path, undefined, { accept });
+  try {
+    return await res.blob();
+  } catch {
+    throw new ApiError(
+      res.status,
+      "Unreadable download",
+      "Could not read the download",
+      "API_DOWNLOAD_UNREADABLE",
+    );
+  }
 }
 
 export function apiGet<T>(path: string, options?: RequestOptions): Promise<T> {

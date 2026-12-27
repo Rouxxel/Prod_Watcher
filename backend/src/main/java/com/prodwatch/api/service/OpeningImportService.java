@@ -114,7 +114,7 @@ public class OpeningImportService {
 
     private OpeningImportResult requireReceipt(UUID tenant, UUID key, CurrentUser user) {
         Receipt receipt = find(tenant, key);
-        if (receipt == null) throw new ResourceNotFoundException("Opening import not found");
+        if (receipt == null) throw importNotFound();
         requireReceiptSites(tenant, key, user);
         return receipt.result();
     }
@@ -127,7 +127,11 @@ public class OpeningImportService {
                 where r.ecosystem_id = ? and r.import_key = ?
                 """, UUID.class, tenant, key);
         if (sites.isEmpty() || !sites.stream().allMatch(scope::allows))
-            throw new ResourceNotFoundException("Opening import not found");
+            throw importNotFound();
+    }
+
+    private static ResourceNotFoundException importNotFound() {
+        return new ResourceNotFoundException("Opening import not found", "OPENING_IMPORT_NOT_FOUND");
     }
 
     private static UUID authorizedWorkspace(CurrentUser user) {

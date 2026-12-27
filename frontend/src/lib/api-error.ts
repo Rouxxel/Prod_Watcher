@@ -1,63 +1,78 @@
-import { browserLanguage, uiMessage as t } from "@/lib/i18n/language";
+import { apiReasonKey } from "@/lib/api-error-reasons";
 import { captureApiError, type ApiErrorContext } from "@/lib/error-capture";
-import { notify, validation } from "@/lib/notify";
-import { isApiError } from "@/services/api";
+import { browserLanguage, uiMessage as t } from "@/lib/i18n/language";
+import { notify } from "@/lib/notify";
+import { isApiError, type ValidationIssue } from "@/services/api";
 
-export function validationMessageKey(code?: string) {
-  switch (code) {
-    case "OPERATION_KEY_CONFLICT":
-      return "common.conflictHelp";
-    case "INVALID_EMAIL":
-      return "common.emailHelp";
-    case "INVALID_QUANTITY":
-      return "common.quantityHelp";
-    case "INVALID_SKU":
-      return "common.checkSku";
-    case "SKU_ALREADY_EXISTS":
-      return "stock.products.skuTaken";
-    case "BARCODE_ALREADY_EXISTS":
-      return "stock.products.barcodeTaken";
-    case "INVALID_BARCODE":
-      return "stock.products.barcodeInvalid";
-    case "CASE_BARCODE_REQUIRES_CONVERSION":
-      return "stock.products.caseSizeRequired";
-    case "INVALID_CASE_CONVERSION":
-      return "stock.products.caseSizeInvalid";
-    case "INVALID_PRODUCT_UNIT_PRECISION":
-      return "stock.products.unitPrecisionInvalid";
-    case "PRODUCT_PRECISION_IN_USE":
-      return "stock.products.unitPrecisionInUse";
-    case "PRODUCT_BASE_UNIT_FIXED":
-      return "stock.products.baseUnitFixed";
-    case "SUPPLIER_PART_ALREADY_ASSIGNED":
-      return "stock.products.supplierPartTaken";
-    case "DUPLICATE_SUPPLIER_PART":
-      return "stock.products.supplierPartRepeated";
-    case "INVALID_SUPPLIER_REFERENCE":
-      return "stock.products.supplierReferenceInvalid";
-    case "INVALID_PRODUCT_NAME":
-      return "stock.products.nameInvalid";
-    case "INVALID_PRODUCT_CATEGORY":
-      return "stock.products.categoryInvalid";
-    case "INVALID_PRODUCT_PRICE":
-      return "stock.products.priceInvalid";
-    case "PRODUCT_PRICE_PRECISION":
-      return "stock.products.pricePrecision";
-    case "PRODUCT_PRICE_TOO_LARGE":
-      return "stock.products.priceTooLarge";
-    case "PRODUCT_PRICE_REQUIRED":
-      return "stock.products.priceRequired";
-    case "INVALID_PRODUCT_CURRENCY":
-      return "stock.products.currencyInvalid";
-    case "PRODUCT_WAREHOUSE_REQUIRED":
-      return "stock.products.warehouseRequired";
-    case "INVALID_PRODUCT_LOW_STOCK":
-      return "stock.products.lowStockInvalid";
-    case "INVALID_PRODUCT_IMAGE":
-      return "stock.products.imageInvalid";
-    case "VALIDATION_FAILED":
-      return "common.invalid";
+export const validationMessageKey = apiReasonKey;
+
+const fieldLabels: Record<string, string> = {
+  address: "errors.fieldAddress",
+  category: "errors.fieldCategory",
+  currency: "errors.fieldCurrency",
+  email: "errors.fieldEmail",
+  name: "errors.fieldName",
+  password: "errors.fieldPassword",
+  price: "errors.fieldPrice",
+  priceCurrency: "errors.fieldCurrency",
+  qty: "errors.fieldQuantity",
+  quantity: "errors.fieldQuantity",
+  sku: "errors.fieldSku",
+  warehouseId: "errors.fieldWarehouse",
+};
+
+const statusReasons: Record<number, string> = {
+  0: "common.networkHelp",
+  400: "common.invalid",
+  401: "common.signIn",
+  403: "common.deniedHelp",
+  404: "errors.requestUnavailable",
+  405: "errors.requestUnsupported",
+  408: "errors.requestTimedOut",
+  409: "common.conflictHelp",
+  410: "errors.requestUnavailable",
+  412: "common.conflictHelp",
+  413: "errors.requestTooLarge",
+  415: "errors.requestFormat",
+  422: "common.invalid",
+  429: "common.rateHelp",
+  500: "errors.serverFailure",
+  502: "errors.serviceUnavailable",
+  503: "errors.serviceUnavailable",
+  504: "errors.requestTimedOut",
+};
+
+function validationIssueText({ field, reason }: ValidationIssue): string | undefined {
+  if (reason === "body") return t("errors.requestBody");
+  if (reason === "parameter") return t("errors.requestParameter");
+  if (!field || !Object.hasOwn(fieldLabels, field)) return undefined;
+  return t(`errors.field.${reason}`, { field: t(fieldLabels[field]) });
+}
+
+export function apiErrorReason(err: unknown): string {
+  if (!isApiError(err)) return t("errors.unknownFailure");
+
+  if (err.code === "INSUFFICIENT_STOCK" && err.params) {
+    const numbers = new Intl.NumberFormat(browserLanguage(), { maximumFractionDigits: 3 });
+    return t("common.stockShortfall", {
+      requested: numbers.format(err.params.requested),
+      available: numbers.format(err.params.available),
+    });
   }
+
+  if (
+    err.code === "VALIDATION_FAILED" ||
+    (!err.code && (err.status === 400 || err.status === 422))
+  ) {
+    const issues = err.validationIssues.map(validationIssueText).filter(Boolean);
+    if (issues.length) return [...new Set(issues)].slice(0, 3).join(" ");
+  }
+
+  return t(
+    apiReasonKey(err.code) ??
+      statusReasons[err.status] ??
+      (err.status >= 500 ? "errors.serverFailure" : "errors.unknownFailure"),
+  );
 }
 
 export function toastApiError(
@@ -66,48 +81,26 @@ export function toastApiError(
   context?: ApiErrorContext,
 ): void {
   captureApiError(err, context);
+  const reason = apiErrorReason(err);
 
   if (isApiError(err)) {
-    if (err.status === 401) {
-      if (typeof window !== "undefined") {
-        const path = window.location.pathname;
-        if (path !== "/login" && path !== "/signup" && path !== "/confirm-email") {
-          notify.warning(t("common.session"), t("common.signIn"));
-        }
+    if (err.status === 401 && !apiReasonKey(err.code)) {
+      if (
+        typeof window !== "undefined" &&
+        !["/login", "/signup", "/confirm-email"].includes(window.location.pathname)
+      ) {
+        notify.warning(t("common.session"), reason);
       }
       return;
     }
-    if (err.status === 403) {
-      validation.unauthorized();
-      return;
+
+    if (fallback === t("common.request")) {
+      if (err.status === 403) fallback = t("common.denied");
+      if (err.status === 429) fallback = t("common.rate");
+      if (err.status === 0 && !err.code) fallback = t("common.network");
+      if (err.code === "INSUFFICIENT_STOCK") fallback = t("common.stock");
     }
-    if (err.status === 409 && err.code === "INSUFFICIENT_STOCK") {
-      const numbers = new Intl.NumberFormat(browserLanguage(), { maximumFractionDigits: 3 });
-      notify.error(
-        t("common.stock"),
-        err.params
-          ? t("common.stockShortfall", {
-              requested: numbers.format(err.params.requested),
-              available: numbers.format(err.params.available),
-            })
-          : t("common.conflictHelp"),
-      );
-      return;
-    }
-    if (err.status === 429) {
-      validation.rateLimit();
-      return;
-    }
-    if (err.status === 0) {
-      validation.networkError();
-      return;
-    }
-    const key =
-      validationMessageKey(err.code) ??
-      (err.status === 400 || err.status === 422 ? "common.invalid" : "common.failed");
-    notify.error(fallback, t(key));
-    return;
   }
 
-  notify.error(fallback, t("common.failed"));
+  notify.error(fallback, reason);
 }

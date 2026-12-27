@@ -227,14 +227,16 @@ public class WarehouseService {
         UUID ecosystemId = TenantContext.requireEcosystemId(user);
         Warehouse warehouse = load(id, user);
         if (productRepository.existsByEcosystem_IdAndDefaultWarehouse_Id(ecosystemId, id)) {
-            throw new BusinessRuleException("Cannot delete warehouse assigned as default on products");
+            throw new BusinessRuleException("Cannot delete warehouse assigned as default on products",
+                    "WAREHOUSE_DEFAULT_FOR_PRODUCTS");
         }
         if (stockMovementRepository.existsByEcosystemIdAndWarehouseId(ecosystemId, id)) {
-            throw new BusinessRuleException("Cannot delete warehouse with stock movement history");
+            throw new BusinessRuleException("Cannot delete warehouse with stock movement history",
+                    "WAREHOUSE_HAS_HISTORY");
         }
         if (inventoryBalanceRepository.findById_WarehouseId(id).stream()
                 .anyMatch(b -> b.getQuantity().signum() > 0)) {
-            throw new BusinessRuleException("Cannot delete warehouse with remaining stock");
+            throw new BusinessRuleException("Cannot delete warehouse with remaining stock", "WAREHOUSE_HAS_STOCK");
         }
         warehouseRepository.delete(warehouse);
         auditService.logAt(user.getUserId(), "WAREHOUSE_DELETED", "warehouse", id, warehouse.getName(), warehouse.getId());

@@ -2,7 +2,8 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 import { createTranslator, type Language } from "@/lib/i18n/catalog";
 import { getAccessToken } from "@/lib/auth-token";
 import { authService } from "@/services/auth.service";
-import { toast } from "sonner";
+import { apiErrorReason } from "@/lib/api-error";
+import { notify } from "@/lib/notify";
 import { LANGUAGE_COOKIE } from "@/lib/i18n/language";
 
 type I18n = {
@@ -34,8 +35,8 @@ export function LanguageProvider({
       setSaving(true);
       try {
         await authService.setLanguage(next);
-      } catch {
-        toast.warning(createTranslator(next)("common.preferenceError"));
+      } catch (error) {
+        notify.warning(createTranslator(next)("common.preferenceError"), apiErrorReason(error));
       } finally {
         setSaving(false);
       }

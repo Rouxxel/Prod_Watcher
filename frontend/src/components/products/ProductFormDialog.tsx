@@ -48,21 +48,13 @@ import { useProductCategories, useProductDetails } from "@/hooks/queries";
 import {
   buildProductImagePath,
   isProductImageUploadEnabled,
+  ProductImageUploadError,
   uploadProductImage,
 } from "@/lib/storage";
 import { notify } from "@/lib/notify";
 
 const barcodeFields = ["baseBarcode", "caseBarcode"] as const;
 const barcodeMaxLength = 128;
-
-const uploadErrors = new Map<
-  string,
-  "stock.photos.invalidType" | "stock.photos.tooLarge" | "stock.photos.signIn"
->([
-  ["Use JPEG, PNG, WebP, or GIF images only.", "stock.photos.invalidType"],
-  ["Image must be 5 MB or smaller.", "stock.photos.tooLarge"],
-  ["You must be logged in to upload images.", "stock.photos.signIn"],
-] as const);
 
 interface Props {
   open: boolean;
@@ -308,7 +300,11 @@ export function ProductFormDialog({
     } catch (err) {
       notify.error(
         t("stock.photos.uploadFailed"),
-        t(uploadErrors.get(err instanceof Error ? err.message : "") ?? "stock.photos.uploadError"),
+        t(
+          err instanceof ProductImageUploadError
+            ? `stock.photos.${err.reason}`
+            : "stock.photos.uploadError",
+        ),
       );
     } finally {
       setUploadingImage(false);

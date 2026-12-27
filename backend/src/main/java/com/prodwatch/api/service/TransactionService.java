@@ -221,7 +221,7 @@ public class TransactionService {
                 .orElseThrow(() -> new ResourceNotFoundException("Transaction not found"));
         if (!visible(transaction, access.forUser(user))) throw new ResourceNotFoundException("Transaction not found");
         if (transaction.getStatus() != TransactionStatus.completed) {
-            throw new BusinessRuleException("Only completed transactions can be reversed");
+            throw new BusinessRuleException("Only completed transactions can be reversed", "SALE_NOT_REVERSIBLE");
         }
 
         Profile actor = profileRepository
@@ -307,7 +307,8 @@ public class TransactionService {
         }
         BigDecimal total = subtotal.add(tax);
         if (total.compareTo(BigDecimal.TEN.pow(10)) >= 0) {
-            throw new BusinessRuleException("Transaction total exceeds supported precision");
+            throw new BusinessRuleException("Transaction total exceeds supported precision",
+                    "SALE_TOTAL_TOO_LARGE");
         }
         SaleQuote quote = new SaleQuote(List.copyOf(items), subtotal, tax, total, currency, token(currency, items));
         return new PreparedSale(lines, quote, settings, saleTime);
@@ -546,7 +547,8 @@ public class TransactionService {
 
     private void assertAmountMatches(String field, BigDecimal actual, BigDecimal expected) {
         if (actual.setScale(expected.scale(), RoundingMode.HALF_UP).compareTo(expected) != 0) {
-            throw new BusinessRuleException("Invalid " + field + ": expected " + expected + ", got " + actual);
+            throw new BusinessRuleException("Invalid " + field + ": expected " + expected + ", got " + actual,
+                    "SALE_TOTAL_MISMATCH");
         }
     }
 

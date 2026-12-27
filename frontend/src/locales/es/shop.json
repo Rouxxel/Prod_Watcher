@@ -95,6 +95,7 @@
   "shop.payment.resume": "Reanudar pago",
   "shop.payment.retry": "Reintentar pago",
   "shop.payment.review": "Revisar pago",
+  "shop.payment.reviewError": "No se pudo cargar la revisión del pago",
   "shop.payment.short": "Los pagos no cubren el total.",
   "shop.payment.updated": "Los precios o tipos de cambio cambiaron. Revisa la cotización actualizada antes de confirmar.",
   "shop.print": "Imprimir recibo",

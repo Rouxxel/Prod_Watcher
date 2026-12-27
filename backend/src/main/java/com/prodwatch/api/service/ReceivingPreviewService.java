@@ -86,15 +86,19 @@ public class ReceivingPreviewService {
             RoleChecker.requireRole(actor, AppRole.admin, AppRole.warehouse_manager, AppRole.warehouse_worker);
             var order = orders.get(site, orderId, actor);
             if (!order.order().supplierId().equals(supplierId) || order.order().status() != PurchaseOrder.Status.ORDERED) {
-                throw new ResourceNotFoundException("Open purchase order not found");
+                throw openOrderNotFound();
             }
             return order;
         }
-        if (site != null || orderId != null) throw new ResourceNotFoundException("Open purchase order not found");
+        if (site != null || orderId != null) throw openOrderNotFound();
         if (suppliers.get(supplierId, actor).archivedAt() != null) {
             throw new BusinessRuleException("Supplier is archived", "SUPPLIER_ARCHIVED");
         }
         return null;
+    }
+
+    private static ResourceNotFoundException openOrderNotFound() {
+        return new ResourceNotFoundException("Open purchase order not found", "OPEN_PURCHASE_ORDER_NOT_FOUND");
     }
 
     private static BusinessRuleException exceededLimit() {

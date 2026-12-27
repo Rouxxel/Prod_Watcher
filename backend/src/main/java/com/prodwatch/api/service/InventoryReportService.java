@@ -89,13 +89,18 @@ public class InventoryReportService {
                 """, (rs, row) -> new Window(id, rs.getObject("business_day", LocalDate.class),
                     rs.getString("business_zone"), rs.getTimestamp("as_of").toInstant(), rs.getString("posting_snapshot")),
                 id, tenant, user.getUserId()).stream().findFirst()
-                .orElseThrow(() -> new ResourceNotFoundException("Report cutoff expired or unavailable"));
+                .orElseThrow(() -> new ResourceNotFoundException("Report cutoff expired or unavailable",
+                        "REPORT_CUTOFF_UNAVAILABLE"));
         var scope = access.forUser(user);
         if (filter.warehouseId() != null) {
-            scope.require(filter.warehouseId());
-            if (scope.workspaceWide() && !Boolean.TRUE.equals(jdbc.queryForObject(
-                    "select exists(select 1 from warehouses where ecosystem_id = ? and id = ?)",
-                    Boolean.class, tenant, filter.warehouseId()))) throw new ResourceNotFoundException("Warehouse not found");
+            boolean warehouseAvailable = scope.workspaceWide()
+                    ? Boolean.TRUE.equals(jdbc.queryForObject(
+                            "select exists(select 1 from warehouses where ecosystem_id = ? and id = ?)",
+                            Boolean.class, tenant, filter.warehouseId()))
+                    : scope.allows(filter.warehouseId());
+            if (!warehouseAvailable) {
+                throw new ResourceNotFoundException("Warehouse not found", "REPORT_WAREHOUSE_NOT_FOUND");
+            }
         }
         var params = new MapSqlParameterSource().addValue("tenant", tenant).addValue("user", user.getUserId())
                 .addValue("snapshot", window.snapshot()).addValue("asOf", Timestamp.from(window.asOf()))

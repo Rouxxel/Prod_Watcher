@@ -95,10 +95,11 @@ public class UserService {
         RoleChecker.requireAdmin(admin);
         UUID ecosystemId = TenantContext.requireEcosystemId(admin);
         if (dto.role() == AppRole.admin) {
-            throw new BusinessRuleException("Cannot provision admin via this endpoint");
+            throw new BusinessRuleException("Cannot provision admin via this endpoint",
+                    "USER_ADMIN_PROVISION_NOT_ALLOWED");
         }
         if (profileRepository.existsByEmail(dto.email())) {
-            throw new BusinessRuleException("Email already registered");
+            throw new BusinessRuleException("Email already registered", "USER_EMAIL_ALREADY_REGISTERED");
         }
 
         UUID userId = supabaseAuthService.createConfirmedUser(dto.email(), dto.password(), dto.name());
@@ -132,7 +133,8 @@ public class UserService {
 
         if (dto.role() != null) {
             if (dto.role() == AppRole.admin) {
-                throw new BusinessRuleException("Use promote-admin to grant admin role");
+                throw new BusinessRuleException("Use promote-admin to grant admin role",
+                        "USER_ADMIN_PROMOTION_REQUIRED");
             }
             userRole.setRole(dto.role());
             userRoleRepository.save(userRole);
@@ -168,13 +170,13 @@ public class UserService {
     @Transactional
     public UserResponse stepDownFromAdmin(AdminStepDownRequest dto, CurrentUser actor) {
         if (dto.role() == AppRole.admin) {
-            throw new BusinessRuleException("Cannot step down to admin role");
+            throw new BusinessRuleException("Cannot step down to admin role", "USER_STEPDOWN_ROLE_INVALID");
         }
 
         UUID ecosystemId = TenantContext.requireEcosystemId(actor);
         Profile profile = loadProfile(actor.getUserId(), actor);
         if (!profile.isActive()) {
-            throw new BusinessRuleException("Inactive users cannot step down from admin");
+            throw new BusinessRuleException("Inactive users cannot step down from admin", "USER_STEPDOWN_INACTIVE");
         }
 
         UserRole userRole = userRoleRepository
@@ -182,11 +184,12 @@ public class UserService {
                 .orElseThrow(() -> new ResourceNotFoundException("User role not found"));
 
         if (userRole.getRole() != AppRole.admin) {
-            throw new BusinessRuleException("Only admins can step down from admin");
+            throw new BusinessRuleException("Only admins can step down from admin", "USER_STEPDOWN_ADMIN_REQUIRED");
         }
 
         if (userRoleRepository.countActiveByRoleAndEcosystemId(AppRole.admin, ecosystemId) <= 1) {
-            throw new BusinessRuleException("Cannot step down while you are the only active admin");
+            throw new BusinessRuleException("Cannot step down while you are the only active admin",
+                    "USER_LAST_ACTIVE_ADMIN");
         }
 
         userRole.setRole(dto.role());
@@ -247,7 +250,7 @@ public class UserService {
         RoleChecker.requireAdmin(admin);
         UUID ecosystemId = TenantContext.requireEcosystemId(admin);
         if (admin.getUserId().equals(id)) {
-            throw new BusinessRuleException("You cannot delete your own account");
+            throw new BusinessRuleException("You cannot delete your own account", "USER_SELF_DELETE_NOT_ALLOWED");
         }
 
         Profile profile = loadProfile(id, admin);
@@ -256,12 +259,13 @@ public class UserService {
                 .orElseThrow(() -> new ResourceNotFoundException("User role not found"));
 
         if (userRole.getRole() == AppRole.admin) {
-            throw new BusinessRuleException("Cannot delete an admin account");
+            throw new BusinessRuleException("Cannot delete an admin account", "USER_ADMIN_DELETE_NOT_ALLOWED");
         }
 
         if (transactionRepository.existsByEcosystem_IdAndCashier_Id(ecosystemId, id)) {
             throw new BusinessRuleException(
-                    "Cannot delete user with POS transaction history. Deactivate the account instead.");
+                    "Cannot delete user with POS transaction history. Deactivate the account instead.",
+                    "USER_HAS_SALES_HISTORY");
         }
 
         auditService.log(admin.getUserId(), "USER_DELETED", "user", id, profile.getEmail(), profile.getName());
@@ -322,13 +326,14 @@ public class UserService {
     private void assertNotLastAdmin(UUID userId, AppRole role, UUID ecosystemId) {
         if (role == AppRole.admin
                 && userRoleRepository.countActiveByRoleAndEcosystemId(AppRole.admin, ecosystemId) <= 1) {
-            throw new BusinessRuleException("Cannot deactivate the last active admin");
+            throw new BusinessRuleException("Cannot deactivate the last active admin", "USER_LAST_ACTIVE_ADMIN");
         }
     }
 
     private void assertCanResetPassword(UUID actorId, UUID targetId, AppRole targetRole) {
         if (targetRole == AppRole.admin && !actorId.equals(targetId)) {
-            throw new BusinessRuleException("Cannot reset password for another admin");
+            throw new BusinessRuleException("Cannot reset password for another admin",
+                    "USER_ADMIN_PASSWORD_RESET_NOT_ALLOWED");
         }
     }
 }

@@ -8,6 +8,10 @@ Interactive docs: **[Swagger UI](/docs)** (OpenAPI at `/api-docs`).
 
 ---
 
+Error responses may include a stable `code` alongside `status`, `error` and `detail`. Clients can translate a recognized code into recovery guidance and fall back to the HTTP status for other responses.
+
+Request validation errors can also include up to eight `validationIssues`. Each issue has a `reason` (`required`, `size`, `range`, `format`, `invalid`, `parameter` or `body`) and an optional `field` name. The issue objects omit submitted values.
+
 ## Authentication
 
 Protected routes require a Supabase access token:
@@ -1148,7 +1152,7 @@ Each summary contains `id, productId, productName, fromWarehouseId, fromWarehous
 
 ## Inventory ledger reports
 
-`GET /api/v1/stock-movements/report` returns one row per SKU and warehouse with ledger history through the cutoff. It supports administrators, managers, warehouse workers and inspectors. Administrators see their workspace. Other readers see legs posted to their currently assigned warehouses. An explicit unauthorized site returns 404. A transfer across the authorization boundary reveals only the local leg.
+`GET /api/v1/stock-movements/report` returns one row per SKU and warehouse with ledger history through the cutoff. It supports administrators, managers, warehouse workers and inspectors. Administrators see their workspace. Other readers see legs posted to their currently assigned warehouses. An unavailable or unauthorized site returns 404 with `REPORT_WAREHOUSE_NOT_FOUND`. A transfer across the authorization boundary reveals only the local leg.
 
 | Parameter | Meaning |
 | --- | --- |
@@ -1168,7 +1172,7 @@ The summary returns `cutoff`, `businessDay`, `businessTimeZone`, `asOf`, `items`
 
 The indicative retail valuation multiplies on-hand stock by the selling price captured during workbook generation. It groups values by currency and quantities by unit, with warehouse subtotals. Zero-price stock is marked unpriced. Transit is reported separately and has no value in inventory totals. Decimal values above Excel's 15-significant-digit limit are stored as exact text. The XLSX response includes `X-Report-Cutoff` and `Cache-Control: no-store`. If workbook limits are exceeded, HTTP 422 returns `REPORT_WORKBOOK_LIMIT`. Request a smaller warehouse scope or an earlier business date to retry.
 
-A cutoff pins committed movements and shipment losses as well as the regional day boundaries. New or initially uncommitted backdated postings appear in a newly requested report. Location access is checked again on each request, and the displayed SKU and location labels are current. Each cutoff belongs to its original workspace and user, expires after 24 hours and returns 404 when unavailable. Request a new report to refresh it. Each new cutoff removes up to 128 expired records.
+A cutoff pins committed movements and shipment losses as well as the regional day boundaries. New or initially uncommitted backdated postings appear in a newly requested report. Location access is checked again on each request, and the displayed SKU and location labels are current. Each cutoff belongs to its original workspace and user, expires after 24 hours and returns 404 with `REPORT_CUTOFF_UNAVAILABLE` when unavailable. Request a new report to refresh it. Each new cutoff removes up to 128 expired records.
 
 `GET /api/v1/stock-movements/report/export.pdf` returns the same six report tables in one PDF. Set
 `section=products`, `warehouses`, `stock-movements` or `inventory-audit` to download one table. Omit `section`

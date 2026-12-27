@@ -140,7 +140,8 @@ public class ProductService {
     public PageResponse<ProductResponse> search(String category, String search, boolean lowStock, UUID warehouseId,
             CatalogSort sort, int page, int size, CurrentUser user) {
         if (page < 0 || size < 1 || size > 100) {
-            throw new BusinessRuleException("Page must be nonnegative and size must be between 1 and 100");
+            throw new BusinessRuleException("Page must be nonnegative and size must be between 1 and 100",
+                    "INVENTORY_PAGE_INVALID");
         }
         UUID tenant = TenantContext.requireEcosystemId(user);
         var scope = access.forUser(user);
@@ -188,7 +189,7 @@ public class ProductService {
         var scope = access.forUser(user);
         if (stockWarehouseId != null) scope.require(stockWarehouseId);
         if (barcode == null) {
-            throw new BusinessRuleException("A barcode is required");
+            throw new BusinessRuleException("A barcode is required", "INVALID_BARCODE");
         }
         validateBarcode(barcode);
         Product product = productRepository.findByBarcode(ecosystemId, barcode)
@@ -196,7 +197,8 @@ public class ProductService {
         Kind kind = barcode.equals(product.getBarcode(Kind.BASE)) ? Kind.BASE : Kind.CASE;
         BigDecimal baseUnitsPerScan = kind == Kind.BASE ? BigDecimal.ONE : product.getUnitsPerCase();
         if (baseUnitsPerScan == null) {
-            throw new BusinessRuleException("Case barcode requires a case conversion");
+            throw new BusinessRuleException("Case barcode requires a case conversion",
+                    "CASE_BARCODE_REQUIRES_CONVERSION");
         }
         return new ProductBarcodeResponse(toResponse(toMeta(product), stockWarehouseId, scope,
                 access.balances(user, product.getId()).getOrDefault(product.getId(), Map.of())), kind, baseUnitsPerScan);

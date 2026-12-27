@@ -90,7 +90,7 @@ public class SupabaseAuthService {
                         "email_confirm", true,
                         "user_metadata", Map.of("name", name)));
         if (body == null || !body.hasNonNull("id")) {
-            throw new BusinessRuleException("Supabase did not return a user id");
+            throw new BusinessRuleException("Supabase did not return a user id", "AUTH_SERVICE_UNAVAILABLE");
         }
         return UUID.fromString(body.get("id").asText());
     }
@@ -180,7 +180,7 @@ public class SupabaseAuthService {
 
     private AuthSession parseSession(JsonNode body) {
         if (body == null) {
-            throw new BusinessRuleException("Empty response from Supabase Auth");
+            throw new BusinessRuleException("Empty response from Supabase Auth", "AUTH_SERVICE_UNAVAILABLE");
         }
         String accessToken = textOrNull(body, "access_token");
         String refreshToken = textOrNull(body, "refresh_token");
@@ -215,13 +215,14 @@ public class SupabaseAuthService {
         CustomLogger.debug("Supabase auth error " + ex.getStatusCode() + ": " + responseBody);
         int status = ex.getStatusCode().value();
         if (isDuplicateEmailError(status, responseBody)) {
-            return new BusinessRuleException(SignupEmailService.EMAIL_TAKEN_MESSAGE);
+            return new BusinessRuleException(SignupEmailService.EMAIL_TAKEN_MESSAGE, "USER_EMAIL_ALREADY_REGISTERED");
         }
         if (isInvalidCredentialsError(status, responseBody)) {
             return new BusinessRuleException(
-                    "Invalid credentials, ensure the email is confirmed and password is correct");
+                    "Invalid credentials, ensure the email is confirmed and password is correct",
+                    "AUTH_INVALID_CREDENTIALS");
         }
-        return new BusinessRuleException("Authentication request failed: " + status);
+        return new BusinessRuleException("Authentication request failed: " + status, "AUTH_SERVICE_UNAVAILABLE");
     }
 
     private static boolean isInvalidCredentialsError(int status, String responseBody) {

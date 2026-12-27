@@ -10,6 +10,7 @@ import com.prodwatch.api.entity.AppRole;
 import com.prodwatch.api.entity.Product;
 import com.prodwatch.api.entity.StockMovementType;
 import com.prodwatch.api.entity.Warehouse;
+import com.prodwatch.api.error.BusinessRuleException;
 import com.prodwatch.api.error.InsufficientStockException;
 import com.prodwatch.api.repository.EcosystemRepository;
 import com.prodwatch.api.repository.ProductRepository;
@@ -80,6 +81,16 @@ class StockMovementServiceTest extends AbstractIntegrationTest {
                 TestFixtures.currentUser(TestFixtures.WORKER_ID, AppRole.warehouse_worker));
 
         assertThat(inventoryBalanceService.getStockForCheckout(product.getId(), warehouseA.getId())).isEqualByComparingTo("10");
+    }
+
+    @Test
+    void inboundMovementWithoutProviderHasItsOwnErrorCode() {
+        assertThatThrownBy(() -> stockMovementService.create(
+                        new StockMovementCreate(StockMovementType.IN, product.getId(), 10, null,
+                                warehouseA.getId(), null, null, null),
+                        TestFixtures.currentUser(TestFixtures.WORKER_ID, AppRole.warehouse_worker)))
+                .isInstanceOfSatisfying(BusinessRuleException.class,
+                        error -> assertThat(error.getCode()).isEqualTo("MOVEMENT_PROVIDER_REQUIRED"));
     }
 
     @Test

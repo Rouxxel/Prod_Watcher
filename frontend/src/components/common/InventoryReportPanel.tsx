@@ -4,7 +4,6 @@ import { useState } from "react";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { useI18n } from "@/hooks/use-i18n";
 import { toastApiError } from "@/lib/api-error";
-import { notify } from "@/lib/notify";
 import { dateTime } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -121,23 +120,13 @@ export function InventoryReportPanel({
       URL.revokeObjectURL(url);
     },
     onError: (err, { format }) => {
-      if (isApiError(err) && err.status === 404) {
-        notify.error(t("stock.report.downloadError"), t("stock.report.cutoffUnavailable"));
-      } else if (isApiError(err) && err.code === "REPORT_WORKBOOK_LIMIT") {
-        notify.error(t("stock.report.downloadError"), t("stock.report.workbookLimit"));
-      } else if (isApiError(err) && err.code === "REPORT_PDF_LIMIT") {
-        notify.error(t("stock.report.downloadError"), t("stock.report.pdfLimit"));
-      } else if (isApiError(err) && err.code === "REPORT_PDF_UNSUPPORTED_TEXT") {
-        notify.error(t("stock.report.downloadError"), t("stock.report.pdfText"));
-      } else {
-        const key =
-          format === "pdf"
-            ? "stock.report.pdfError"
-            : format === "xlsx"
-              ? "stock.report.workbookError"
-              : "stock.report.downloadError";
-        toastApiError(err, t(key));
-      }
+      const key =
+        format === "pdf"
+          ? "stock.report.pdfError"
+          : format === "xlsx"
+            ? "stock.report.workbookError"
+            : "stock.report.downloadError";
+      toastApiError(err, t(key));
     },
   });
 

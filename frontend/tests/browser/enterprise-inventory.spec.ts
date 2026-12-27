@@ -260,6 +260,33 @@ for (const language of ["en", "es"] as const) {
     );
   });
 
+  test(`explains the warehouse failure when downloading a report (${language})`, async ({
+    page,
+  }) => {
+    await mockEnterprise(page, language);
+    await page.route("**/report/export.xlsx?**", (route) =>
+      route.fulfill({
+        status: 404,
+        json: { code: "REPORT_WAREHOUSE_NOT_FOUND", detail: "Private report failure details" },
+      }),
+    );
+    await page.goto("/warehouses?cutoff=pinned&reportWarehouseId=south");
+    await page.getByRole("button", { name: /Download workbook|Descargar libro/ }).click();
+    const toast = page.locator('[data-sonner-toast][data-type="error"]');
+    const en = language === "en";
+    await expect(toast).toContainText(
+      en
+        ? "Could not download the inventory workbook."
+        : "No se pudo descargar el libro de inventario.",
+    );
+    await expect(toast).toContainText(
+      en
+        ? "The selected warehouse is unavailable for this report."
+        : "El almacén seleccionado no está disponible para este informe.",
+    );
+    await expect(toast).not.toContainText("Private report failure details");
+  });
+
   test(`a pending CSV keeps its original business day (${language})`, async ({ page }) => {
     await mockEnterprise(page, language);
     let release!: () => void;
