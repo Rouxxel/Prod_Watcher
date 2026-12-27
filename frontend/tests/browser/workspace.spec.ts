@@ -1210,7 +1210,12 @@ for (const language of ["en", "es"] as const) {
     await form.getByLabel(en ? "Name" : "Nombre", { exact: true }).fill(title);
     await form.getByLabel("SKU", { exact: true }).fill("INVOICE-01");
     await form.getByLabel(en ? "Category" : "Categoría", { exact: true }).fill("Parts");
-    await form.getByLabel(en ? "Unit barcode" : "Código de barras de la unidad").fill("00094");
+    await form
+      .getByRole("textbox", {
+        name: en ? "Unit barcode" : "Código de barras de la unidad",
+        exact: true,
+      })
+      .fill("00094");
     await addReference.click();
     await expect(create).toBeDisabled();
     await supplier.fill("EMPI");
