@@ -41,7 +41,7 @@ check_product_sku() (
 
     sku_fixture_request 422 "$url" --data "{\"name\":\"Explicit duplicate\",\"sku\":\"CAFES-CREME\",$fields}" |
         grep -Fq '"code":"SKU_ALREADY_EXISTS"'
-    sku_fixture_request 400 "$url" --data "{\"name\":\"   \",$fields}" | grep -Fq '"code":"VALIDATION_FAILED"'
+    sku_fixture_request 400 "$url" --data "{\"name\":\"   \",$fields}" | grep -Fq '"code":"INVALID_PRODUCT_NAME"'
     sku_fixture_request 200 "$url/$first_id" -X PATCH --data '{"name":"Renamed","category":"Drinks"}' |
         grep -Fq "\"sku\":\"$first_sku\""
     sku_fixture_request 422 "$url/$first_id" -X PATCH --data "{\"sku\":\"$second_sku\"}" |
