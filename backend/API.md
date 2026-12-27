@@ -882,6 +882,27 @@ POST saves a workspace-wide operational Z report once the business day ends. Ret
 
 ---
 
+### GET `/api/v1/transactions/{id}/fiscal-documents`
+
+Lists fiscal document summaries for a visible sale. The transaction detail roles and current warehouse scope apply. A visible sale with no fiscal attempts returns an empty array. Pending requests have no provider reference. A correction includes the operation ID of its original document.
+
+```json
+[
+  {
+    "operationId": "00000000-0000-4000-8000-000000000001",
+    "kind": "SALE",
+    "status": "ISSUED",
+    "language": "es",
+    "originalOperationId": null,
+    "providerReference": "sample-reference"
+  }
+]
+```
+
+### GET `/api/v1/transactions/{id}/fiscal-documents/{operationId}/reprint`
+
+Downloads the stored original bytes as an attachment. The operation must belong to the given sale and have an issued artifact. Unknown IDs, pending artifacts, and sales outside warehouse or workspace scope return HTTP 404. The response uses a safe generated filename and a known media type when available. Both fiscal read endpoints return `Cache-Control: no-store` and use the existing stored records without contacting the issuer.
+
 ### GET `/api/v1/transactions/{id}`
 
 **Roles:** admin, warehouse_manager, cashier.

@@ -1,5 +1,5 @@
 import type { CartItem, ProductUnits, Transaction, WorkspaceSettings } from "@/types";
-import { apiGet, apiPost, isApiError } from "./api";
+import { apiGet, apiGetBlob, apiPost, isApiError } from "./api";
 import { postOnce } from "./posting";
 
 type QuoteLine = Pick<CartItem, "productId" | "qty" | "warehouseId">;
@@ -112,7 +112,43 @@ export interface BestSellersReport {
   byNetSales: ProductRanking<string>[];
 }
 
+export interface FiscalDocument {
+  operationId: string;
+  kind: "SALE" | "CORRECTION";
+  status: "PENDING_RECONCILIATION" | "ISSUED";
+  language: string;
+  originalOperationId: string | null;
+  providerReference: string | null;
+}
+
+function fiscalDocumentsPath(transactionId: string) {
+  return `/transactions/${encodeURIComponent(transactionId)}/fiscal-documents`;
+}
+
+const fiscalFileExtensions = new Map([
+  ["application/pdf", "pdf"],
+  ["application/xml", "xml"],
+  ["application/json", "json"],
+  ["text/plain", "txt"],
+]);
+
 export const transactionsService = {
+  fiscalDocuments(transactionId: string): Promise<FiscalDocument[]> {
+    return apiGet<FiscalDocument[]>(fiscalDocumentsPath(transactionId));
+  },
+
+  async downloadFiscalDocument(transactionId: string, operationId: string): Promise<void> {
+    const id = encodeURIComponent(operationId);
+    const file = await apiGetBlob(`${fiscalDocumentsPath(transactionId)}/${id}/reprint`, "*/*");
+    const extension = fiscalFileExtensions.get(file.type.split(";")[0]) ?? "bin";
+    const url = URL.createObjectURL(file);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `fiscal-document-${id}.${extension}`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  },
+
   async list(): Promise<Transaction[]> {
     const rows = await apiGet<Transaction[]>("/transactions");
     return rows.sort((a, b) => b.timestamp.localeCompare(a.timestamp));

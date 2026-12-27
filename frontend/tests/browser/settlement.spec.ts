@@ -125,7 +125,9 @@ test("shows Caracas settlement by native tender and keeps the date and site when
   await expect(settlement.getByRole("row", { name: /CLF/ }).getByRole("cell").last()).toHaveText(
     "9.007.199.254.740.991,0001",
   );
-  await expect(settlement.getByRole("row", { name: /Sin clasificar/ })).toBeVisible();
+  await expect(settlement.getByRole("row", { name: /Sin clasificar/ })).toContainText(
+    "Moneda sin registrar",
+  );
   await expect(settlement.getByRole("status")).toContainText(
     "sin fecha de corrección registrada: 1",
   );
@@ -143,6 +145,10 @@ test("shows Caracas settlement by native tender and keeps the date and site when
       .getByRole("cell")
       .last(),
   ).toHaveText("300.00");
+  await english.getByLabel("Warehouse", { exact: true }).selectOption("");
+  await expect(english.getByRole("row", { name: /Unclassified/ })).toContainText(
+    "Currency unrecorded",
+  );
   await english.getByLabel("Business date").fill("2026-08-10");
   await expect(english.getByText("No settlement activity for this date and site")).toBeVisible();
 });
