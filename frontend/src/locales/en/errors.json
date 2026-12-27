@@ -6,6 +6,7 @@
   "errors.requestBody": "The server could not read the submitted data. Check the format of the values and try again.",
   "errors.requestParameter": "The request is missing a required value or contains an invalid one. Refresh the page and check your selections.",
   "errors.requestUnavailable": "The requested item is unavailable. It may have moved or been removed.",
+  "errors.requestConflict": "The request conflicts with the current data. Refresh the page and review your changes before trying again.",
   "errors.requestUnsupported": "The server does not support this action for the selected item.",
   "errors.requestTimedOut": "The server did not respond in time. Check whether your changes were saved before retrying.",
   "errors.requestTooLarge": "The submitted data or file exceeds the server’s size limit.",

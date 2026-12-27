@@ -914,8 +914,8 @@ for (const language of ["en", "es"] as const) {
         status: 409,
         body: { code: "INSUFFICIENT_STOCK", params: { requested: 5, available: message } },
         expected: english
-          ? "Refresh the data and check the available stock."
-          : "Actualiza los datos y revisa las existencias disponibles.",
+          ? "There isn’t enough stock at the selected warehouse."
+          : "No hay suficiente inventario en el almacén seleccionado.",
       },
       {
         status: 400,
@@ -925,7 +925,9 @@ for (const language of ["en", "es"] as const) {
       {
         status: 409,
         body: { code: "UNKNOWN_ERROR" },
-        expected: english ? "If the problem persists" : "Si el problema continúa",
+        expected: english
+          ? "The request conflicts with the current data."
+          : "La solicitud entra en conflicto con los datos actuales.",
       },
     ];
     for (const { status, body, expected } of cases) {

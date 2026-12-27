@@ -6,6 +6,7 @@
   "errors.requestBody": "El servidor no pudo leer los datos enviados. Revisa el formato de los valores e inténtalo de nuevo.",
   "errors.requestParameter": "Falta un valor obligatorio en la solicitud o uno de los valores no es válido. Actualiza la página y revisa tus selecciones.",
   "errors.requestUnavailable": "El elemento solicitado no está disponible. Es posible que se haya movido o eliminado.",
+  "errors.requestConflict": "La solicitud entra en conflicto con los datos actuales. Actualiza la página y revisa los cambios antes de volver a intentarlo.",
   "errors.requestUnsupported": "El servidor no admite esta acción para el elemento seleccionado.",
   "errors.requestTimedOut": "El servidor no respondió a tiempo. Comprueba si se guardaron los cambios antes de volver a intentarlo.",
   "errors.requestTooLarge": "Los datos enviados o el archivo superan el límite de tamaño del servidor.",
