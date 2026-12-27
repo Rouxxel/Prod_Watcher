@@ -39,6 +39,10 @@ public final class FiscalIssuance {
 
     public record State(UUID operationId, Status status) {}
 
+    public record DocumentSummary(
+            UUID operationId, Kind kind, Status status, String language, UUID originalOperationId,
+            String providerReference) {}
+
     public record Document(
             UUID operationId, UUID transactionId, Kind kind, UUID originalOperationId,
             String provider, String language, Artifact artifact) {}

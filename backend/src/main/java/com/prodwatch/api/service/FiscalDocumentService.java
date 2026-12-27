@@ -8,6 +8,7 @@ import java.util.UUID;
 
 import com.prodwatch.api.dto.fiscal.FiscalIssuance.Artifact;
 import com.prodwatch.api.dto.fiscal.FiscalIssuance.Document;
+import com.prodwatch.api.dto.fiscal.FiscalIssuance.DocumentSummary;
 import com.prodwatch.api.dto.fiscal.FiscalIssuance.Found;
 import com.prodwatch.api.dto.fiscal.FiscalIssuance.Kind;
 import com.prodwatch.api.dto.fiscal.FiscalIssuance.Lookup;
@@ -75,14 +76,45 @@ public class FiscalDocumentService {
     }
 
     @Transactional(readOnly = true)
+    public List<DocumentSummary> list(UUID transactionId, CurrentUser user) {
+        UUID workspace = TenantContext.requireEcosystemId(user);
+        requireVisibleSale(workspace, transactionId, user);
+        return jdbc.query("""
+                select r.id, r.kind, r.language, r.original_operation_id, d.provider_reference
+                from fiscal_issuance_requests r
+                left join fiscal_documents d on d.ecosystem_id = r.ecosystem_id
+                    and d.transaction_id = r.transaction_id and d.operation_id = r.id
+                where r.ecosystem_id = ? and r.transaction_id = ?
+                order by case when r.kind = 'SALE' then 0 else 1 end
+                """, (rs, row) -> {
+                    String reference = rs.getString("provider_reference");
+                    return new DocumentSummary(rs.getObject("id", UUID.class), Kind.valueOf(rs.getString("kind")),
+                            reference == null ? Status.PENDING_RECONCILIATION : Status.ISSUED,
+                            rs.getString("language"), rs.getObject("original_operation_id", UUID.class), reference);
+                }, workspace, transactionId);
+    }
+
+    @Transactional(readOnly = true)
     public Document reprint(UUID operationId, CurrentUser user) {
         UUID workspace = TenantContext.requireEcosystemId(user);
+        return reprint(request(workspace, operationId, false), user);
+    }
+
+    @Transactional(readOnly = true)
+    public Document reprint(UUID transactionId, UUID operationId, CurrentUser user) {
+        UUID workspace = TenantContext.requireEcosystemId(user);
         StoredRequest request = request(workspace, operationId, false);
+        if (!request.operation().transactionId().equals(transactionId)) throw notFound();
+        return reprint(request, user);
+    }
+
+    private Document reprint(StoredRequest request, CurrentUser user) {
         Operation operation = request.operation();
+        UUID workspace = operation.ecosystemId();
         requireVisibleSale(workspace, operation.transactionId(), user);
-        Artifact artifact = artifact(workspace, operationId).orElseThrow(FiscalDocumentService::notFound);
-        return new Document(operationId, operation.transactionId(), operation.kind(), operation.originalOperationId(),
-                request.provider(), operation.language(), artifact);
+        Artifact artifact = artifact(workspace, operation.operationId()).orElseThrow(FiscalDocumentService::notFound);
+        return new Document(operation.operationId(), operation.transactionId(), operation.kind(),
+                operation.originalOperationId(), request.provider(), operation.language(), artifact);
     }
 
     private UUID reserve(Operation candidate, CurrentUser user, String provider) {

@@ -2,6 +2,7 @@ import { useI18n } from "@/hooks/use-i18n";
 import { createFileRoute } from "@tanstack/react-router";
 import { Receipt } from "lucide-react";
 import { PageHeader } from "@/components/common/PageHeader";
+import { FiscalDocumentsDialog } from "@/components/transactions/FiscalDocumentsDialog";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -48,7 +49,7 @@ function TransactionsPage() {
       <InventoryCost mode="margin" />
       <Card className="p-4">
         {tx.isLoading ? (
-          <TableSkeleton rows={6} cols={5} />
+          <TableSkeleton rows={6} cols={7} />
         ) : tx.isError ? (
           <EmptyState
             icon={Receipt}
@@ -68,6 +69,9 @@ function TransactionsPage() {
                   <TableHead className="text-right">{t("shop.total")}</TableHead>
                   <TableHead>{t("shop.status")}</TableHead>
                   <TableHead>{t("shop.when")}</TableHead>
+                  <TableHead>
+                    <span className="sr-only">{t("shop.fiscal.title")}</span>
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -96,6 +100,12 @@ function TransactionsPage() {
                     </TableCell>
                     <TableCell className="text-muted-foreground">
                       {dateTime(transaction.timestamp, language, businessTimeZone)}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <FiscalDocumentsDialog
+                        transactionId={transaction.id}
+                        label={`#${shortId(transaction.id)}`}
+                      />
                     </TableCell>
                   </TableRow>
                 ))}
