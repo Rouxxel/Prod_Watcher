@@ -25,6 +25,7 @@ import com.prodwatch.api.entity.Ecosystem;
 import com.prodwatch.api.entity.Warehouse;
 import com.prodwatch.api.error.BusinessRuleException;
 import com.prodwatch.api.error.ResourceNotFoundException;
+import com.prodwatch.api.error.WarehouseAddressReviewConflictException;
 import com.prodwatch.api.repository.EcosystemRepository;
 import com.prodwatch.api.repository.InventoryBalanceRepository;
 import com.prodwatch.api.repository.ProductRepository;
@@ -198,6 +199,30 @@ public class WarehouseService {
     }
 
     @Transactional
+    public WarehouseResponse approveAddressReview(UUID id, WarehouseAddress expectedAddress, CurrentUser user) {
+        RoleChecker.requireAdmin(user);
+        UUID ecosystemId = TenantContext.requireEcosystemId(user);
+        WarehouseAddress address = validateAddress(expectedAddress, null);
+        Warehouse warehouse = warehouseRepository.findForUpdateByIdAndEcosystem_Id(id, ecosystemId)
+                .orElseThrow(() -> new ResourceNotFoundException("Warehouse not found"));
+        if (!matchesAddress(warehouse, address)) {
+            throw new WarehouseAddressReviewConflictException();
+        }
+        if (warehouse.getAddressStatus() == WarehouseAddressStatus.REVIEW_APPROVED) {
+            return toResponse(warehouse);
+        }
+        if (warehouse.getAddressStatus() != WarehouseAddressStatus.REVIEW_REQUESTED) {
+            throw new WarehouseAddressReviewConflictException();
+        }
+        warehouse.setAddress(address.countryCode(), address.regionCode(), address.streetAddress(),
+                WarehouseAddressStatus.REVIEW_APPROVED);
+        auditService.logAt(user.getUserId(), "WAREHOUSE_ADDRESS_REVIEW_APPROVED", "warehouse", id,
+                warehouse.getName(), id);
+        evictWarehouseCaches(ecosystemId, id);
+        return toResponse(warehouse);
+    }
+
+    @Transactional
     public void delete(UUID id, CurrentUser user) {
         UUID ecosystemId = TenantContext.requireEcosystemId(user);
         Warehouse warehouse = load(id, user);
@@ -275,10 +300,14 @@ public class WarehouseService {
                 : country.regions().stream().anyMatch(region -> region.code().equals(regionCode)));
     }
 
-    private void setVerifiedAddress(Warehouse warehouse, WarehouseAddress address, Boolean reviewRequested) {
-        boolean unchanged = address.countryCode().equals(warehouse.getCountryCode())
+    private boolean matchesAddress(Warehouse warehouse, WarehouseAddress address) {
+        return address.countryCode().equals(warehouse.getCountryCode())
                 && Objects.equals(address.regionCode(), warehouse.getRegionCode())
                 && address.streetAddress().equals(warehouse.getStreetAddress());
+    }
+
+    private void setVerifiedAddress(Warehouse warehouse, WarehouseAddress address, Boolean reviewRequested) {
+        boolean unchanged = matchesAddress(warehouse, address);
         if (unchanged && warehouse.getAddressStatus() == WarehouseAddressStatus.VERIFIED) {
             return;
         }
@@ -287,7 +316,12 @@ public class WarehouseService {
         var result = addressVerifier.verify(address, this::validLocation);
         var status = switch (result) {
             case MATCHED -> WarehouseAddressStatus.VERIFIED;
-            case UNVERIFIED -> review ? WarehouseAddressStatus.REVIEW_REQUESTED : WarehouseAddressStatus.UNVERIFIED;
+            case UNVERIFIED -> {
+                if (unchanged && warehouse.getAddressStatus() == WarehouseAddressStatus.REVIEW_APPROVED) {
+                    yield WarehouseAddressStatus.REVIEW_APPROVED;
+                }
+                yield review ? WarehouseAddressStatus.REVIEW_REQUESTED : WarehouseAddressStatus.UNVERIFIED;
+            }
             case COUNTRY_MISMATCH -> throw new BusinessRuleException(
                     "The street address conflicts with the selected country", "WAREHOUSE_ADDRESS_COUNTRY_MISMATCH");
             case REGION_MISMATCH -> throw new BusinessRuleException(

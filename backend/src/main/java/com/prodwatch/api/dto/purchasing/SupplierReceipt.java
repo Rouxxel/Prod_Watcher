@@ -2,6 +2,7 @@ package com.prodwatch.api.dto.purchasing;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -23,7 +24,8 @@ public record SupplierReceipt(Summary receipt, List<Line> lines) {
     public record Line(UUID productId, String productName, String partNumber, ProductUnit baseUnit,
             BigDecimal confirmedQty, UUID orderLineId, UUID movementId,
             @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal unitCost,
-            String costCurrency) {}
+            String costCurrency, String lotCode,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) LocalDate expiryDate) {}
 
     public record ProductMatch(UUID productId, String productName, String partNumber, ProductUnit baseUnit,
             int quantityPrecision) {}
@@ -31,7 +33,10 @@ public record SupplierReceipt(Summary receipt, List<Line> lines) {
     public record ActualLine(@NotNull UUID productId, @NotBlank @Size(max = 128) String partNumber,
             UUID orderLineId, @NotNull BigDecimal quantity,
             @JsonInclude(JsonInclude.Include.NON_NULL) BigDecimal unitCost,
-            @JsonInclude(JsonInclude.Include.NON_NULL) String costCurrency) {}
+            @JsonInclude(JsonInclude.Include.NON_NULL) String costCurrency,
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Size(max = 128) String lotCode,
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @JsonFormat(shape = JsonFormat.Shape.STRING) LocalDate expiryDate) {}
 
     public record Confirm(@NotNull UUID supplierId, UUID orderId, @NotNull DocumentKind documentKind,
             @NotBlank @Size(max = 512) String documentReference, @Size(max = 512) String documentDate,

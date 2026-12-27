@@ -98,8 +98,8 @@ history=$(sql -c 'select row_to_json(h) from flyway_schema_history h order by in
 assert_balance 8
 
 start_api
-[[ "$(sql -c 'select version from flyway_schema_history order by installed_rank desc limit 1')" == 50 ]]
-[[ "$history" == "$(sql -c "select row_to_json(h) from flyway_schema_history h where version <> '50' order by installed_rank")" ]]
+[[ "$(sql -c "select count(*) from flyway_schema_history where version = '54' and success")" == 1 ]]
+[[ "$history" == "$(sql -c "select row_to_json(h) from flyway_schema_history h where installed_rank <= (select installed_rank from flyway_schema_history where version = '49') order by installed_rank")" ]]
 [[ "$(sql -c "select not has_table_privilege('authenticated','supplier_receipts','select') and not has_table_privilege('anon','supplier_receipt_lines','select')")" == t ]]
 request 200 "$api/suppliers/$supplier/receiving-preview/matches?$site_param&orderId=$order" \
     --data '{"partNumbers":["0012-AB"]}'
@@ -110,7 +110,7 @@ request 200 "$receipts?$site_param"
 [[ "$body" == *'"content":[]'* ]]
 assert_balance 8
 
-receipt_line="{\"productId\":\"$product\",\"partNumber\":\"0012-AB\",\"orderLineId\":\"$order_line\",\"quantity\":18}"
+receipt_line="{\"productId\":\"$product\",\"partNumber\":\"0012-AB\",\"orderLineId\":\"$order_line\",\"quantity\":18,\"lotCode\":\"0007-A\",\"expiryDate\":\"2028-02-29\"}"
 encoded=$(encode_source 20 'INV-20')
 input="{\"supplierId\":\"$supplier\",\"orderId\":\"$order\",\"documentKind\":\"INVOICE\",\"documentReference\":\"INV-20\",\"documentDate\":\"2026-06-01\",\"sourceName\":\"fixture.csv\",\"sourceBytes\":\"$encoded\",\"lines\":[$receipt_line]}"
 
@@ -151,7 +151,8 @@ request 201 "$receipts?$site_param" -H "Idempotency-Key: $(key 3)" --data "$inpu
 receipt=$(sql -c 'select id from supplier_receipts')
 movement=$(sql -c "select movement_id from supplier_receipt_lines where receipt_id = '$receipt'")
 [[ "$body" == *"$receipt"* && "$body" == *"$movement"* ]]
-request 409 "$receipts?$site_param" -H "Idempotency-Key: $(key 3)" --data "${input/:18/:19}"
+[[ "$body" == *'"lotCode":"0007-A"'* && "$body" == *'"expiryDate":"2028-02-29"'* ]]
+request 409 "$receipts?$site_param" -H "Idempotency-Key: $(key 3)" --data "${input/0007-A/0007-B}"
 request 422 "$receipts?$site_param" -H "Idempotency-Key: $(key 4)" --data "${input/fixture.csv/reupload.csv}"
 [[ "$body" == *'SUPPLIER_RECEIPT_DUPLICATE_DOCUMENT'* ]]
 revised=$(encode_source 20 'INV-20 revised file')
@@ -166,6 +167,8 @@ assert_balance 26
 
 request 200 "$receipts/$receipt?$site_param"
 [[ "$body" == *"$order_line"* && "$body" == *"$manager"* && "$body" != *'sourceBytes'* ]]
+[[ "$body" == *'"lotCode":"0007-A"'* && "$body" == *'"expiryDate":"2028-02-29"'* ]]
+[[ "$(sql -c "select lot_code = '0007-A' and expiry_date = date '2028-02-29' from supplier_receipt_lines where movement_id = '$movement'")" == t ]]
 request 200 "$receipts/$receipt/source?$site_param" -D -
 [[ "$body" == *'Content-Disposition: attachment;'* && "$body" == *'Cache-Control: no-store'* && "$body" == *'X-Content-Type-Options: nosniff'* ]]
 download=$("${compose[@]}" exec -T api curl -fsS -H "Authorization: Bearer $token" "$receipts/$receipt/source?$site_param" | openssl base64 -A)
@@ -198,6 +201,7 @@ grep -q 'SUPPLIER_RECEIPT_DUPLICATE_DOCUMENT' "$results/first" "$results/second"
 [[ "$(sql -c 'select count(*) from supplier_receipts')" == 2 ]]
 [[ "$(sql -c 'select count(*) from stock_movements')" == 3 ]]
 [[ "$(sql -c "select received_qty = 18 from purchase_order_lines where id = '$order_line'")" == t ]]
+[[ "$(sql -c "select count(*) from supplier_receipt_lines where lot_code is null and expiry_date is null")" == 1 ]]
 assert_balance 29
 sql -c "delete from warehouse_assignments where user_id = '$manager' and warehouse_id = '$site'"
 request 404 "$receipts?$site_param" -H "Idempotency-Key: $(key 3)" --data "$input"

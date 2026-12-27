@@ -162,7 +162,10 @@ public class SupplierReceiptService {
 
     private Line postLine(UUID tenant, UUID site, UUID id, Confirm input, String supplierName,
             Map<UUID, PurchaseOrder.Line> orderLines, ActualLine line, CurrentUser user) {
-        validateText(line.partNumber());
+        validateText(line.partNumber(), line.lotCode());
+        if (line.lotCode() != null && line.lotCode().isBlank()) {
+            throw new BusinessRuleException("A supplied lot code cannot be blank", "VALIDATION_FAILED");
+        }
         Inbound cost = reviewedCost(line);
         Product product = products.findForUpdateByIdAndEcosystem_Id(line.productId(), tenant)
                 .orElseThrow(SupplierReceiptService::invalidReference);
@@ -183,7 +186,8 @@ public class SupplierReceiptService {
         var movement = movements.create(new StockMovementCreate(StockMovementType.IN, line.productId(), quantity,
                 null, site, supplierName, null, "Supplier receipt " + id), user, cost);
         return new Line(product.getId(), product.getName(), line.partNumber(), product.getBaseUnit(), quantity,
-                line.orderLineId(), movement.id(), line.unitCost(), line.costCurrency());
+                line.orderLineId(), movement.id(), line.unitCost(), line.costCurrency(),
+                line.lotCode(), line.expiryDate());
     }
 
     private static Inbound reviewedCost(ActualLine line) {

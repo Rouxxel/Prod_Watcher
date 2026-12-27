@@ -1,0 +1,16 @@
+_format_version: "2.1"
+services:
+  - name: demo-seed-auth
+    url: http://auth:9999
+    routes:
+      - name: demo-seed-auth
+        paths:
+          - /auth/v1
+        strip_path: true
+  - name: demo-seed-rest
+    url: http://rest:3000
+    routes:
+      - name: demo-seed-rest
+        paths:
+          - /rest/v1
+        strip_path: true

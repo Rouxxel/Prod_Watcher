@@ -8,18 +8,7 @@ import { Button } from "@/components/ui/button";
 import { useI18n } from "@/hooks/use-i18n";
 import type { Product } from "@/types";
 import type { Pack } from "./stock-quantity";
-
-type CameraError =
-  "stock.units.cameraUnsupported" | "stock.units.cameraDenied" | "stock.units.cameraUnavailable";
-
-type BarcodeDetectorConstructor = {
-  new (): { detect(video: HTMLVideoElement): Promise<{ rawValue: string }[]> };
-  getSupportedFormats(): Promise<string[]>;
-};
-
-function stopTracks(stream: MediaStream) {
-  stream.getTracks().forEach((track) => track.stop());
-}
+import { useBarcodeCamera } from "./use-barcode-camera";
 
 export function BarcodeEntry({
   warehouseId,
@@ -39,30 +28,26 @@ export function BarcodeEntry({
     null,
   );
   const [looking, setLooking] = useState(false);
-  const [scanning, setScanning] = useState(false);
-  const [requestingCamera, setRequestingCamera] = useState(false);
-  const [cameraError, setCameraError] = useState<CameraError | null>(null);
-  const preview = useRef<HTMLVideoElement>(null);
-  const camera = useRef<AbortController | null>(null);
+  const {
+    preview,
+    scanning,
+    requestingCamera,
+    cameraError,
+    setCameraError,
+    startCamera,
+    stopCamera,
+  } = useBarcodeCamera(onCameraActive);
   const requestId = useRef(0);
   useLayoutEffect(
     () => () => {
       requestId.current++;
-      camera.current?.abort();
     },
     [],
   );
 
-  function stopCamera() {
-    camera.current?.abort();
-    camera.current = null;
-    setScanning(false);
-    onCameraActive?.(false);
-  }
-
   async function lookup(barcode: string) {
     if (!barcode || looking) return;
-    if (camera.current) stopCamera();
+    if (scanning) stopCamera();
     const id = ++requestId.current;
     setLooking(true);
     setError(null);
@@ -86,111 +71,10 @@ export function BarcodeEntry({
     }
   }
 
-  async function startCamera() {
-    const video = preview.current;
-    const Detector = (window as Window & { BarcodeDetector?: BarcodeDetectorConstructor })
-      .BarcodeDetector;
-    setCameraError(null);
-    if (!video || !window.isSecureContext || typeof Detector?.getSupportedFormats !== "function") {
-      setCameraError("stock.units.cameraUnsupported");
-      return;
-    }
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setCameraError("stock.units.cameraUnavailable");
-      return;
-    }
-    if (camera.current || requestingCamera || looking) return;
-
-    const session = new AbortController();
-    const { signal } = session;
-    camera.current = session;
-    window.addEventListener("pagehide", stopCamera, { signal });
-    setScanning(true);
-    onCameraActive?.(true);
-
-    function fail(message: CameraError) {
-      if (signal.aborted) return;
-      stopCamera();
-      setCameraError(message);
-    }
-
-    let detector: InstanceType<BarcodeDetectorConstructor>;
-    try {
-      if (!(await Detector.getSupportedFormats()).length) {
-        fail("stock.units.cameraUnsupported");
-        return;
-      }
-      detector = new Detector();
-    } catch {
-      fail("stock.units.cameraUnsupported");
-      return;
-    }
-    if (signal.aborted) return;
-
-    let stream: MediaStream;
-    setRequestingCamera(true);
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: "environment" } },
-        audio: false,
-      });
-    } catch (error) {
-      fail(
-        error instanceof DOMException && error.name === "NotAllowedError"
-          ? "stock.units.cameraDenied"
-          : "stock.units.cameraUnavailable",
-      );
-      return;
-    } finally {
-      setRequestingCamera(false);
-    }
-    if (signal.aborted) {
-      stopTracks(stream);
-      return;
-    }
-
-    let nextScan: number | undefined;
-    const tracks = stream.getVideoTracks();
-    const onCameraEnded = () => fail("stock.units.cameraUnavailable");
-    signal.addEventListener(
-      "abort",
-      () => {
-        window.clearTimeout(nextScan);
-        tracks.forEach((track) => track.removeEventListener("ended", onCameraEnded));
-        stopTracks(stream);
-        video.srcObject = null;
-      },
-      { once: true },
-    );
-    tracks.forEach((track) => track.addEventListener("ended", onCameraEnded));
-
-    async function scan(frame: HTMLVideoElement) {
-      if (signal.aborted) return;
-      try {
-        const results = await detector.detect(frame);
-        if (signal.aborted) return;
-        const match = results.find(({ rawValue }) => rawValue);
-        if (match) {
-          stopCamera();
-          setCode(match.rawValue);
-          onPending?.(true);
-          await lookup(match.rawValue);
-          return;
-        }
-        nextScan = window.setTimeout(() => void scan(frame), 100);
-      } catch {
-        fail("stock.units.cameraUnsupported");
-      }
-    }
-
-    try {
-      video.srcObject = stream;
-      await video.play();
-    } catch {
-      fail("stock.units.cameraUnavailable");
-      return;
-    }
-    await scan(video);
+  function lookupScan(barcode: string) {
+    setCode(barcode);
+    onPending?.(true);
+    void lookup(barcode);
   }
 
   return (
@@ -202,7 +86,7 @@ export function BarcodeEntry({
           value={code}
           autoComplete="off"
           onChange={(e) => {
-            if (camera.current) stopCamera();
+            if (scanning) stopCamera();
             requestId.current++;
             setLooking(false);
             setCode(e.target.value);
@@ -232,7 +116,7 @@ export function BarcodeEntry({
             type="button"
             variant="outline"
             disabled={!scanning && (looking || requestingCamera)}
-            onClick={scanning ? stopCamera : () => void startCamera()}
+            onClick={scanning ? stopCamera : () => void startCamera(lookupScan)}
           >
             <Camera aria-hidden="true" />
             {t(scanning ? "stock.units.cameraCancel" : "stock.units.cameraStart")}

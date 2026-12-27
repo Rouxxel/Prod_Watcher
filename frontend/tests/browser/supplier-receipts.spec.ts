@@ -100,6 +100,8 @@ async function prepare(page: Page, language: "en" | "es", linked: boolean) {
           quantity: 18,
           unitCost: "2.375",
           costCurrency: "EUR",
+          lotCode: "0007-A",
+          expiryDate: "2028-02-29",
         },
       ]);
       if (receipt) {
@@ -131,6 +133,8 @@ async function prepare(page: Page, language: "en" | "es", linked: boolean) {
             movementId: "movement-fixture",
             unitCost: "2.375000",
             costCurrency: "EUR",
+            lotCode: input.lines[0].lotCode,
+            expiryDate: input.lines[0].expiryDate,
           },
         ],
       };
@@ -191,6 +195,11 @@ test("English assigned worker confirms 18 of 20 against an order and resumes a l
   const actual = page.getByLabel(/Actual quantity received/);
   const review = page.getByRole("button", { name: "Review receipt posting" });
   await expect(actual).toHaveValue("");
+  await page.getByLabel("Lot code (optional)").fill("0007-A");
+  await page.getByLabel("Expiry date (optional)").fill("2028-02-29");
+  await expect(
+    page.getByText("Enter the quantity received to record a lot or expiry date."),
+  ).toBeVisible();
   await expect(review).toBeDisabled();
   await actual.fill("21");
   await expect(review).toBeDisabled();
@@ -210,6 +219,8 @@ test("English assigned worker confirms 18 of 20 against an order and resumes a l
   await expect(page.getByRole("heading", { name: "Supplier receipt posted" })).toBeVisible();
   await expect(page.getByText("movement-fixture")).toBeVisible();
   await expect(page.getByText("2.375 EUR")).toBeVisible();
+  await expect(page.getByText("Lot 0007-A")).toBeVisible();
+  await expect(page.getByText("Expires 2028-02-29")).toBeVisible();
   expect(keys).toEqual([keys[0], keys[0]]);
   await page.getByRole("button", { name: "Done" }).click();
   await expect(page.getByRole("row").filter({ hasText: product.productName })).toContainText(
@@ -229,6 +240,8 @@ test("Spanish admin posts a direct receipt, sees duplicate recovery and download
     await page.getByLabel(/Cantidad recibida/).fill("18");
     await page.getByLabel(/Costo de compra por/).fill("2,375");
     await page.getByLabel("Moneda del costo").selectOption("EUR");
+    await page.getByLabel("Código de lote (opcional)").fill("0007-A");
+    await page.getByLabel("Fecha de vencimiento (opcional)").fill("2028-02-29");
     await page.getByRole("button", { name: "Revisar el registro de la recepción" }).click();
     await page
       .getByRole("alertdialog")
@@ -251,6 +264,8 @@ test("Spanish admin posts a direct receipt, sees duplicate recovery and download
   await page.goto("/purchase-orders");
   await page.getByRole("button", { name: "Historial de recepciones de proveedores" }).click();
   await page.getByRole("button", { name: "Abrir recepción INV-20" }).click();
+  await expect(page.getByText("Lote 0007-A")).toBeVisible();
+  await expect(page.getByText("Vence el 2028-02-29")).toBeVisible();
   const waitForDownload = page.waitForEvent("download");
   await page.getByRole("button", { name: "Descargar documento original" }).click();
   expect((await waitForDownload).suggestedFilename()).toBe("fixture.csv");

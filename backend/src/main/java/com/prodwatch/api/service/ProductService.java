@@ -22,6 +22,7 @@ import com.prodwatch.api.dto.product.ProductMeta;
 import com.prodwatch.api.dto.product.ProductResponse;
 import com.prodwatch.api.dto.product.ProductUpdate;
 import com.prodwatch.api.dto.product.ProductUnits;
+import com.prodwatch.api.dto.product.StockCurrencySummary;
 import com.prodwatch.api.dto.product.SupplierPartInput;
 import com.prodwatch.api.dto.product.SupplierPartReference;
 import com.prodwatch.api.cache.RedisCacheKeys;
@@ -126,6 +127,13 @@ public class ProductService {
                         balances.getOrDefault(product.getId(), Map.of())))
                 .filter(p -> !Boolean.TRUE.equals(lowStock) || ((scope.workspaceWide() || !scope.sites().isEmpty())
                         && p.stock().compareTo(BigDecimal.valueOf(p.lowStockThreshold())) <= 0)).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<StockCurrencySummary> stockSummary(CurrentUser user) {
+        UUID tenant = TenantContext.requireEcosystemId(user);
+        var scope = access.forUser(user);
+        return catalogSearch.stockSummary(tenant, scope.workspaceWide(), scope.sites());
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)

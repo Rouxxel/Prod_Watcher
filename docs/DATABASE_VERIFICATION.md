@@ -1,44 +1,32 @@
 # Phase 8 — Database verification
 
-End-to-end checklist after migrations **V1–V12** and auth seed on Supabase.
+The Phase 8 counts and checklist below document the early Supabase demo snapshot. Use the current workflow for a refreshed Acme Demo workspace.
 
 ---
 
 ## Quick steps to finish verification
 
-1. **Fix `DATABASE_URL`** in `backend/.env` (real Supabase connection string, not placeholders).
-2. **Auth + activity seed** (if not done):
-   ```powershell
-   .\backend\scripts\seed-auth-users.ps1
-   ```
-   If `stock_movements` is still empty, run in **SQL Editor**:
-   ```sql
-   SELECT public.seed_demo_activity();
-   ```
-3. **Verify** — paste [`backend/scripts/verify-database.sql`](../backend/scripts/verify-database.sql) into Supabase SQL Editor and check results.
-4. **Backend Flyway** (optional, greenfield only) — start backend only with a new disposable database; the active chain is V1–V14. Never start this build against an existing V1–V26 Flyway history.
-   ```powershell
-   cd backend
-   .\gradlew.bat bootRun
-   ```
+1. Start the backend against a development Supabase project with Auth and Storage provisioned. Let Flyway apply the current migration chain.
+2. Follow the [Acme Demo seed setup](../backend/scripts/README.md) to provision the accounts and post activity through the backend.
+3. Use the [disposable seed fixture](../backend/src/test/postgres/verify-demo-seed.py) to verify replay, role scope, ledger, receipt, costing and settlement on the packaged application.
 
 ---
 
-## Why some tables start empty
+## Historical Phase 8 sources
 
 | Table / view | Populated when |
 | --- | --- |
 | `warehouses`, `products` | Migration `V12__seed_data.sql` |
 | `profiles` | Auth user created → trigger |
 | `user_roles` | Seed script or manual SQL |
-| `stock_movements`, `audit_entries`, `transactions` | `seed_demo_activity()` |
+| `stock_movements`, `audit_entries`, `transactions` | Historical `seed_demo_activity()` RPC |
 | `inventory_balances` | View over `stock_movements` |
 
 See [`backend/scripts/README.md`](../backend/scripts/README.md).
 
 ---
 
-## Expected row counts (after full seed)
+## Historical row counts
 
 | Entity | Count |
 | --- | --- |
@@ -52,7 +40,7 @@ See [`backend/scripts/README.md`](../backend/scripts/README.md).
 
 ---
 
-## Expected stock (matches `frontend/src/mock/seed.ts`)
+## Historical stock snapshot
 
 | SKU | Stock |
 | --- | --- |
@@ -117,11 +105,7 @@ Query: section 7 in `verify-database.sql`.
 
 ## Flyway + manual SQL Editor
 
-If you created the schema in the SQL Editor before starting the backend:
-
-- `spring.flyway.baseline-on-migrate=true` and `spring.flyway.baseline-version=14` apply only to non-empty schemas without Flyway history that already match the greenfield schema.
-- Baseline is not a migration path for an existing V1–V26 database; do not run `bootRun` against one.
-- Fresh empty databases run **V1–V12** from scratch.
+Follow the [active Flyway migration guide](../backend/src/main/resources/db/migration/README.md) for new and existing installations.
 
 ---
 
@@ -129,6 +113,6 @@ If you created the schema in the SQL Editor before starting the backend:
 
 | Problem | Action |
 | --- | --- |
-| `stock_movements` empty | Run `SELECT seed_demo_activity();` in SQL Editor |
+| Demo activity missing | Check the development seed configuration and rerun the supported activity workflow |
 | Flyway fails on boot | Fix `DATABASE_URL`; use the Session Pooler host and ensure the password/project ref are correct |
-| Counts wrong | Re-run `seed_demo_activity()` (idempotent) |
+| Current demo counts differ from the historical table | Verify the refreshed seed with its disposable fixture |

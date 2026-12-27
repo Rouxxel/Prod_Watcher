@@ -6,7 +6,13 @@ import { StatCard } from "@/components/common/StatCard";
 import { PageHeader } from "@/components/common/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { useCatalog, useMovements, useTransactions, useWarehouses } from "@/hooks/queries";
+import {
+  useCatalog,
+  useMovements,
+  useStockSummary,
+  useTransactions,
+  useWarehouses,
+} from "@/hooks/queries";
 import { useBusinessMode } from "@/hooks/use-business-mode";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { InventoryReportPanel } from "@/components/common/InventoryReportPanel";
@@ -39,23 +45,15 @@ function DashboardPage() {
     !locations.isLoading && preference !== "multi" && (locations.data?.length ?? 0) <= 1;
   const catalog = useCatalog({ page: 0, size: smallStore ? 100 : 1 }, !locations.isLoading);
   const catalogPage = catalog.data;
-  const completeCatalog =
-    catalogPage && catalogPage.total === catalogPage.content.length
-      ? catalogPage.content
-      : undefined;
+  const { data: summary } = useStockSummary();
   const movements = useMovements();
   const transactions = useTransactions();
 
   const totalProducts = catalogPage?.total;
-  const stockValue = new Map<string | null, number>();
-  let lowStock = 0;
-  for (const p of completeCatalog ?? []) {
-    const onHand = p.stockByWarehouse
-      ? Object.values(p.stockByWarehouse).reduce((sum, qty) => sum + qty, 0)
-      : p.stock;
-    addCurrencyTotal(stockValue, p.priceCurrency ?? "USD", p.price * onHand);
-    if (locations.data?.length && onHand <= p.lowStockThreshold) lowStock++;
-  }
+  const stockValue = new Map<string | null, number>(
+    summary?.map(({ currency, value }) => [currency, value]),
+  );
+  const lowStock = summary?.reduce((total, entry) => total + entry.lowStock, 0);
   const today = businessDayKey(new Date(), businessTimeZone);
   const salesToday = new Map<string | null, number>();
   for (const sale of transactions.data ?? []) {
@@ -83,22 +81,20 @@ function DashboardPage() {
           hint={t("stock.dashboard.across")}
           accent
         />
-        {completeCatalog && (
-          <StatCard
-            label={t("stock.dashboard.value")}
-            value={formatCurrencyTotals(stockValue, language, baseCurrency, minorUnits)}
-            icon={DollarSign}
-            hint={t("stock.dashboard.valuation")}
-          />
-        )}
-        {completeCatalog && (
-          <StatCard
-            label={t("stock.dashboard.alerts")}
-            value={String(lowStock)}
-            icon={AlertTriangle}
-            hint={t("stock.dashboard.threshold")}
-          />
-        )}
+        <StatCard
+          label={t("stock.dashboard.value")}
+          value={
+            summary ? formatCurrencyTotals(stockValue, language, baseCurrency, minorUnits) : "—"
+          }
+          icon={DollarSign}
+          hint={t("stock.dashboard.valuation")}
+        />
+        <StatCard
+          label={t("stock.dashboard.alerts")}
+          value={lowStock === undefined ? "—" : String(lowStock)}
+          icon={AlertTriangle}
+          hint={t("stock.dashboard.threshold")}
+        />
         <StatCard
           label={t("stock.dashboard.sales")}
           value={formatCurrencyTotals(salesToday, language, baseCurrency, minorUnits)}

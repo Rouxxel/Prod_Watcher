@@ -32,6 +32,8 @@ export type Receipt = {
     movementId: string;
     unitCost?: string | null;
     costCurrency?: string | null;
+    lotCode?: string | null;
+    expiryDate?: string | null;
   })[];
 };
 
@@ -48,6 +50,8 @@ type Confirmation = {
     quantity: number;
     unitCost?: string;
     costCurrency?: string;
+    lotCode?: string;
+    expiryDate?: string;
   }[];
 };
 

@@ -134,5 +134,10 @@
   "receipts.costCurrencyError": "Could not load currencies.",
   "receipts.costError": "Enter a received quantity, a valid cost with up to six decimal places and a currency.",
   "receipts.costColumn": "Cost per base unit",
-  "receipts.costUnknown": "Cost unknown"
+  "receipts.costUnknown": "Cost unknown",
+  "receipts.lotOptional": "Lot code (optional)",
+  "receipts.expiryOptional": "Expiry date (optional)",
+  "receipts.traceQuantityRequired": "Enter the quantity received to record a lot or expiry date.",
+  "receipts.lotDetail": "Lot {lot}",
+  "receipts.expiryDetail": "Expires {date}"
 }

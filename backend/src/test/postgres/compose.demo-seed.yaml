@@ -1,0 +1,43 @@
+services:
+  auth:
+    image: public.ecr.aws/supabase/gotrue:v2.198.0
+    environment:
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: 9999
+      API_EXTERNAL_URL: http://127.0.0.1
+      GOTRUE_SITE_URL: http://127.0.0.1
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgres://supabase_auth_admin:fixture@db:5432/postgres
+      GOTRUE_DB_NAMESPACE: auth
+      GOTRUE_DISABLE_SIGNUP: "true"
+      GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
+      GOTRUE_JWT_ADMIN_ROLES: service_role
+      GOTRUE_JWT_AUD: authenticated
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      GOTRUE_JWT_EXP: 3600
+      GOTRUE_JWT_SECRET: ${PRODWATCH_FIXTURE_JWT_SECRET:?}
+  rest:
+    image: public.ecr.aws/supabase/postgrest:v16.5
+    environment:
+      PGRST_DB_URI: postgres://authenticator:fixture@db:5432/postgres
+      PGRST_DB_SCHEMAS: public
+      PGRST_DB_ANON_ROLE: anon
+      PGRST_JWT_SECRET: ${PRODWATCH_FIXTURE_JWT_SECRET:?}
+  gateway:
+    image: public.ecr.aws/supabase/kong:2.8.1
+    environment:
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /etc/kong/demo-seed.yaml
+      KONG_NGINX_WORKER_PROCESSES: "1"
+      KONG_PROXY_ACCESS_LOG: /dev/null
+    volumes:
+      - ./demo-seed-kong.yaml:/etc/kong/demo-seed.yaml:ro
+    ports:
+      - "127.0.0.1::8000"
+  api:
+    environment:
+      SUPABASE_URL: http://gateway:8000
+      SUPABASE_ANON_KEY: ${PRODWATCH_DEMO_FIXTURE_ANON_KEY:?}
+      SUPABASE_SERVICE_ROLE_KEY: ${PRODWATCH_DEMO_FIXTURE_SERVICE_KEY:?}
+    ports:
+      - "127.0.0.1::8080"

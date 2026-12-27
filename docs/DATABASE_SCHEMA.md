@@ -341,7 +341,7 @@ Demo row id `00000000-0000-4000-8000-000000000001` is created in V18 and assigne
 | `bootstrap_assign_admin(user_id)` | Inserts `admin` role if none exists (owner bootstrap) |
 | `handle_new_user()` | Trigger fn: `auth.users` insert → `profiles` row |
 | `current_user_ecosystem_id()` | Returns caller's `profiles.ecosystem_id` (used in RLS + storage) |
-| `seed_demo_activity()` | Idempotent dev seed for movements, audit, and transactions (ecosystem-aware) |
+| `seed_demo_activity()` | Historical RPC from V25. The [current demo seed](../backend/scripts/README.md) posts activity through the backend. |
 
 ---
 

@@ -101,6 +101,15 @@ public class WarehousesController {
     }
 
     @RateLimit("warehouses_endpoint")
+    @PostMapping("/{id}/address-review/approve")
+    public WarehouseResponse approveAddressReview(
+            @PathVariable UUID id,
+            @Valid @RequestBody WarehouseAddress expectedAddress,
+            @AuthenticationPrincipal CurrentUser user) {
+        return warehouseService.approveAddressReview(id, expectedAddress, user);
+    }
+
+    @RateLimit("warehouses_endpoint")
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable UUID id, @AuthenticationPrincipal CurrentUser user) {
