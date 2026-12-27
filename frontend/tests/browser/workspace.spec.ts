@@ -1186,6 +1186,68 @@ for (const language of ["en", "es"] as const) {
     expect(scans).toHaveLength(0);
   });
 
+  test(`explains product save conflicts and keeps the form open (${language})`, async ({
+    page,
+  }) => {
+    await mockWorkspace(page, "inventory");
+    const conflicts = ["BARCODE_ALREADY_EXISTS", "SUPPLIER_PART_ALREADY_ASSIGNED"];
+    await page.route("**/api/v1/products", async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      const code = conflicts.shift();
+      expect(code).toBeTruthy();
+      return route.fulfill({ status: 422, json: { code } });
+    });
+    await page.goto("/products");
+    if (en) {
+      await page.getByRole("combobox", { name: "Idioma", exact: true }).selectOption("en");
+    }
+    await page.getByRole("button", { name: en ? "Add product" : "Agregar producto" }).click();
+    const form = page.getByRole("dialog");
+    const productName = form.getByLabel(en ? "Name" : "Nombre", { exact: true });
+    await productName.fill("Bujia L87Y Champion");
+    await form.getByLabel(en ? "Category" : "Categoría", { exact: true }).fill("Bujias");
+    await form.getByLabel(en ? "Base units per case" : "Unidades base por caja").fill("10");
+    const caseCode = form.getByRole("textbox", {
+      name: en ? "Case barcode" : "Código de barras de la caja",
+      exact: true,
+    });
+    await caseCode.fill("987654321");
+    const create = form.getByRole("button", { name: en ? "Create product" : "Crear producto" });
+
+    await create.click();
+    await expect(
+      page.getByText(
+        en
+          ? "A barcode you entered is already assigned to a product in this workspace. Enter a different barcode."
+          : "Uno de los códigos de barras ingresados ya está asignado a un producto de este espacio de trabajo. Ingresa otro código.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expect(caseCode).toHaveValue("987654321");
+
+    await caseCode.fill("987654322");
+    await form
+      .getByRole("button", {
+        name: en ? "Add supplier reference" : "Añadir referencia de proveedor",
+      })
+      .click();
+    await form.getByLabel(en ? "Supplier name" : "Nombre del proveedor").fill("Empi");
+    const part = form.getByLabel(en ? "Supplier part number" : "Código del proveedor");
+    await part.fill("3ERFD12432");
+    await create.click();
+    await expect(
+      page.getByText(
+        en
+          ? "This supplier and part number combination is already assigned to another product."
+          : "Este proveedor y código ya están asignados a otro producto.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expect(part).toHaveValue("3ERFD12432");
+    await expect(productName).toHaveValue("Bujia L87Y Champion");
+    expect(conflicts).toHaveLength(0);
+  });
+
   test(`maintains supplier references through product create and edit (${language})`, async ({
     page,
   }) => {

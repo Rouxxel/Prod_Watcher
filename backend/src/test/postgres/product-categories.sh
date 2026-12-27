@@ -58,7 +58,7 @@ SQL
     fixture_request 200 "$url/$product" -X PATCH --data '{"category":"  kitchen  storage  "}'
     [[ "$body" == *'"category":"Kitchen Storage"'* && "$body" == *'"sku":"CATEGORY-MANUAL"'* ]]
     fixture_request 422 "$url/$product" -X PATCH --data '{"category":" \u00a0 "}'
-    [[ "$body" == *'"code":"VALIDATION_FAILED"'* ]]
+    [[ "$body" == *'"code":"INVALID_PRODUCT_CATEGORY"'* ]]
 
     directory=$(mktemp -d)
     trap 'rm -f -- "$directory/create.json" "$directory/edit.json"; rmdir -- "$directory"' EXIT

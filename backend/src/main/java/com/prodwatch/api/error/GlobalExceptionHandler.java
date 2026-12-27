@@ -20,6 +20,8 @@
  */
 package com.prodwatch.api.error;
 
+import com.prodwatch.api.dto.product.ProductCreate;
+import com.prodwatch.api.dto.product.ProductUpdate;
 import com.prodwatch.api.util.CustomLogger;
 import com.prodwatch.api.util.Validators;
 
@@ -70,6 +72,8 @@ public class GlobalExceptionHandler {
                 .map(fe -> fe.getField() + ": " + fe.getDefaultMessage())
                 .reduce((a, b) -> a + "; " + b)
                 .orElse("Validation failed");
+        var target = ex.getBindingResult().getTarget();
+        boolean productRequest = target instanceof ProductCreate || target instanceof ProductUpdate;
         String code = ex.getBindingResult().getFieldErrors().stream()
                 .map(field -> field.getField())
                 .map(path -> path.substring(path.lastIndexOf('.') + 1))
@@ -77,11 +81,25 @@ public class GlobalExceptionHandler {
                     case "email", "contactEmail" -> "INVALID_EMAIL";
                     case "sku" -> "INVALID_SKU";
                     case "qty" -> "INVALID_QUANTITY";
-                    default -> "VALIDATION_FAILED";
+                    default -> productRequest ? productValidationCode(field) : "VALIDATION_FAILED";
                 })
                 .filter(value -> !value.equals("VALIDATION_FAILED"))
                 .findFirst().orElse("VALIDATION_FAILED");
         return build(HttpStatus.BAD_REQUEST, detail, code, null);
+    }
+
+    private static String productValidationCode(String field) {
+        return switch (field) {
+            case "name" -> "INVALID_PRODUCT_NAME";
+            case "category" -> "INVALID_PRODUCT_CATEGORY";
+            case "price" -> "INVALID_PRODUCT_PRICE";
+            case "priceCurrency" -> "INVALID_PRODUCT_CURRENCY";
+            case "warehouseId" -> "PRODUCT_WAREHOUSE_REQUIRED";
+            case "lowStockThreshold" -> "INVALID_PRODUCT_LOW_STOCK";
+            case "images" -> "INVALID_PRODUCT_IMAGE";
+            case "supplierName", "partNumber" -> "INVALID_SUPPLIER_REFERENCE";
+            default -> "VALIDATION_FAILED";
+        };
     }
 
     @ExceptionHandler({ServletRequestBindingException.class, MethodArgumentTypeMismatchException.class})
